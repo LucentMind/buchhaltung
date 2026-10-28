@@ -1,0 +1,133 @@
+/* Design-Tokens. Helles Schema unter :root, dunkles unter :root[data-theme="dark"]; data-theme setzt index.html vor dem
+   ersten Zeichnen und danach darstellung.ts (Wahl hell/dunkel/System). Komponenten verwenden nur Tokens, keine Rohfarben. */
+:root {
+  color-scheme: light;
+  --schrift: 'IBM Plex Sans', system-ui, sans-serif;
+  --schrift-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --grund: #f4f5f7;
+  --flaeche: #ffffff;
+  --flaeche-2: #f8f9fa;
+  --flaeche-3: #fbfbfc;
+  --linie: #e3e6eb;
+  --linie-2: #eef0f3;
+  --linie-stark: #d5dae1;
+
+  --text: #16191f;
+  --text-2: #2b313c;
+  --text-3: #3b4250;
+  --text-leise: #5b6472;
+  --text-aus: #9aa3b0;
+
+  --akzent: #2453c9;
+  --akzent-text: #2453c9;
+  --akzent-hover: #1a3e9a;
+  --akzent-dunkel: #1a3e9a;
+  --akzent-hell: #e6ecfa;
+  --akzent-zart: #f3f6fd;
+  --akzent-rand: #c9d5f2;
+
+  --fehler: #b42318;
+  --fehler-hell: #fdecea;
+  --fehler-rand: #f3c7c2;
+  --warnung: #8a4b00;
+  --warnung-icon: #b26a00;
+  --warnung-hell: #fff1db;
+  --warnung-rand: #e8c48a;
+  --ok: #1e7f4f;
+  --ok-hell: #e3f3ea;
+  --neutral-hell: #eef0f3;
+
+  /* Diagrammreihen, validiert (CVD-Abstand 28,9, Kontrast ≥ 3:1 auf Weiß). */
+  --reihe-ertrag: #2453c9;
+  --reihe-ertrag-hell: #8ea7e6;
+  --reihe-aufwand: #c2671a;
+  --reihe-aufwand-hell: #e4b48a;
+  --reihe-neutral: #4b5563;
+  --reihe-leer: #d5dae1;
+
+  --radius: 8px;
+  --radius-gross: 12px;
+  --schatten: 0 12px 32px rgba(22, 25, 31, 0.08);
+  --schatten-pop: 0 10px 28px rgba(22, 25, 31, 0.14);
+  --schatten-schublade: -12px 0 32px rgba(22, 25, 31, 0.1);
+  --schatten-feld: 0 1px 2px rgba(22, 25, 31, 0.04);
+  --leiste-breite: 232px;
+
+  /* Text auf gefüllten Flächen (Akzent, Signal- und Diagrammfarben) */
+  --auf-akzent: #ffffff;
+  --auf-signal: #ffffff;
+  /* Abdeckungen hinter Dialog, Schublade und Mobilmenü */
+  --abdeckung: rgba(22, 25, 31, 0.45);
+  --abdeckung-leicht: rgba(22, 25, 31, 0.18);
+  --abdeckung-menue: rgba(22, 25, 31, 0.3);
+  /* Einzelflächen */
+  --ablage-flaeche: rgba(243, 246, 253, 0.94);
+  --hinweis-flaeche: #fffaf2;
+  --warnung-zart: #fff8ec;
+  --dateizone-rand: #b9c4dd;
+  --dateizone-flaeche: #f8fafe;
+  --schalter-knopf: #ffffff;
+}
+
+/* Dunkles Schema: gleiche Rollen, Kontraste für Text ≥ 4,5:1 auf --flaeche; Signal- und Diagrammfarben aufgehellt. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --grund: #0e1014;
+  --flaeche: #16191f;
+  --flaeche-2: #1b1f27;
+  --flaeche-3: #121419;
+  --linie: #272c36;
+  --linie-2: #20242d;
+  --linie-stark: #363c48;
+
+  --text: #e7e9ee;
+  --text-2: #d2d6de;
+  --text-3: #b3b9c4;
+  --text-leise: #8f97a4;
+  --text-aus: #5f6774;
+
+  --akzent: #3d70e8;
+  --akzent-text: #7ea2f7;
+  --akzent-hover: #2f5fd0;
+  --akzent-dunkel: #a9c1fb;
+  --akzent-hell: #1c2a4a;
+  --akzent-zart: #161f33;
+  --akzent-rand: #2c4377;
+
+  --fehler: #f2877c;
+  --fehler-hell: #3a1d1c;
+  --fehler-rand: #6b2f2a;
+  --warnung: #f0b45c;
+  --warnung-icon: #e3a345;
+  --warnung-hell: #33270f;
+  --warnung-rand: #6b5126;
+  --ok: #62cf97;
+  --ok-hell: #143021;
+  --neutral-hell: #242934;
+
+  --reihe-ertrag: #5b8def;
+  --reihe-ertrag-hell: #2f4a86;
+  --reihe-aufwand: #e08a3c;
+  --reihe-aufwand-hell: #7a4a22;
+  --reihe-neutral: #8b95a5;
+  --reihe-leer: #363c48;
+
+  --schatten: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --schatten-pop: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --schatten-schublade: -12px 0 32px rgba(0, 0, 0, 0.45);
+  --schatten-feld: 0 1px 2px rgba(0, 0, 0, 0.3);
+
+  --auf-akzent: #ffffff;
+  --auf-signal: #0e1014;
+  --abdeckung: rgba(0, 0, 0, 0.6);
+  --abdeckung-leicht: rgba(0, 0, 0, 0.4);
+  --abdeckung-menue: rgba(0, 0, 0, 0.5);
+  --ablage-flaeche: rgba(22, 31, 51, 0.94);
+  --hinweis-flaeche: #221c11;
+  --warnung-zart: #2a2112;
+  --dateizone-rand: #3a4766;
+  --dateizone-flaeche: #151b28;
+  --schalter-knopf: #e7e9ee;
+}

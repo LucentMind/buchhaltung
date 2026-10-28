@@ -1,0 +1,28 @@
+{
+  "name": "buchhaltung",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r exec tsc --noEmit",
+    "dev:server": "pnpm --filter @buchhaltung/server dev",
+    "dev:web": "pnpm --filter @buchhaltung/web dev",
+    "build": "pnpm --filter @buchhaltung/web build",
+    "start": "pnpm build && pnpm --filter @buchhaltung/server start",
+    "migrate": "pnpm --filter @buchhaltung/server migrate",
+    "agent:probe": "pnpm --filter @buchhaltung/agent probe",
+    "taxonomie:auszug": "pnpm --filter @buchhaltung/server taxonomie:auszug",
+    "ui:kopie": "pnpm --filter @buchhaltung/server exec tsx scripts/datenkopie.ts",
+    "ui:screenshots": "node packages/web/scripts/ui-screenshots.mjs",
+    "pruefe:veroeffentlichung": "pnpm --filter @buchhaltung/server exec tsx scripts/pruefeVeroeffentlichung.ts",
+    "demo": "pnpm --filter @buchhaltung/server exec tsx scripts/demo.ts",
+    "hooks:einrichten": "pnpm --filter @buchhaltung/server exec tsx scripts/pruefeVeroeffentlichung.ts --hook-einrichten"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
+  }
+}

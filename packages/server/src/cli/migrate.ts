@@ -1,0 +1,36 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { migrate, openDb } from '../db/connect';
+import { seed } from '../db/seed';
+import { leseArchiv } from '../migration/excel';
+import { berichtAlsMarkdown, importiereArchiv } from '../migration/import';
+import { DB_DATEI } from '../db/datei';
+
+// pnpm reicht das Trennzeichen „--“ bei `pnpm --filter … migrate -- …` mit durch; Argumente ab dem Aufrufort auflösen.
+const args = process.argv.slice(2);
+if (args[0] === '--') args.shift();
+const basis = process.env['INIT_CWD'] ?? process.cwd();
+
+const { values } = parseArgs({
+  args,
+  options: {
+    datei: { type: 'string' },
+    ersetzen: { type: 'boolean', default: false },
+    daten: { type: 'string', default: process.env['BUCHHALTUNG_DATA'] ?? './data' },
+  },
+});
+if (!values.datei) {
+  console.error('Aufruf: pnpm migrate -- --datei archiv.xls [--ersetzen] [--daten ./data]');
+  process.exit(2);
+}
+const datenOrdner = resolve(basis, values.daten!);
+mkdirSync(join(datenOrdner, 'exports'), { recursive: true });
+const db = openDb(join(datenOrdner, DB_DATEI));
+migrate(db);
+seed(db);
+const bericht = importiereArchiv(db, leseArchiv(resolve(basis, values.datei)), { ersetzen: values.ersetzen });
+const md = berichtAlsMarkdown(bericht);
+writeFileSync(join(datenOrdner, 'exports', 'import-bericht.md'), md, 'utf8');
+console.log(md);
+db.close();

@@ -1,0 +1,88 @@
+import { STEUERSCHLUESSEL, type Konto, type SteuerschluesselCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
+import { useState, type FormEvent } from 'react';
+
+interface Props {
+  konten: Konto[];
+  vorlagen: Vorlage[];
+  onSpeichern: (id: number | null, e: VorlageEingabe) => Promise<void>;
+  onLoeschen: (id: number) => Promise<void>;
+}
+
+const leer = (): VorlageEingabe => ({ name: '', textMuster: '', gegenkonto: '', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null });
+
+export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }: Props) {
+  const [id, setId] = useState<number | null>(null);
+  const [f, setF] = useState<VorlageEingabe>(leer);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const setze = <K extends keyof VorlageEingabe>(k: K, v: VorlageEingabe[K]) => setF((alt) => ({ ...alt, [k]: v }));
+
+  const bearbeiten = (v: Vorlage) => {
+    setId(v.id);
+    setF({ name: v.name, textMuster: v.textMuster, gegenkonto: v.gegenkonto, finanzkonto: v.finanzkonto, richtung: v.richtung, steuerschluessel: v.steuerschluessel, importRegex: v.importRegex });
+  };
+
+  const absenden = async (e: FormEvent) => {
+    e.preventDefault();
+    setFehler(null);
+    if (!f.name.trim()) return setFehler('Name fehlt');
+    if (!f.gegenkonto) return setFehler('Gegenkonto wählen');
+    try {
+      await onSpeichern(id, { ...f, name: f.name.trim(), textMuster: f.textMuster.trim(), importRegex: f.importRegex?.trim() ? f.importRegex.trim() : null });
+      setId(null);
+      setF(leer());
+    } catch (err) {
+      setFehler(err instanceof Error ? err.message : 'Speichern fehlgeschlagen');
+    }
+  };
+
+  return (
+    <div>
+      <table>
+        <thead><tr><th>Name</th><th>Text</th><th>Gegenkonto</th><th>Finanzkonto</th><th>Richtung</th><th>Steuer</th><th>Import-Regex</th><th></th></tr></thead>
+        <tbody>
+          {vorlagen.map((v) => (
+            <tr key={v.id}>
+              <td>{v.name}</td><td>{v.textMuster}</td><td>{v.gegenkonto} {v.gegenkontoName}</td><td>{v.finanzkonto}</td><td>{v.richtung}</td><td>{v.steuerschluessel}</td><td><code>{v.importRegex ?? ''}</code></td>
+              <td>
+                <button type="button" className="sekundaer" aria-label={`${v.name} bearbeiten`} onClick={() => bearbeiten(v)}>Bearbeiten</button>{' '}
+                <button type="button" className="gefahr" aria-label={`${v.name} löschen`} onClick={() => onLoeschen(v.id)}>Löschen</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <form className="maske" onSubmit={absenden}>
+        <label>Name<input value={f.name} onChange={(e) => setze('name', e.target.value)} required maxLength={100} /></label>
+        <label>Textvorschlag<input value={f.textMuster} onChange={(e) => setze('textMuster', e.target.value)} maxLength={200} /></label>
+        <label>Gegenkonto
+          <select value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
+            <option value="">– wählen –</option>
+            {konten.filter((k) => k.typ !== 'steuer').map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
+          </select>
+        </label>
+        <label>Finanzkonto
+          <select value={f.finanzkonto} onChange={(e) => setze('finanzkonto', e.target.value)}>
+            {konten.filter((k) => ['1000', '1200', '1360'].includes(k.nummer)).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
+          </select>
+        </label>
+        <label>Richtung
+          <select value={f.richtung} onChange={(e) => setze('richtung', e.target.value as 'ausgabe' | 'einnahme')}>
+            <option value="ausgabe">Ausgabe</option>
+            <option value="einnahme">Einnahme</option>
+          </select>
+        </label>
+        <label>Steuerschlüssel
+          <select value={f.steuerschluessel} onChange={(e) => setze('steuerschluessel', e.target.value as SteuerschluesselCode)}>
+            {STEUERSCHLUESSEL.map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
+          </select>
+        </label>
+        <label className="voll">Import-Regex<input value={f.importRegex ?? ''} placeholder="z. B. bankgeb|entgelt" onChange={(e) => setze('importRegex', e.target.value)} /></label>
+        {fehler && <p className="voll fehler">{fehler}</p>}
+        <div className="voll aktionen">
+          <button type="submit">Vorlage speichern</button>
+          {id !== null && <button type="button" className="sekundaer" onClick={() => { setId(null); setF(leer()); }}>Abbrechen</button>}
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,137 @@
+* { box-sizing: border-box; }
+html { font-family: var(--schrift); color: var(--text); background: var(--grund); font-size: 15px; }
+body { margin: 0; line-height: 1.45; }
+h1 { font-size: 1.85rem; margin: 0; font-weight: 700; }
+h2 { font-size: 1.1rem; margin: 0; font-weight: 600; }
+h3 { font-size: 1rem; margin: 1.25rem 0 0.5rem; font-weight: 600; }
+a { color: var(--akzent-text); }
+a:hover { color: var(--akzent-dunkel); }
+code, .mono { font-family: var(--schrift-mono); font-size: 0.9em; }
+.leise { color: var(--text-leise); }
+.zahl, td.zahl, th.zahl { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.betrag { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fehler { color: var(--fehler); }
+p.hinweis { color: var(--warnung); font-size: 0.93rem; }
+
+/* Knöpfe: ohne Zusatz Primär, .sekundaer umrandet, .text ohne Rahmen, .gefahr rot umrandet. */
+button, a.knopf, .knopf {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--akzent);
+  background: var(--akzent); color: var(--auf-akzent); font: inherit; font-weight: 600; font-size: 0.93rem;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+button:hover, a.knopf:hover { background: var(--akzent-hover); border-color: var(--akzent-hover); color: var(--auf-akzent); }
+button.sekundaer, a.knopf.sekundaer { background: var(--flaeche); color: var(--text-2); border-color: var(--linie-stark); font-weight: 500; }
+button.sekundaer:hover, a.knopf.sekundaer:hover { background: var(--flaeche-2); color: var(--text); border-color: var(--text-aus); }
+button.text { background: transparent; border-color: transparent; color: var(--akzent-text); padding: 0 8px; font-weight: 500; }
+button.text:hover { background: var(--akzent-hell); color: var(--akzent-dunkel); }
+button.gefahr { background: var(--flaeche); color: var(--fehler); border-color: var(--fehler); }
+button.gefahr:hover { background: var(--fehler-hell); color: var(--fehler); }
+button.icon { width: 36px; padding: 0; background: transparent; border-color: transparent; color: var(--text-3); }
+button.icon:hover { background: var(--neutral-hell); color: var(--text); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+
+input, select, textarea { font: inherit; color: var(--text); min-height: 36px; padding: 0 10px; border: 1px solid var(--linie-stark); border-radius: var(--radius); background: var(--flaeche); }
+textarea { padding: 8px 10px; }
+input[type='checkbox'], input[type='radio'] { min-height: 0; width: 16px; height: 16px; accent-color: var(--akzent); }
+input[type='file'] { padding: 6px; }
+
+/* Tabellen */
+table { width: 100%; border-collapse: collapse; background: var(--flaeche); font-size: 0.93rem; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--linie-2); text-align: left; vertical-align: middle; }
+thead th { background: var(--flaeche-2); color: var(--text-3); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+tfoot th, tfoot td { border-top: 2px solid var(--text); font-weight: 700; }
+tr.inaktiv td { color: var(--text-leise); }
+tr.abschlussbuchung { background: var(--flaeche-3); color: var(--text-3); }
+
+/* Karten */
+.karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--radius-gross); padding: 18px 20px; }
+.karte-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 12px; }
+.karte-kopf h2 { flex: 1 1 auto; }
+.karte.ohne-rand-innen { padding: 0; overflow: hidden; }
+tr.warnung { background: var(--warnung-hell); }
+
+/* Status-Text mit Icon */
+.status-fehler { color: var(--fehler); font-weight: 600; }
+.status-warnung { color: var(--warnung); font-weight: 600; }
+.status-ok { color: var(--ok); font-weight: 600; }
+.status-fehler, .status-warnung, .status-ok { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Formulare */
+form.maske { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; background: var(--flaeche); padding: 18px 20px; border: 1px solid var(--linie); border-radius: var(--radius-gross); margin-bottom: 20px; }
+form.maske label { display: flex; flex-direction: column; gap: 4px; font-size: 0.87rem; color: var(--text-3); }
+form.maske label.schalter, label.schalter { flex-direction: row; align-items: center; gap: 8px; color: var(--text-2); }
+form.maske .voll { grid-column: 1 / -1; }
+form.maske.einspaltig { grid-template-columns: 1fr; border: 0; padding: 0; margin: 0; }
+.aktionen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Dialog */
+.dialog-hintergrund { position: fixed; inset: 0; background: var(--abdeckung); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.dialog { background: var(--flaeche); border-radius: var(--radius-gross); padding: 24px; max-width: 560px; width: calc(100% - 32px); box-shadow: var(--schatten-pop); }
+.dialog h2 { margin-bottom: 8px; }
+.dialog ul { padding-left: 1.2rem; }
+.dialog label { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 0.9rem; }
+.dialog .aktionen { justify-content: flex-end; margin-top: 16px; }
+
+/* Hinweisbanner (gesperrtes Jahr u. ä.) */
+.sperr-banner { display: flex; align-items: center; gap: 8px; background: var(--neutral-hell); border: 1px solid var(--linie-stark); color: var(--text-2); padding: 10px 14px; border-radius: var(--radius); margin-bottom: 16px; }
+
+/* Einzelne Bausteine: ELSTER-Seite, Belegliste, Zeilen-Editor */
+.export-menue { position: relative; display: inline-block; }
+button.icon-knopf { width: 38px; padding: 0; }
+.menue-liste.export-liste { position: absolute; right: 0; top: calc(100% + 6px); min-width: 230px; }
+a.menue-punkt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border-radius: 6px; color: var(--text-2); font-weight: 600; text-decoration: none; }
+a.menue-punkt .leise { font-size: 0.8rem; font-weight: 400; }
+a.menue-punkt:hover { background: var(--neutral-hell); color: var(--text); }
+.menue-liste.darstellung-liste { min-width: 190px; }
+.darstellung-liste .menue-punkt { gap: 10px; }
+.darstellung-liste .menue-punkt[aria-checked='true'] { background: var(--akzent-hell); color: var(--akzent-dunkel); font-weight: 600; }
+.ungeprueft { font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--warnung-hell); color: var(--warnung); }
+.elster-einstieg { background: var(--akzent-zart); border: 1px solid var(--akzent-rand); border-radius: var(--radius); padding: 10px 14px; }
+.elster-seite h3 { font-size: 1rem; margin: 20px 0 6px; }
+table.elster-tabelle { table-layout: fixed; min-width: 960px; }
+table.elster-tabelle col.sp-zeile { width: 104px; }
+table.elster-tabelle col.sp-wert { width: 156px; }
+table.elster-tabelle col.sp-aktion { width: 136px; }
+table.elster-tabelle col.sp-herleitung { width: 32%; }
+table.elster-tabelle td { overflow-wrap: break-word; hyphens: auto; }
+.badge { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: var(--neutral-hell); color: var(--text-3); }
+.badge.aktion-eintragen { background: var(--akzent-hell); color: var(--akzent-dunkel); }
+ul.belege { list-style: none; padding: 0; margin: 4px 0; }
+ul.belege li { display: flex; gap: 8px; align-items: center; }
+.kopierwert { font-family: var(--schrift-mono); }
+.split-vorschau { font-size: 0.9rem; color: var(--text-3); }
+/* Zeilen-Editor: Konto | Soll | Haben, Steuerschlüssel als kleiner Chip unter dem Konto */
+.zeilen-editor { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.zeilen-editor table { table-layout: fixed; border: 1px solid var(--linie); border-radius: var(--radius); border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.zeilen-editor col.sp-betrag { width: 132px; }
+.zeilen-editor col.sp-entfernen { width: 46px; }
+.zeilen-editor td { padding: 8px 6px; vertical-align: top; }
+.zeilen-editor td:first-child, .zeilen-editor th:first-child { padding-left: 12px; }
+.zeilen-editor input, .zeilen-editor select { width: 100%; }
+.zeilen-editor td.zahl input { text-align: right; font-variant-numeric: tabular-nums; }
+.zeilen-steuer { margin-top: 5px; display: flex; }
+.zeilen-editor select.steuer-wahl { width: auto; field-sizing: content; max-width: 100%; min-height: 0; height: 24px; padding: 0 8px; border: 1px dashed var(--linie-stark); border-radius: 999px; background: transparent; color: var(--text-leise); font-size: 0.8rem; cursor: pointer; }
+.zeilen-editor select.steuer-wahl.gesetzt { border-style: solid; border-color: var(--akzent-rand); background: var(--akzent-hell); color: var(--akzent-dunkel); font-weight: 600; }
+.zeilen-editor tr.automatisch td { background: var(--flaeche-2); }
+.zeilen-editor tr.automatisch input, .zeilen-editor tr.automatisch select { color: var(--text-leise); background: transparent; }
+.zeilen-editor .zeile-entfernen { opacity: 0; color: var(--text-leise); }
+.zeilen-editor tr:hover .zeile-entfernen, .zeilen-editor .zeile-entfernen:focus-visible { opacity: 1; }
+@media (hover: none) { .zeilen-editor .zeile-entfernen { opacity: 1; } }
+.zeilen-editor tfoot th, .zeilen-editor tfoot td { border-top: 1px solid var(--linie-stark); border-bottom: 0; background: var(--flaeche-2); font-weight: 600; padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
+.zeilen-editor tfoot td.zahl { padding-right: 17px; font-variant-numeric: tabular-nums; }
+.zeilen-editor tfoot .chip { margin-left: 8px; }
+/* Breit beschriften die Spaltenköpfe die Betragsfelder; die Platzhalter „Soll“/„Haben“ braucht nur die schmale Ansicht. */
+@media (min-width: 641px) { .zeilen-editor td.zahl input::placeholder { color: transparent; } }
+/* Schmal: jede Zeile als Block, Konto oben, darunter Soll | Haben | Entfernen */
+@media (max-width: 640px) {
+  .zeilen-editor table, .zeilen-editor tbody, .zeilen-editor tfoot { display: block; }
+  .zeilen-editor thead, .zeilen-editor colgroup { display: none; }
+  .zeilen-editor tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; padding: 10px; border-bottom: 1px solid var(--linie-2); }
+  .zeilen-editor td, .zeilen-editor th, .zeilen-editor td:first-child, .zeilen-editor th:first-child { display: block; padding: 0; border: 0; }
+  .zeilen-editor tbody td:first-child, .zeilen-editor tfoot th { grid-column: 1 / -1; }
+  .zeilen-editor tfoot tr { background: var(--flaeche-2); border-bottom: 0; }
+  .zeilen-editor tfoot td.zahl { padding-right: 11px; }
+  .zeilen-editor .zeile-entfernen { opacity: 1; }
+}

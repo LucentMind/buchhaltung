@@ -1,0 +1,92 @@
+.app { display: grid; grid-template-columns: var(--leiste-breite) minmax(0, 1fr); min-height: 100vh; }
+.app-leiste { background: var(--flaeche-3); border-right: 1px solid var(--linie); position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+/* Kopfleiste über Inhalt und Assistent-Leiste; die Leiste klebt darunter (top: --kopf-hoehe, siehe agent.css). */
+.app-haupt { display: flex; flex-direction: column; min-width: 0; }
+.app-kopf { position: sticky; top: 0; z-index: 20; container-type: inline-size; }
+.app-koerper { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.app-rumpf { min-width: 0; }
+/* Breite Bildschirme (2K/4K): Inhalt wächst mit, bleibt aber lesbar begrenzt. */
+.app-inhalt { padding: 28px 32px 56px; max-width: 1920px; width: 100%; }
+@media (min-width: 1800px) { .app-inhalt { padding: 32px 48px 64px; } }
+.sprungmarke { position: absolute; left: -9999px; }
+.sprungmarke:focus { left: 12px; top: 12px; z-index: 60; background: var(--flaeche); padding: 8px 12px; border-radius: var(--radius); }
+.unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.seitenleiste { display: flex; flex-direction: column; gap: 18px; padding: 18px 12px 20px; }
+.marke { display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin: -6px 0; border-radius: var(--radius); color: var(--text); text-decoration: none; }
+.marke:hover { background: var(--neutral-hell); }
+.marke-logo { width: 32px; height: 32px; flex: 0 0 32px; border-radius: var(--radius); background: var(--akzent); color: var(--auf-akzent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.marke strong { display: block; font-size: 0.93rem; }
+.marke small { display: block; color: var(--text-leise); font-size: 0.8rem; }
+.nav-gruppe { display: flex; flex-direction: column; gap: 2px; }
+.nav-gruppe-name { font-size: 0.73rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-leise); padding: 0 10px 4px; }
+.nav-ziel { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 7px; color: var(--text-2); text-decoration: none; font-weight: 500; font-size: 0.93rem; }
+.nav-ziel:hover { background: var(--neutral-hell); color: var(--text); }
+.nav-ziel.active { background: var(--akzent-hell); color: var(--akzent-dunkel); font-weight: 600; }
+.nav-name { flex: 1; }
+.zaehler { font-size: 0.8rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; }
+.zaehler-fehler { display: inline-flex; align-items: center; gap: 4px; background: var(--fehler-hell); color: var(--fehler); }
+.zaehler-warnung { background: var(--warnung-hell); color: var(--warnung); }
+
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--neutral-hell); color: var(--text-3); white-space: nowrap; }
+.chip .punkt { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip-akzent { background: var(--akzent-hell); color: var(--akzent-dunkel); }
+.chip-warnung { background: var(--warnung-hell); color: var(--warnung); }
+.chip-fehler { background: var(--fehler-hell); color: var(--fehler); }
+.chip-ok { background: var(--ok-hell); color: var(--ok); }
+
+.kopfleiste { min-height: 60px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 28px; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
+.kopfleiste-suche { flex: 1 1 260px; max-width: 440px; }
+.kopfleiste-rechts { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.menue-knopf { display: none; }
+
+.jahr-wechsler { position: relative; }
+.jahr-gruppe { display: flex; align-items: center; border: 1px solid var(--linie-stark); border-radius: var(--radius); overflow: hidden; height: 38px; }
+.jahr-gruppe .icon { border-radius: 0; min-height: 36px; }
+.jahr-knopf, .jahr-knopf:hover { background: var(--flaeche); color: var(--text); border: 0; border-left: 1px solid var(--linie); border-right: 1px solid var(--linie); border-radius: 0; gap: 8px; }
+/* Feste Breite: Pfeile bleiben beim Durchblättern an derselben Stelle, egal welcher Status. */
+.jahr-knopf { width: 104px; padding: 0 8px; justify-content: center; font-variant-numeric: tabular-nums; }
+.jahr-knopf .chip { padding: 0; width: 20px; height: 20px; justify-content: center; }
+.jahr-knopf:hover { background: var(--flaeche-2); }
+.jahr-liste { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; list-style: none; margin: 0; padding: 6px; width: 300px; max-height: 360px; overflow-y: auto; background: var(--flaeche); border: 1px solid var(--linie-stark); border-radius: 10px; box-shadow: var(--schatten-pop); }
+.jahr-liste button { width: 100%; justify-content: space-between; background: transparent; color: var(--text-2); border: 0; font-weight: 500; }
+.jahr-liste button:hover { background: var(--neutral-hell); color: var(--text); }
+.jahr-liste li[aria-selected='true'] button { background: var(--akzent-hell); color: var(--akzent-dunkel); font-weight: 600; }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .app-leiste { position: fixed; inset: 0 auto 0 0; width: 264px; z-index: 40; transform: translateX(-100%); visibility: hidden; transition: transform 0.15s, visibility 0s 0.15s; box-shadow: var(--schatten-pop); }
+  .app.menue-offen .app-leiste { transform: none; visibility: visible; transition: transform 0.15s; }
+  .app-abdeckung { position: fixed; inset: 0; background: var(--abdeckung-menue); z-index: 35; }
+  .menue-knopf { display: inline-flex; }
+  .kopfleiste { padding: 8px 12px; }
+  .kopfleiste-suche { order: 3; flex-basis: 100%; max-width: none; }
+  .app-inhalt { padding: 20px 16px 48px; }
+}
+.suche { position: relative; }
+.suche-feld { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--linie-stark); border-radius: var(--radius); background: var(--flaeche-2); color: var(--text-leise); }
+.suche-feld:focus-within { border-color: var(--akzent); background: var(--flaeche); }
+.suche-feld input { flex: 1; min-width: 0; min-height: 0; border: 0; padding: 0; background: transparent; outline: none; }
+.suche-feld kbd { font-family: var(--schrift-mono); font-size: 0.75rem; padding: 1px 6px; border: 1px solid var(--linie-stark); border-radius: 4px; background: var(--flaeche); color: var(--text-3); }
+.suche-treffer, .suche-leer { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--flaeche); border: 1px solid var(--linie-stark); border-radius: 10px; box-shadow: var(--schatten-pop); }
+.suche-treffer { list-style: none; margin: 0; padding: 6px; }
+.suche-treffer li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.suche-treffer li small { color: var(--text-leise); }
+.suche-treffer li[aria-selected='true'], .suche-treffer li:hover { background: var(--akzent-hell); }
+.suche-leer { padding: 12px; color: var(--text-leise); font-size: 0.9rem; }
+
+/* Schmale Kopfleiste: Status-Chip und „Buchung“ nur als Symbol (Text bleibt für Screenreader), damit alles sichtbar bleibt.
+   Gilt nur in der Kopfleiste; der Block spiegelt .unsichtbar. Chips auf Dashboard und Abschluss behalten ihren Text. */
+@media (max-width: 560px) {
+  .kopfleiste .schmal-versteckt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .kopfleiste-rechts { gap: 6px; min-width: 0; }
+  .buchung-knopf { padding: 0 10px; min-width: 36px; }
+}
+
+/* Schmale Kopfleiste (Container-Query auf .app-kopf): nur Symbole. */
+@container (max-width: 900px) {
+  .kopfleiste .schmal-versteckt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .kopfleiste-rechts { gap: 6px; }
+  .buchung-knopf, .agent-knopf { padding: 0 10px; min-width: 36px; }
+}
+.stammdaten-hinweis { margin: 0 0 20px; padding: 10px 14px; border: 1px solid var(--warnung-rand); background: var(--warnung-hell); border-radius: var(--radius); }

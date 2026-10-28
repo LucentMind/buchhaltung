@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Buchung } from '@buchhaltung/shared';
+import { JournalTabelle } from './JournalTabelle';
+
+afterEach(cleanup);
+
+const buchung = (felder: Partial<Buchung>): Buchung => ({
+  id: 1, jahr: 2025, datum: '2025-03-31', belegnummer: 'B-1', text: 'Bankgebühren', herkunft: 'manuell', abschlussSchritt: null, stornoFuerId: null, notiz: null,
+  zeilen: [
+    { id: 1, konto: '4970', kontoName: 'Nebenkosten des Geldverkehrs', seite: 'soll', betragCent: 3490, steuerschluessel: null, erzeugtDurchSteuer: false },
+    { id: 2, konto: '1200', kontoName: 'Bank', seite: 'haben', betragCent: 3490, steuerschluessel: null, erzeugtDurchSteuer: false },
+  ],
+  ...felder,
+});
+const ohne = () => {};
+const aktionen = (beleg: string) =>
+  ['Bearbeiten', 'Stornieren', 'Löschen'].map((a) => screen.getByRole('button', { name: `${a} ${beleg}` }) as HTMLButtonElement);
+
+describe('JournalTabelle', () => {
+  it('sperrt Bearbeiten, Stornieren und Löschen nur für Abschlussbuchungen', () => {
+    const buchungen = [buchung({ id: 1 }), buchung({ id: 2, belegnummer: 'A-1', text: 'Abschreibung 2025', herkunft: 'abschluss', abschlussSchritt: 'afa' })];
+    render(<JournalTabelle buchungen={buchungen} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} />);
+    expect(aktionen('A-1').map((k) => k.disabled)).toEqual([true, true, true]);
+    expect(aktionen('B-1').map((k) => k.disabled)).toEqual([false, false, false]);
+  });
+
+  it('ruft die Aktionen über die Zeilensymbole', () => {
+    const onLoeschen = vi.fn();
+    render(<JournalTabelle buchungen={[buchung({})]} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={onLoeschen} />);
+    fireEvent.click(aktionen('B-1')[2]!);
+    expect(onLoeschen).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
+  it('zeigt Belege nur an erfassten Buchungen (Abschlussbuchungen werden neu erzeugt)', () => {
+    const buchungen = [
+      buchung({ id: 1 }),
+      buchung({ id: 2, belegnummer: 'A-1', text: 'Abschreibung 2025', herkunft: 'abschluss', abschlussSchritt: 'afa' }),
+      buchung({ id: 3, belegnummer: 'M-1', text: 'Ergebnisübernahme 2024', herkunft: 'migration', abschlussSchritt: 'ergebnis' }),
+    ];
+    render(<JournalTabelle buchungen={buchungen} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} renderBelege={(b) => <span>Belege von {b.belegnummer}</span>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Bankgebühren' }));
+    expect(screen.getByText('Belege von B-1')).toBeTruthy();
+    expect(screen.getByText('Nebenkosten des Geldverkehrs')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Abschreibung 2025' }));
+    expect(screen.queryByText('Belege von A-1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ergebnisübernahme 2024' }));
+    expect(screen.queryByText('Belege von M-1')).toBeNull();
+  });
+
+  it('gruppiert nach Monat mit Summen und zeigt weitere Konten als Zusatzzahl', () => {
+    const aufgeteilt = buchung({
+      id: 2, datum: '2025-04-30', belegnummer: 'B-2', text: 'Muster Abo',
+      zeilen: [
+        { id: 3, konto: '4806', kontoName: 'Wartung', seite: 'soll', betragCent: 18_160, steuerschluessel: 'RC19_DRITT', erzeugtDurchSteuer: false },
+        { id: 4, konto: '4970', kontoName: 'Nebenkosten', seite: 'soll', betragCent: 270, steuerschluessel: null, erzeugtDurchSteuer: false },
+        { id: 5, konto: '1200', kontoName: 'Bank', seite: 'haben', betragCent: 18_430, steuerschluessel: null, erzeugtDurchSteuer: false },
+      ],
+    });
+    render(<JournalTabelle buchungen={[buchung({}), aufgeteilt]} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} />);
+    expect(screen.getByText('April 2025')).toBeTruthy();
+    expect(screen.getByText('März 2025')).toBeTruthy();
+    expect(screen.getAllByTitle('Ausgaben').map((s) => s.textContent)).toEqual(['Ausgaben 184,30 €', 'Ausgaben 34,90 €']);
+    const zeile = screen.getByRole('button', { name: 'Muster Abo' }).closest('tr')!;
+    const weitere = within(zeile).getByRole('button', { name: '1 weitere Soll-Konten: 4970' });
+    expect(weitere.textContent).toBe('+1');
+    expect(weitere.getAttribute('title')).toBe('4970 Nebenkosten · 2,70 €');
+    fireEvent.click(weitere);
+    expect(screen.getByRole('button', { name: 'Muster Abo' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(zeile).getByText('§ 13b Drittland')).toBeTruthy();
+    expect(within(zeile).getByText('184,30 €')).toBeTruthy();
+  });
+
+  it('klappt die markierte Buchung auf und hebt sie hervor', () => {
+    render(<JournalTabelle buchungen={[buchung({})]} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} markiertId={1} />);
+    const knopf = screen.getByRole('button', { name: 'Bankgebühren' });
+    expect(knopf.getAttribute('aria-expanded')).toBe('true');
+    expect(knopf.closest('tr')!.className).toContain('markiert');
+  });
+
+  it('hebt die markierte Buchung hervor', () => {
+    const b = buchung({ id: 5, text: 'Markierte Buchung' });
+    render(<JournalTabelle buchungen={[buchung({ id: 4, text: 'Andere Buchung' }), b]} gesperrt={false} onBearbeiten={() => {}} onStorno={() => {}} onLoeschen={() => {}} markiertId={b.id} />);
+    expect(screen.getByText(b.text).closest('tr')?.className).toContain('markiert');
+    expect(screen.getByText('Andere Buchung').closest('tr')?.className).not.toContain('markiert');
+  });
+});

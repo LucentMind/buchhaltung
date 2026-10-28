@@ -1,0 +1,99 @@
+import type { Vorlage, VorlageEingabe } from '@buchhaltung/shared';
+import type { Db } from '../db/connect';
+import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+
+interface Row {
+  id: number;
+  name: string;
+  text_muster: string;
+  gegenkonto: string;
+  gegenkonto_name: string;
+  finanzkonto: string;
+  finanzkonto_name: string;
+  richtung: Vorlage['richtung'];
+  steuerschluessel: Vorlage['steuerschluessel'] | null;
+  import_regex: string | null;
+}
+
+const SELECT = `SELECT v.id, v.name, v.text_muster, g.nummer AS gegenkonto, g.name AS gegenkonto_name, f.nummer AS finanzkonto, f.name AS finanzkonto_name,
+  v.richtung, s.code AS steuerschluessel, v.import_regex
+  FROM vorlage v JOIN konto g ON g.id = v.gegenkonto_id JOIN konto f ON f.id = v.finanzkonto_id
+  LEFT JOIN steuerschluessel s ON s.id = v.steuerschluessel_id`;
+
+const mapRow = (r: Row): Vorlage => ({
+  id: r.id,
+  name: r.name,
+  textMuster: r.text_muster,
+  gegenkonto: r.gegenkonto,
+  gegenkontoName: r.gegenkonto_name,
+  finanzkonto: r.finanzkonto,
+  finanzkontoName: r.finanzkonto_name,
+  richtung: r.richtung,
+  steuerschluessel: r.steuerschluessel ?? 'KEIN',
+  importRegex: r.import_regex,
+});
+
+export function leseVorlagen(db: Db): Vorlage[] {
+  return (db.prepare(`${SELECT} ORDER BY v.id`).all() as Row[]).map(mapRow);
+}
+
+export function holeVorlage(db: Db, id: number): Vorlage {
+  const r = db.prepare(`${SELECT} WHERE v.id = ?`).get(id) as Row | undefined;
+  if (!r) throw new NichtGefundenFehler(`Vorlage ${id}`);
+  return mapRow(r);
+}
+
+function ids(db: Db, e: VorlageEingabe): { gegen: number; finanz: number; schluessel: number } {
+  const konto = db.prepare('SELECT id FROM konto WHERE nummer = ? AND aktiv = 1');
+  const gegen = konto.get(e.gegenkonto) as { id: number } | undefined;
+  const finanz = konto.get(e.finanzkonto) as { id: number } | undefined;
+  const schluessel = db.prepare('SELECT id FROM steuerschluessel WHERE code = ?').get(e.steuerschluessel) as { id: number } | undefined;
+  if (!gegen) throw new ValidierungsFehler(`Gegenkonto ${e.gegenkonto} existiert nicht oder ist inaktiv`);
+  if (!finanz) throw new ValidierungsFehler(`Finanzkonto ${e.finanzkonto} existiert nicht oder ist inaktiv`);
+  if (!schluessel) throw new ValidierungsFehler(`Steuerschlüssel ${e.steuerschluessel} unbekannt`);
+  return { gegen: gegen.id, finanz: finanz.id, schluessel: schluessel.id };
+}
+
+function pruefeNameFrei(db: Db, name: string, ausserId: number | null): void {
+  const t = db.prepare('SELECT id FROM vorlage WHERE name = ?').get(name) as { id: number } | undefined;
+  if (t && t.id !== ausserId) throw new ValidierungsFehler(`Vorlage „${name}“ existiert bereits`);
+}
+
+export function erstelleVorlage(db: Db, e: VorlageEingabe): Vorlage {
+  pruefeNameFrei(db, e.name, null);
+  const k = ids(db, e);
+  const info = db
+    .prepare(`INSERT INTO vorlage (name, text_muster, gegenkonto_id, finanzkonto_id, richtung, steuerschluessel_id, import_regex) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(e.name, e.textMuster, k.gegen, k.finanz, e.richtung, k.schluessel, e.importRegex || null);
+  return holeVorlage(db, Number(info.lastInsertRowid));
+}
+
+export function aendereVorlage(db: Db, id: number, e: VorlageEingabe): Vorlage {
+  holeVorlage(db, id);
+  pruefeNameFrei(db, e.name, id);
+  const k = ids(db, e);
+  db.prepare(
+    `UPDATE vorlage SET name = ?, text_muster = ?, gegenkonto_id = ?, finanzkonto_id = ?, richtung = ?, steuerschluessel_id = ?, import_regex = ?, geaendert_am = ? WHERE id = ?`,
+  ).run(e.name, e.textMuster, k.gegen, k.finanz, e.richtung, k.schluessel, e.importRegex || null, new Date().toISOString(), id);
+  return holeVorlage(db, id);
+}
+
+export function loescheVorlage(db: Db, id: number): void {
+  const info = db.prepare('DELETE FROM vorlage WHERE id = ?').run(id);
+  if (info.changes === 0) throw new NichtGefundenFehler(`Vorlage ${id}`);
+}
+
+/** Erste Vorlage (nach Id), deren Regex auf den Text passt und deren Richtung stimmt. */
+export function vorlageVorschlag(db: Db, text: string, richtung: Vorlage['richtung']): Vorlage | null {
+  for (const v of leseVorlagen(db)) {
+    if (v.richtung !== richtung || !v.importRegex) continue;
+    let re: RegExp;
+    try {
+      re = new RegExp(v.importRegex, 'i');
+    } catch {
+      continue;
+    }
+    if (re.test(text)) return v;
+  }
+  return null;
+}

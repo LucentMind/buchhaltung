@@ -1,0 +1,9 @@
+{
+  "name": "@buchhaltung/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./taxonomie": "./src/taxonomie/index.ts", "./skr03": "./src/skr03.ts" },
+  "types": "./src/index.ts",
+  "dependencies": { "zod": "^3.23.8" }
+}

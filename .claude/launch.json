@@ -1,0 +1,46 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "buchhaltung",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["start"],
+      "port": 3737,
+      "env": { "BUCHHALTUNG_KEIN_BROWSER": "1" }
+    },
+    {
+      "name": "web-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@buchhaltung/web", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "kopie-server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev:server"],
+      "port": 3838,
+      "env": { "BUCHHALTUNG_PORT": "3838", "BUCHHALTUNG_WEB_PORT": "5174", "BUCHHALTUNG_DATA": "./.ui-kopie", "BUCHHALTUNG_KEIN_BROWSER": "1" }
+    },
+    {
+      "name": "kopie-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev:web"],
+      "port": 5174,
+      "env": { "BUCHHALTUNG_WEB_PORT": "5174", "BUCHHALTUNG_API": "http://127.0.0.1:3838" }
+    },
+    {
+      "name": "demo-server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@buchhaltung/server", "start"],
+      "port": 3939,
+      "env": { "BUCHHALTUNG_PORT": "3939", "BUCHHALTUNG_WEB_PORT": "5175", "BUCHHALTUNG_DATA": "./data-demo", "BUCHHALTUNG_KEIN_BROWSER": "1" }
+    },
+    {
+      "name": "demo-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev:web"],
+      "port": 5175,
+      "env": { "BUCHHALTUNG_WEB_PORT": "5175", "BUCHHALTUNG_API": "http://127.0.0.1:3939" }
+    }
+  ]
+}

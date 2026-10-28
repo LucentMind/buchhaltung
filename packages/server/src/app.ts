@@ -1,0 +1,169 @@
+import fastifyMultipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { ZodError } from 'zod';
+import { AgentSpeicher } from './agent/speicher';
+import { echteLaufzeit, type LaufzeitFabrik } from './agent/laufzeit';
+import { Unterhaltungen } from './agent/unterhaltungen';
+import type { Db } from './db/connect';
+import { Abschluss } from './dienste/abschluss';
+import { Anlagen } from './dienste/anlagen';
+import { Bankimport } from './dienste/bankimport';
+import { Belege } from './dienste/belege';
+import { Buchungen } from './dienste/buchungen';
+import { Geschaeftsjahre } from './dienste/geschaeftsjahre';
+import { AppFehler } from './fehler';
+import { abschlussRouten } from './routen/abschluss';
+import { agentRouten } from './routen/agent';
+import { stammdatenRouten } from './routen/stammdaten';
+import { anlagenRouten } from './routen/anlagen';
+import { bankimportRouten } from './routen/bankimport';
+import { belegeRouten } from './routen/belege';
+import { buchungenRouten } from './routen/buchungen';
+import { exporteRouten } from './routen/exporte';
+import { geschaeftsjahreRouten } from './routen/geschaeftsjahre';
+import { kontenRouten } from './routen/konten';
+import { migrationRouten } from './routen/migration';
+import { sonstigeRouten } from './routen/sonstiges';
+import { vorlagenRouten } from './routen/vorlagen';
+
+export interface Dienste {
+  db: Db;
+  jahre: Geschaeftsjahre;
+  buchungen: Buchungen;
+  anlagen: Anlagen;
+  bankimport: Bankimport;
+  abschluss: Abschluss;
+  belege: Belege;
+  agent: Unterhaltungen;
+  datenOrdner: string | null;
+  /** Uhr der Anwendung (ms seit Epoche); in Tests fest. */
+  jetzt: () => number;
+}
+
+export interface AppOptionen {
+  db: Db;
+  /** Pfad zum gebauten Web-Paket (packages/web/dist); ohne Angabe nur API. */
+  webDist?: string;
+  /** Datenordner für Exporte wie den Importbericht. */
+  datenOrdner?: string;
+  /** Port des Servers; bestimmt zusammen mit webPort die erlaubten Origins (Standard 3737). */
+  port?: number;
+  /** Port des Vite-Dev-Servers (Standard 5173). */
+  webPort?: number;
+  logger?: boolean;
+  jetzt?: () => number;
+  /** Nur für Tests: Ersatz für die SDK-Sitzung. */
+  laufzeitFabrik?: LaufzeitFabrik;
+}
+
+export function buildApp(opt: AppOptionen): FastifyInstance {
+  const app = Fastify({ logger: opt.logger ?? false });
+  const jahre = new Geschaeftsjahre(opt.db, opt.jetzt);
+  const buchungen = new Buchungen(opt.db, jahre);
+  const anlagen = new Anlagen(opt.db, jahre);
+  const teilDienste: Omit<Dienste, 'agent'> = {
+    db: opt.db,
+    jahre,
+    buchungen,
+    anlagen,
+    bankimport: new Bankimport(opt.db, buchungen),
+    abschluss: new Abschluss(opt.db, jahre, buchungen, anlagen),
+    belege: new Belege(opt.db, jahre, opt.datenOrdner ?? null),
+    datenOrdner: opt.datenOrdner ?? null,
+    jetzt: opt.jetzt ?? Date.now,
+  };
+  // Die Unterhaltungen brauchen die Dienste (Port des Assistenten), die Dienste die Unterhaltungen: erst danach verbinden.
+  const dienste = teilDienste as Dienste;
+  const agent = new Unterhaltungen(opt.db, dienste, new AgentSpeicher(opt.db), opt.laufzeitFabrik ?? echteLaufzeit, join(opt.datenOrdner ?? process.cwd(), 'agent', 'arbeitsordner'));
+  dienste.agent = agent;
+  app.decorate('dienste', dienste);
+  app.addHook('onClose', async () => agent.beendeAlle());
+
+  // Schutz vor fremden Webseiten (DNS-Rebinding, Cross-Site-Anfragen an den lokalen Server).
+  const port = opt.port ?? 3737;
+  const webPort = opt.webPort ?? 5173;
+  const ERLAUBTE_ORIGINS = new Set([port, webPort].flatMap((p) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`]));
+  app.addHook('onRequest', async (req, reply) => {
+    const host = (req.headers.host ?? '').toLowerCase();
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host)) {
+      return reply.status(403).send({ fehler: { code: 'HOST', nachricht: 'Zugriff nur lokal' } });
+    }
+    const lesend = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+    const origin = req.headers.origin;
+    const fremdeHerkunft = !lesend && origin !== undefined && !ERLAUBTE_ORIGINS.has(origin);
+    if (fremdeHerkunft || req.headers['sec-fetch-site'] === 'cross-site') {
+      return reply.status(403).send({ fehler: { code: 'ORIGIN', nachricht: 'Cross-Site-Anfrage abgelehnt' } });
+    }
+    return undefined;
+  });
+
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const text = typeof body === 'string' ? body : body.toString('utf8');
+    if (text.trim() === '') return done(null, undefined);
+    try {
+      done(null, JSON.parse(text));
+    } catch (e) {
+      const fehler = e as Error & { statusCode?: number };
+      fehler.statusCode = 400;
+      done(fehler, undefined);
+    }
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.status(400).send({ fehler: { code: 'VALIDIERUNG', nachricht: 'Eingabe ungültig', details: err.flatten() } });
+    }
+    if (err instanceof AppFehler) {
+      return reply.status(err.status).send({ fehler: { code: err.code, nachricht: err.message, details: err.details } });
+    }
+    if (typeof (err as { statusCode?: number }).statusCode === 'number' && (err as { statusCode: number }).statusCode < 500) {
+      return reply.status((err as { statusCode: number }).statusCode).send({ fehler: { code: 'ANFRAGE', nachricht: (err as Error).message } });
+    }
+    req.log.error(err);
+    return reply.status(500).send({ fehler: { code: 'INTERN', nachricht: 'Interner Fehler' } });
+  });
+
+  app.register(fastifyMultipart, { limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
+
+  app.register(geschaeftsjahreRouten, { prefix: '/api', dienste });
+  app.register(buchungenRouten, { prefix: '/api', dienste });
+  app.register(kontenRouten, { prefix: '/api', dienste });
+  app.register(sonstigeRouten, { prefix: '/api', dienste });
+  app.register(migrationRouten, { prefix: '/api', dienste, datenOrdner: opt.datenOrdner });
+  app.register(anlagenRouten, { prefix: '/api', dienste });
+  app.register(vorlagenRouten, { prefix: '/api', dienste });
+  app.register(bankimportRouten, { prefix: '/api', dienste });
+  app.register(abschlussRouten, { prefix: '/api', dienste });
+  app.register(stammdatenRouten, { prefix: '/api', dienste });
+  app.register(belegeRouten, { prefix: '/api', dienste });
+  app.register(exporteRouten, { prefix: '/api', dienste });
+  app.register(agentRouten, { prefix: '/api', dienste });
+
+  if (opt.webDist && existsSync(opt.webDist)) {
+    app.register(fastifyStatic, { root: opt.webDist, wildcard: false });
+  }
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url === '/api' || req.url.startsWith('/api/') || req.url.startsWith('/api?')) {
+      return reply.status(404).send({ fehler: { code: 'NICHT_GEFUNDEN', nachricht: `Route ${req.method} ${req.url} nicht gefunden` } });
+    }
+    if (opt.webDist && existsSync(opt.webDist) && (req.method === 'GET' || req.method === 'HEAD')) {
+      return reply.sendFile('index.html');
+    }
+    if (opt.webDist && existsSync(opt.webDist)) {
+      return reply.status(404).send({ fehler: { code: 'NICHT_GEFUNDEN', nachricht: `Route ${req.method} ${req.url} nicht gefunden` } });
+    }
+    return reply.status(404).send({ fehler: { code: 'NICHT_GEFUNDEN', nachricht: 'Oberfläche nicht gebaut; pnpm build ausführen' } });
+  });
+
+  return app;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    dienste: Dienste;
+  }
+}

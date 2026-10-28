@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import type { Einstellungen, Stammdaten } from '@buchhaltung/shared';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StammdatenFormular } from './StammdatenFormular';
+
+afterEach(cleanup);
+
+const stammdaten: Stammdaten = {
+  firma: 'Muster GmbH', rechtsform: 'GmbH', strasse: '', hausnummer: '', plz: '', ort: 'München', registergericht: 'Amtsgericht München',
+  handelsregisternummer: 'HRB 123456', bundesland: 'BY', steuernummer: '181/815/08155', finanzamt: 'München', ustId: '', wirtschaftsId: '', geschaeftsfuehrer: '',
+  gesellschafter: '', steuerlicheBeratung: false, angabenUnterBilanz: 'Keine.',
+};
+const einstellungen: Einstellungen = { hebesatzProzent: 490, verlustvortragKstCent: 123_456, verlustvortragGewstCent: 123_456, verlustvortragStandJahr: 2024 };
+
+describe('StammdatenFormular', () => {
+  it('zeigt die ELSTER-Steuernummer und speichert geänderte Werte', async () => {
+    const onSpeichern = vi.fn().mockResolvedValue(undefined);
+    render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={onSpeichern} />);
+    expect(screen.getByText(/9181081508155/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Straße'), { target: { value: 'Musterweg' } });
+    fireEvent.change(screen.getByLabelText('Hebesatz Gewerbesteuer (%)'), { target: { value: '400' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stammdaten speichern' }));
+    await waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ strasse: 'Musterweg', steuernummer: '181/815/08155' });
+    expect(onSpeichern.mock.calls[0]![1]).toMatchObject({ hebesatzProzent: 400, verlustvortragKstCent: 123_456 });
+  });
+
+  it('meldet eine ungültige Steuernummer und speichert nicht', async () => {
+    const onSpeichern = vi.fn();
+    render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={onSpeichern} />);
+    fireEvent.change(screen.getByLabelText('Steuernummer'), { target: { value: '12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stammdaten speichern' }));
+    expect(await screen.findByText(/Steuernummer in der Form FFF\/BBB\/UUUUP \(Bayern\)/)).toBeTruthy();
+    expect(onSpeichern).not.toHaveBeenCalled();
+  });
+
+  it('rechnet nach Wechsel des Landes in dessen ELSTER-Form um', async () => {
+    const onSpeichern = vi.fn().mockResolvedValue(undefined);
+    render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={onSpeichern} />);
+    fireEvent.change(screen.getByLabelText('Bundesland (Finanzamt)'), { target: { value: 'NW' } });
+    expect(screen.getByText(/Form FFF\/BBBB\/UUUP/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Steuernummer'), { target: { value: '133/8150/8159' } });
+    expect(screen.getByText(/5133081508159/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stammdaten speichern' }));
+    await waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ bundesland: 'NW', steuernummer: '133/8150/8159' });
+  });
+});

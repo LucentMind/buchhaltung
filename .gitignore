@@ -1,0 +1,22 @@
+node_modules/
+data/
+data-demo/
+dist/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.bak-*
+.env
+.ui-kopie/
+ui-screenshots/
+docs/superpowers/
+docs/ui-overhaul/
+.superpowers/
+.claude/worktrees/
+.claude/settings.local.json
+.sperrliste
+# Bank- und Archivdateien im Projektordner (z. B. Downloads zum Import)
+/*.csv
+/*.xls
+/*.xlsx
+/*.pdf

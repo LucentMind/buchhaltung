@@ -1,0 +1,63 @@
+.diagramm { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--schrift); font-variant-numeric: tabular-nums; }
+.diagramm .raster { stroke: var(--linie-2); }
+.diagramm .achse { stroke: var(--text-aus); }
+.diagramm .achsentext { font-size: 11px; fill: var(--text-leise); }
+.diagramm .achsentext.gross { font-size: 12px; fill: var(--text-3); }
+.diagramm .wertetext { font-size: 12px; font-weight: 600; fill: var(--text); }
+.diagramm .wertetext.klein { font-size: 11px; }
+.diagramm .notiztext { font-size: 12px; fill: var(--text); }
+.diagramm .linie { fill: none; stroke: var(--reihe-ertrag); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.diagramm .linie-flaeche { fill: var(--reihe-ertrag); fill-opacity: 0.08; }
+.diagramm .linie-punkt { fill: var(--reihe-ertrag); stroke: var(--flaeche); stroke-width: 2; }
+.diagramm .treffer { fill: transparent; }
+.diagramm .verbinder { stroke: var(--text-aus); stroke-dasharray: 3 3; }
+.diagramm .reihe-ertrag { fill: var(--reihe-ertrag); }
+.diagramm .reihe-aufwand { fill: var(--reihe-aufwand); }
+.diagramm .reihe-neutral { fill: var(--reihe-neutral); }
+
+.sparkline { display: block; width: 100%; height: 36px; margin-top: 4px; }
+.sparkline polyline { fill: none; stroke: var(--reihe-ertrag); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+
+.rangbalken { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: 0.87rem; }
+.rangbalken-kopf { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.rangbalken-kopf strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rangbalken-spur { height: 10px; background: var(--linie-2); border-radius: 4px; }
+.rangbalken-wert { height: 10px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.rangbalken-wert.reihe-ertrag { background: var(--reihe-ertrag); }
+.rangbalken-wert.reihe-aufwand { background: var(--reihe-aufwand); }
+
+.anteilsbalken { display: flex; flex-direction: column; gap: 10px; }
+.anteil-zeile { display: flex; align-items: center; gap: 12px; }
+.anteil-name { width: 64px; font-size: 0.87rem; color: var(--text-3); }
+.anteil-spur { flex: 1; display: flex; gap: 2px; height: 30px; }
+.anteil-teil { min-width: 6px; display: flex; align-items: center; padding-left: 10px; font-size: 0.8rem; white-space: nowrap; overflow: hidden; }
+.anteil-teil:first-child { border-radius: 4px 0 0 4px; }
+.anteil-teil:last-child { border-radius: 0 4px 4px 0; }
+.anteil-teil:only-child { border-radius: 4px; }
+.ton-1 { background: var(--reihe-ertrag); color: var(--auf-signal); }
+.ton-2 { background: var(--reihe-ertrag-hell); color: var(--text); }
+.ton-3 { background: var(--reihe-neutral); color: var(--auf-signal); }
+.ton-4 { background: var(--reihe-aufwand); color: var(--auf-signal); }
+.anteil-legende { list-style: none; margin: 0; padding: 0; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; font-size: 0.8rem; color: var(--text-3); }
+.anteil-legende li { display: inline-flex; align-items: center; gap: 5px; }
+.anteil-legende i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.segmente { display: flex; gap: 3px; }
+.segment { flex: 1; height: 8px; border-radius: 4px; background: var(--reihe-leer); }
+.segment-erledigt { background: var(--ok); }
+.segment-entfaellt { background: var(--text-aus); }
+.segment-offen { background: var(--reihe-leer); }
+.segment-fehler { background: var(--fehler); }
+.segment-jetzt { background: var(--akzent); }
+.legende { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--text-3); }
+.legende li { display: inline-flex; align-items: center; gap: 5px; }
+.legende i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.zeit-achse { stroke: var(--linie-stark); stroke-width: 2; }
+.zeit-vergangen { fill: var(--fehler-hell); }
+.zeit-heute { stroke: var(--text); stroke-width: 2; }
+.zeit-punkt { stroke: var(--flaeche); stroke-width: 2; }
+.zeit-punkt.ton-fehler { fill: var(--fehler); }
+.zeit-punkt.ton-warnung { fill: var(--warnung-icon); }
+.zeit-punkt.ton-neutral { fill: var(--akzent); }
+.zeit-punkt.ton-ok { fill: var(--ok); }

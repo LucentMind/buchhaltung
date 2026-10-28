@@ -1,0 +1,224 @@
+/* Assistent-Seitenleiste: rechte Spalte unter der Kopfleiste (siehe shell.css). */
+
+/* Rahmen und Breite: --agent-breite setzt der Griff, clamp() hält den Seiteninhalt mindestens 420 px breit. */
+.agent-leiste {
+  position: sticky; top: var(--kopf-hoehe, 61px); height: calc(100vh - var(--kopf-hoehe, 61px)); z-index: 15;
+  width: clamp(320px, var(--agent-breite, 420px), max(320px, calc(100vw - var(--leiste-breite) - 420px)));
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--flaeche); border-left: 1px solid var(--linie);
+}
+.agent-leiste[hidden] { display: none; }
+.agent-leiste.zieht { user-select: none; }
+.agent-leiste.zieht, .agent-leiste.zieht * { cursor: col-resize; }
+.agent-griff { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 3; touch-action: none; }
+.agent-griff::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background 0.15s; }
+.agent-griff:hover::after, .agent-leiste.zieht .agent-griff::after { background: var(--akzent-rand); }
+.agent-griff:focus-visible { outline: none; }
+.agent-griff:focus-visible::after { background: var(--akzent); }
+
+/* Kopf */
+.agent-kopf { padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--linie); display: grid; gap: 6px; }
+.agent-kopf-zeile { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.agent-titel-wahl {
+  flex: 1; min-width: 0; min-height: 34px; padding: 0 28px 0 8px; margin-left: -8px;
+  border-color: transparent; background-color: transparent; font-weight: 600; font-size: 0.97rem; text-overflow: ellipsis; cursor: pointer;
+}
+.agent-titel-wahl:hover { background-color: var(--neutral-hell); }
+.agent-kopf .icon { width: 32px; min-height: 32px; }
+.agent-umbenennen { display: flex; gap: 6px; align-items: center; }
+.agent-umbenennen input { flex: 1; min-width: 0; min-height: 34px; }
+.agent-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.8rem; color: var(--text-leise); }
+.agent-modell { min-height: 26px; padding: 0 22px 0 8px; font-size: 0.8rem; font-weight: 600; color: var(--text-3); border-radius: 999px; background-color: var(--flaeche-2); }
+.agent-meta .chip { font-weight: 500; }
+.agent-kosten { font-variant-numeric: tabular-nums; }
+.agent-status { margin-left: auto; }
+.agent-status.status-denkt, .agent-status.status-werkzeug { background: var(--akzent-hell); color: var(--akzent-dunkel); }
+.agent-status.status-wartet_auf_freigabe { background: var(--warnung-hell); color: var(--warnung); }
+.agent-status.status-fehler, .agent-status.status-unterbrochen { background: var(--fehler-hell); color: var(--fehler); }
+.agent-status .punkt { animation: agent-puls 1.2s ease-in-out infinite; }
+.agent-leiste .sperr-banner { margin: 10px 14px 0; font-size: 0.85rem; }
+
+/* Verlauf */
+.agent-verlauf { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 16px 12px; display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; }
+/* Karten haben overflow: hidden und damit min-height 0; ohne das würde die Spalte sie zusammendrücken. */
+.agent-verlauf > * { flex-shrink: 0; }
+.agent-nachricht { font-size: 0.93rem; line-height: 1.6; overflow-wrap: break-word; }
+.agent-nachricht.nutzer {
+  align-self: flex-end; max-width: 85%; padding: 8px 14px; white-space: pre-wrap;
+  background: var(--akzent-hell); color: var(--text); border-radius: 18px 18px 6px 18px;
+}
+.agent-anhang-zeile { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.8rem; color: var(--akzent-dunkel); }
+.agent-nachricht.assistent { color: var(--text-2); }
+.agent-nachricht.assistent > :first-child { margin-top: 0; }
+.agent-nachricht.assistent > :last-child { margin-bottom: 0; }
+.agent-nachricht.laeuft > :last-child::after { content: ''; display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--akzent); border-radius: 1px; animation: agent-blink 1s steps(2) infinite; }
+.agent-nachricht p { margin: 0 0 10px; }
+.agent-nachricht h1, .agent-nachricht h2, .agent-nachricht h3, .agent-nachricht h4 { font-size: 0.97rem; font-weight: 650; color: var(--text); margin: 16px 0 6px; line-height: 1.4; }
+.agent-nachricht h1 { font-size: 1.05rem; }
+.agent-nachricht ul, .agent-nachricht ol { margin: 0 0 10px; padding-left: 20px; }
+.agent-nachricht li { margin: 3px 0; }
+.agent-nachricht li::marker { color: var(--text-aus); }
+.agent-nachricht strong { color: var(--text); font-weight: 600; }
+.agent-nachricht a { text-decoration-color: var(--akzent-rand); text-underline-offset: 2px; }
+.agent-nachricht code { padding: 1px 5px; border-radius: 5px; background: var(--neutral-hell); font-size: 0.85em; }
+.agent-nachricht pre { overflow-x: auto; padding: 10px 12px; border-radius: var(--radius); background: var(--flaeche-2); border: 1px solid var(--linie-2); font-size: 0.8rem; }
+.agent-nachricht pre code { padding: 0; background: none; }
+.agent-nachricht blockquote { margin: 0 0 10px; padding: 2px 12px; border-left: 3px solid var(--linie-stark); color: var(--text-3); }
+.agent-nachricht hr { border: 0; border-top: 1px solid var(--linie); margin: 14px 0; }
+.agent-tabelle { overflow-x: auto; margin: 4px 0 12px; border: 1px solid var(--linie); border-radius: 10px; }
+.agent-tabelle table { font-size: 0.85rem; background: transparent; }
+.agent-tabelle th, .agent-tabelle td { padding: 6px 10px; line-height: 1.4; }
+.agent-tabelle thead th { text-transform: none; letter-spacing: 0; font-size: 0.8rem; color: var(--text-leise); background: var(--flaeche-2); }
+.agent-tabelle tbody tr:last-child td { border-bottom: 0; }
+
+/* Werkzeug-Schritte, zusammengefasst */
+.agent-schritte { font-size: 0.8rem; color: var(--text-leise); }
+.agent-schritte > summary { display: flex; align-items: center; gap: 6px; max-width: 100%; cursor: pointer; list-style: none; padding: 2px 0; }
+.agent-schritte > summary::-webkit-details-marker { display: none; }
+.agent-schritte > summary:hover { color: var(--text-2); }
+.agent-schritte > summary .icon-svg { flex: none; transition: transform 0.15s; }
+.agent-schritte[open] > summary .icon-svg { transform: rotate(90deg); }
+.agent-schritte-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-schritte.laeuft > summary { color: var(--akzent-dunkel); }
+.agent-schritte-liste { margin: 6px 0 2px 6px; padding-left: 12px; border-left: 2px solid var(--linie-2); display: grid; gap: 2px; }
+.agent-schritt > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; padding: 2px 0; }
+.agent-schritt > summary::-webkit-details-marker { display: none; }
+.agent-schritt > summary .icon-svg { color: var(--ok); }
+.agent-schritt.fehlgeschlagen > summary, .agent-schritt.fehlgeschlagen > summary .icon-svg { color: var(--fehler); }
+.agent-schritt code { color: var(--text-aus); font-size: 0.75rem; }
+.agent-schritt small { margin-left: auto; color: var(--text-aus); font-variant-numeric: tabular-nums; }
+.agent-schritt pre { margin: 4px 0 6px; padding: 6px 8px; max-height: 12rem; overflow: auto; border-radius: 6px; background: var(--flaeche-2); border: 1px solid var(--linie-2); font-size: 0.72rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-kreisel { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--akzent-rand); border-top-color: var(--akzent); animation: agent-dreh 0.8s linear infinite; }
+
+.agent-runde { margin-top: -8px; font-size: 0.75rem; color: var(--text-aus); font-variant-numeric: tabular-nums; cursor: default; }
+.agent-denkt { display: flex; gap: 4px; padding: 4px 2px; }
+.agent-denkt span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-aus); animation: agent-punkte 1.2s ease-in-out infinite; }
+.agent-denkt span:nth-child(2) { animation-delay: 0.15s; }
+.agent-denkt span:nth-child(3) { animation-delay: 0.3s; }
+
+.agent-fehler { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--radius); background: var(--fehler-hell); border: 1px solid var(--fehler-rand); color: var(--fehler); font-size: 0.87rem; line-height: 1.45; }
+.agent-fehler .icon-svg { flex: none; margin-top: 1px; }
+.agent-fehler > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agent-fehler.banner { margin: 10px 14px 0; }
+.agent-fehler .icon { width: 24px; min-height: 24px; color: var(--fehler); }
+
+/* Leerer Zustand mit Vorschlägen */
+.agent-leer { margin: auto 0; padding: 12px 4px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; color: var(--text-3); font-size: 0.9rem; }
+.agent-leer-icon { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: var(--akzent-hell); color: var(--akzent); }
+.agent-leer h2 { font-size: 1.05rem; color: var(--text); }
+.agent-leer p { margin: 0; max-width: 34em; line-height: 1.55; }
+.agent-leer .agent-vorschlaege { justify-content: center; margin-top: 4px; }
+.agent-leer-hinweis { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-leise); }
+.agent-vorschlaege { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-leiste > .agent-vorschlaege { padding: 8px 14px 0; }
+.agent-vorschlag, .agent-vorschlag:hover {
+  min-height: 30px; padding: 4px 12px; border-radius: 999px; white-space: normal; text-align: left; line-height: 1.35;
+  background: var(--flaeche); color: var(--text-2); border: 1px solid var(--linie-stark); font-weight: 500; font-size: 0.83rem;
+}
+.agent-vorschlag:hover { background: var(--akzent-zart); border-color: var(--akzent-rand); color: var(--akzent-dunkel); }
+
+/* Freigabe- und Rückfragekarten */
+.agent-karte { border: 1px solid var(--linie-stark); border-radius: var(--radius-gross); background: var(--flaeche); overflow: hidden; font-size: 0.87rem; }
+.agent-karte.offen { border-color: var(--akzent-rand); box-shadow: 0 0 0 3px var(--akzent-zart); }
+.agent-karte.stufe-kritisch.offen { border-color: var(--fehler-rand); box-shadow: 0 0 0 3px var(--fehler-hell); }
+.agent-karte-kopf { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: var(--flaeche-2); border-bottom: 1px solid var(--linie-2); color: var(--text-3); }
+.agent-karte-kopf strong { flex: 1; min-width: 0; color: var(--text); font-size: 0.9rem; }
+.agent-karte.stufe-kritisch .agent-karte-kopf { color: var(--fehler); }
+.agent-karte-inhalt { padding: 10px 12px; display: grid; gap: 8px; }
+.agent-karte .aktionen { padding: 0 12px 12px; }
+.agent-karte .aktionen label.schalter { width: 100%; font-size: 0.85rem; }
+.agent-karte-notiz { margin: 0; font-size: 0.8rem; color: var(--text-leise); }
+.agent-warnung { margin: 0; padding: 8px 10px; border-radius: var(--radius); background: var(--fehler-hell); color: var(--fehler); font-size: 0.83rem; line-height: 1.45; }
+.agent-warnung.gelb { background: var(--warnung-hell); color: var(--warnung); }
+
+.agent-buchung-kopf { display: flex; gap: 10px; justify-content: space-between; font-size: 0.8rem; color: var(--text-leise); }
+.agent-buchung-text { font-weight: 600; color: var(--text); margin-top: -4px; }
+.agent-vorschau { font-size: 0.83rem; background: transparent; }
+.agent-vorschau td { padding: 5px 4px; border-bottom: 1px solid var(--linie-2); vertical-align: top; }
+.agent-vorschau td:first-child { padding-left: 0; }
+.agent-vorschau td:last-child { padding-right: 0; }
+.agent-vorschau td.seite { width: 18px; color: var(--text-leise); font-weight: 600; }
+.agent-vorschau td.mono { width: 42px; color: var(--text-3); }
+.agent-vorschau .chip { margin-left: 6px; font-size: 0.7rem; padding: 0 6px; font-weight: 500; }
+.agent-vorschau tr.steuerzeile td { color: var(--text-leise); }
+.agent-vorschau tfoot td { border-top: 1px solid var(--linie-stark); border-bottom: 0; font-weight: 600; color: var(--text); }
+.agent-vorschau tfoot tr.unausgeglichen td { color: var(--fehler); }
+
+.agent-felder { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 0.85rem; }
+.agent-felder div { display: contents; }
+.agent-felder dt { color: var(--text-leise); }
+.agent-felder dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+
+.agent-bearbeiten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+.agent-bearbeiten label { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; color: var(--text-3); min-width: 0; }
+.agent-bearbeiten label.voll, .agent-bearbeiten .aktionen, .agent-bearbeiten .fehler { grid-column: 1 / -1; }
+.agent-bearbeiten .aktionen { padding: 0; }
+.agent-bearbeiten .fehler { margin: 0; font-size: 0.83rem; }
+.agent-bearbeiten input, .agent-bearbeiten select { min-height: 32px; font-size: 0.87rem; }
+.agent-bearbeiten textarea { font-family: var(--schrift-mono); font-size: 0.78rem; }
+
+.agent-karte fieldset { border: 0; padding: 0; margin: 0 0 4px; display: grid; gap: 4px; }
+.agent-karte legend { font-weight: 600; color: var(--text); margin-bottom: 4px; padding: 0; }
+.agent-option { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: var(--radius); cursor: pointer; }
+.agent-option:hover { background: var(--flaeche-2); }
+.agent-option small { color: var(--text-leise); }
+.agent-frei { width: 100%; min-height: 32px; margin-top: 2px; font-size: 0.87rem; }
+
+/* Eingabe */
+.agent-eingabe { padding: 10px 12px 12px; }
+.agent-eingabe-box {
+  display: grid; gap: 4px; padding: 8px 8px 6px 12px; cursor: text;
+  border: 1px solid var(--linie-stark); border-radius: 16px; background: var(--flaeche);
+  box-shadow: var(--schatten-feld); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.agent-eingabe-box:focus-within { border-color: var(--akzent); box-shadow: 0 0 0 3px var(--akzent-zart); }
+.agent-eingabe textarea { width: 100%; min-height: 24px; max-height: 200px; padding: 4px 0; border: 0; border-radius: 0; resize: none; background: transparent; line-height: 1.5; font-size: 0.93rem; overflow-y: auto; }
+.agent-eingabe textarea:focus-visible { outline: none; }
+.agent-eingabe-leiste { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
+.agent-eingabe-leiste .icon { width: 32px; min-height: 32px; border-radius: 50%; }
+.agent-eingabe-leiste .icon[aria-expanded='true'] { background: var(--akzent-hell); color: var(--akzent-dunkel); }
+.agent-tastenhinweis { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.73rem; color: var(--text-aus); text-align: right; }
+.agent-senden { width: 34px; min-height: 34px; padding: 0; border-radius: 50%; flex: none; }
+.agent-senden:disabled { background: var(--neutral-hell); border-color: var(--neutral-hell); color: var(--text-aus); opacity: 1; }
+.agent-senden.stopp, .agent-senden.stopp:hover { background: var(--text); border-color: var(--text); color: var(--flaeche); }
+.agent-senden.stopp .icon-svg path { fill: currentColor; }
+
+.agent-anhaenge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 2px; }
+.agent-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 4px 3px 8px; border-radius: 8px; background: var(--flaeche-2); border: 1px solid var(--linie); font-size: 0.8rem; color: var(--text-2); }
+.agent-chip.beleg { background: var(--ok-hell); border-color: transparent; }
+.agent-chip.laedt { padding-right: 8px; color: var(--text-leise); }
+.agent-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-chip small { color: var(--text-leise); white-space: nowrap; }
+.agent-chip-weg, .agent-chip-weg:hover { width: 20px; min-height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-leise); }
+.agent-chip-weg:hover { background: var(--neutral-hell); color: var(--text); }
+.agent-anhang-fehler { font-size: 0.8rem; color: var(--fehler); }
+
+/* Ablage über der ganzen Leiste, solange eine Datei darüber gezogen wird */
+.agent-ablage {
+  position: absolute; inset: 8px; z-index: 4; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 2px dashed var(--akzent); border-radius: var(--radius-gross); background: var(--ablage-flaeche); color: var(--akzent-dunkel);
+}
+.agent-ablage span { font-size: 0.83rem; color: var(--text-3); }
+
+/* Markierte Zeile als Sprungziel eines Verweises (Journal, Kontenblatt) */
+tr.markiert td { background: var(--warnung-hell); }
+
+/* Kopfleisten-Knopf */
+.agent-knopf { position: relative; }
+.agent-knopf.aktiv, .agent-knopf.aktiv:hover { background: var(--akzent-hell); color: var(--akzent-dunkel); border-color: var(--akzent-rand); }
+.agent-abzeichen { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--fehler); color: var(--auf-signal); font-size: 0.7rem; font-weight: 700; line-height: 18px; text-align: center; }
+
+@keyframes agent-blink { to { opacity: 0; } }
+@keyframes agent-dreh { to { transform: rotate(360deg); } }
+@keyframes agent-puls { 50% { opacity: 0.35; } }
+@keyframes agent-punkte { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .agent-kreisel, .agent-denkt span, .agent-status .punkt, .agent-nachricht.laeuft > :last-child::after { animation: none; }
+}
+
+/* Schmale Fenster: die Leiste liegt über dem Inhalt statt daneben; Breite fest, kein Griff. */
+@media (max-width: 900px) {
+  .agent-leiste { position: fixed; top: var(--kopf-hoehe, 61px); right: 0; bottom: 0; height: auto; width: min(100vw, 480px); z-index: 45; box-shadow: var(--schatten-schublade); }
+  .agent-griff { display: none; }
+}

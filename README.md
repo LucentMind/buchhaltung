@@ -1,0 +1,171 @@
+# Buchhaltung für kleine GmbHs
+
+Lokale doppelte Buchführung nach SKR03 als Web-App: Buchen, Bank-Import, Anlagen mit AfA, Jahresabschluss,
+E-Bilanz (XBRL), ELSTER-Ausfüllhilfe und ein KI-Assistent. Daten bleiben auf dem eigenen Rechner (SQLite).
+
+![Übersicht](docs/bilder/uebersicht.png)
+
+## Für wen ist das?
+
+- GmbH, Kleinstkapitalgesellschaft nach § 267a HGB, Geschäftsjahr = Kalenderjahr.
+- Kontenrahmen SKR03; eine Firma je Datenordner.
+- Steuernummern aller Bundesländer; ELSTER-Zeilen für Umsatz-, Körperschaft- und Gewerbesteuer.
+- Nicht abgedeckt: UG (haftungsbeschränkt) mit gesetzlicher Rücklage, Einzelunternehmen/EÜR, größere Größenklassen, andere Kontenrahmen.
+
+Die Software ersetzt keine steuerliche Beratung.
+
+## Voraussetzungen
+
+Node 22, pnpm 11 (`corepack enable`).
+
+## Schnellstart mit Demo-Daten
+
+```bash
+pnpm install
+pnpm demo                                   # legt ./data-demo mit der erfundenen Muster GmbH an
+BUCHHALTUNG_DATA=./data-demo pnpm start     # http://127.0.0.1:3737
+```
+
+Unter Windows (PowerShell): `$env:BUCHHALTUNG_DATA = './data-demo'; pnpm start`.
+
+## Eigene Buchhaltung
+
+```bash
+pnpm start          # baut die Oberfläche und startet http://127.0.0.1:3737
+```
+
+Beim ersten Start sind die Stammdaten leer; unter „Einstellungen → Firma und Steuern“ Firma, Anschrift, Register,
+Bundesland und Steuernummer eintragen. Daten liegen in `./data/` (anders: Umgebungsvariable `BUCHHALTUNG_DATA`).
+Backup = Ordner kopieren. Bei jedem Start wird `buchhaltung.sqlite.bak-<Zeitstempel>` geschrieben; die neuesten 10
+bleiben erhalten.
+
+## Entwicklung
+
+```bash
+pnpm dev:server     # Fastify mit Neustart bei Änderungen (öffnet keinen Browser)
+pnpm dev:web        # Vite auf http://localhost:5173 mit Proxy auf /api
+pnpm test           # alle Tests
+pnpm typecheck
+pnpm agent:probe    # Probelauf des Assistenten mit echter Anmeldung
+```
+
+### Prüfumgebung für die Oberfläche
+
+Nie gegen die eigenen Daten klicken. Stattdessen eine Kopie anlegen und einen zweiten Server starten:
+
+```bash
+pnpm ui:kopie -- .ui-kopie
+```
+
+Dann in der Vorschau „kopie-server“ (Port 3838) und „kopie-web“ (Port 5174) starten, oder von Hand mit
+`BUCHHALTUNG_PORT=3838 BUCHHALTUNG_WEB_PORT=5174 BUCHHALTUNG_DATA=./.ui-kopie` für den Server und
+`BUCHHALTUNG_WEB_PORT=5174 BUCHHALTUNG_API=http://127.0.0.1:3838` für Vite. Für die Demo gibt es „demo-server“
+(3939) und „demo-web“ (5175). Screenshots aller Seiten in 1440, 1100 und 390 px:
+
+```bash
+pnpm ui:screenshots -- http://localhost:5174 ui-screenshots/aktuell 2026
+```
+
+### Vor dem Veröffentlichen
+
+`pnpm pruefe:veroeffentlichung` durchsucht alle Git-Objekte nach IBANs, API-Keys und privaten Schlüsseln, nach den
+Einträgen der lokalen, nicht versionierten Datei `.sperrliste` (eine Zeile je Wert, `re:` für reguläre Ausdrücke)
+und mit `--aus-datenbank data/buchhaltung.sqlite` nach Stammdaten und Beträgen der eigenen Buchhaltung.
+`--baum` prüft nur die Arbeitsdateien. `pnpm hooks:einrichten` hängt die Prüfung als `pre-push`-Hook ein.
+
+## Oberfläche
+
+Seitenleiste mit Gruppen (Laufend, Bücher, Jahresabschluss, System) und Zählern; Kopfleiste mit Suche (Strg+K),
+Geschäftsjahr mit Status und „+ Buchung“. Tokens und Regeln: `packages/web/src/stil/tokens.css`. Rot nur für Fehler
+und Überfälliges, Salden als S/H, Datum TT.MM.JJJJ.
+
+![Buchen](docs/bilder/buchen.png)
+
+## Excel-Archiv importieren
+
+Für den Umstieg aus einer Tabellenkalkulation: über „Einstellungen → Excel-Archiv importieren“ oder
+
+```bash
+pnpm migrate -- --datei archiv.xls [--ersetzen]
+```
+
+Erwartet wird ein Tabellenblatt mit einer Kopfzeile, die „Soll“ (Spalte C, Betrag) und „Text“ (Spalte J) enthält;
+Spalte H „Konto“ ist das Soll-, Spalte E „G.Konto“ das Habenkonto, F die Belegnummer, G das Datum (TT.MM.JJJJ oder
+Excel-Datum). Optional K/L Netto und USt, M ein Steuerschlüssel (z. B. VST19). Eröffnungswerte stehen als Zeilen mit
+Belegnummer „EB“ gegen Konto 9000 und Text „EB-Wert (Abschluss JJJJ)“. Ein Beispiel liegt in
+`packages/server/test/fixtures/archiv-beispiel.xls` (erzeugt von `packages/server/scripts/beispielarchiv.ts`).
+Der Bericht liegt danach in `data/exports/import-bericht.md`.
+
+### Nach dem Import: Ergebnisübernahme
+
+Das Archiv kennt keine Ergebnisverwendung. Unter „Abschluss“ erscheint die Kachel „Ergebnisübernahme für migrierte
+Jahre“; sie bucht je Archivjahr das Jahresergebnis (Sammelkonto 9990) und den Verlustvortrag (0868) nach, ohne die
+Jahre zu entsperren. Danach das letzte Archivjahr über den Abschlussablauf abschließen.
+
+## Abschluss eines Jahres
+
+Seite „Abschluss“: Steuerparameter (Hebesatz, steuerliche Verlustvorträge) pflegen, Prüfungen beheben, dann die
+Schritte AfA, Umsatzsteuer-Verrechnung, Steuerrückstellungen, Ergebnisbuchung und Ergebnisverwendung erzeugen. Jeder
+Schritt zeigt `offen`, `aktuell`, `veraltet` oder `entfällt`; nach Nachbuchungen die veralteten Schritte erneut
+erzeugen. „Jahr abschließen“ ist nur ohne Fehler und mit aufgehender Bilanz möglich.
+
+![Abschluss](docs/bilder/abschluss.png)
+
+## Bank-Import
+
+Seite „Bank-Import“: CSV der Bank wählen, „Datei prüfen“, ein Profil mit Spaltenzuordnung anlegen (einmalig je Bank),
+Vorschau laden, Zeilen bestätigen oder in die Klärungsliste geben, „Übernehmen“. Der letzte Saldo der Datei wird als
+Kontoauszugssaldo gespeichert und in den Prüfungen gegen den Buchsaldo geprüft.
+
+## Stammdaten, Belege, Exporte
+
+- **Einstellungen → Firma und Steuern:** Firma, Anschrift, Handelsregister, Bundesland und Steuernummer in der Form
+  des Landes (z. B. Bayern `181/815/08155`, daraus die ELSTER-Form `9181081508155`), Steuerparameter. Darunter die
+  **E-Bilanz-Zuordnung** (Konto → Taxonomie-Position) und **Konto aus SKR03 übernehmen**.
+- **Belege:** In der Buchungsmaske eine Datei wählen (PDF, PNG, JPG, bis 20 MB); im Journal über 📎 öffnen,
+  hinzufügen, entfernen. Ablage in `data/belege/<SHA-256>`.
+- **Exporte:** E-Bilanz prüfen, XBRL-Datei (`data/exports/ebilanz-JJJJ.xbrl`) oder Kontensalden
+  (`ebilanz-kontensalden-JJJJ.xlsx/.csv`) für eBilanz-Online erzeugen; Fristen mit Status; Liste der erzeugten Dateien.
+- **ELSTER:** Anleitung für Mein ELSTER (Umsatz-, Körperschaft-, Gewerbesteuer): je Seite der ELSTER-Navigation die
+  Zeilen mit Kopier-Knopf und Aktion; auch als PDF. Zeilen je Jahr in `packages/shared/src/elster/JJJJ.ts`.
+- **PDF/CSV:** Knöpfe auf Auswertungen, Konten, Journal und Protokoll.
+- **Auslandseinkäufe:** Steuerschlüssel IGE19 (innergemeinschaftlicher Erwerb, ELSTER Kz 89/761), RC19_EU
+  (§ 13b Abs. 1, Kz 846/847) und RC19_DRITT (§ 13b Abs. 2 Nr. 1, Kz 852/853); Vorsteuer § 13b in Kz 467. Betrag netto
+  eingeben.
+
+### Taxonomie aktualisieren
+
+Neue HGB-Taxonomie von esteuer.de laden (Shell `de-gaap-ci-JJJJ-04-01-shell-fiscal.zip`), entpacken und
+`pnpm taxonomie:auszug -- --shell <…-shell-fiscal-microbilg.xlsx> --version <x.y> --datum JJJJ-04-01` ausführen;
+danach die Version in `packages/shared/src/taxonomie/index.ts` und `standardTaxonomie`
+(`packages/server/src/dienste/geschaeftsjahre.ts`) eintragen.
+
+## Assistent
+
+Rechts in jeder Seite lässt sich mit „Assistent“ (oder Alt+A) eine Chat-Leiste öffnen. Der Assistent läuft auf dem
+Claude Agent SDK, liest die Buchhaltung über fachliche Werkzeuge und legt nach Freigabe Buchungen, Konten, Vorlagen,
+Anlagen, Klärungen und Abschlussschritte an. Jede Schreibaktion erscheint als Karte, die bestätigt, bearbeitet oder
+abgelehnt wird; Löschen, Storno und Jahresabschluss verlangen zusätzlich ein Häkchen. Belege (PDF, PNG, JPEG) können
+im Chat hochgeladen werden; der Assistent liest sie und schlägt die Buchung vor. Der Firmenname im System-Prompt
+kommt aus den Stammdaten.
+
+**Anmeldung:** Die Anwendung speichert keine Zugangsdaten. Das SDK nutzt die auf dem Rechner vorhandene Anmeldung:
+entweder den Login der Claude-Code-Binary (`claude auth login`, Verbrauch zählt auf das Abo-Kontingent) oder einen
+API-Key in `ANTHROPIC_API_KEY` (Abrechnung nach Verbrauch). Ein gesetzter API-Key hat Vorrang. Die aktive Quelle
+steht in der Leiste und unter Einstellungen → Assistent.
+
+**Kosten:** Je Unterhaltung gilt ein Budget (Standard 5 USD, Einstellungen → Assistent), das für die gesamte
+Unterhaltung zählt. Die Leiste zeigt die geschätzten Kosten der Unterhaltung und je Antwort; nach Erreichen des
+Budgets lässt es sich erhöhen. Modell je Unterhaltung: Claude Opus 5.5 (Standard) oder Claude Sonnet 5.5.
+
+**Grenzen:** Der Assistent entsperrt keine Jahre, importiert keine Bank-CSV, erzeugt keine Exporte und hat keinen
+Zugriff auf Dateien außer den im Chat hochgeladenen. MCP-Server und claude.ai-Connectoren des Kontos werden in seiner
+Sitzung nicht geladen.
+
+**Daten:** Verlauf und Anhänge liegen in `data/` (`agent_*`-Tabellen, `data/agent/arbeitsordner/`). Das SDK legt
+seine Transkripte unter `~/.claude/projects/` ab; fehlen sie, startet die nächste Nachricht eine frische SDK-Sitzung,
+der sichtbare Verlauf bleibt.
+
+**Probelauf:** `pnpm agent:probe` startet eine echte Sitzung (mit der vorhandenen Anmeldung, verursacht geringe
+Kosten) gegen einen Fake-Port mit festen Beispielwerten und eine erzeugte Beispiel-PDF und endet mit `PROBE OK`
+(Exit-Code 0) oder `PROBE FEHLGESCHLAGEN`.
