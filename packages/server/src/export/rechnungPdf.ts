@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import PdfPrinter from 'pdfmake';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { datumDe } from './csv';
+import { betteFacturXEin } from './facturx';
 
 // Roboto liegt pdfmake bei; PDF/A verlangt eingebettete Schriften, die Standardschrift Helvetica wäre nicht eingebettet.
 const require = createRequire(import.meta.url);
@@ -21,7 +22,7 @@ export interface PdfOptionen {
   logo?: { daten: Buffer; mime: string } | null;
   entwurf?: boolean;
   sichtkopie?: boolean;
-  /** CII-XML; wird als factur-x.xml eingebettet (Task 10). */
+  /** CII-XML; wird als factur-x.xml eingebettet. */
   xml?: string | null;
 }
 
@@ -157,6 +158,7 @@ export function rechnungPdf(d: Rechnungsdaten, o: PdfOptionen): Promise<Buffer> 
     ...(d.fusstext ? [{ text: d.fusstext, fontSize: 8.5, margin: [0, 4, 0, 0] } as Content] : []),
   ];
   const doc = drucker.createPdfKitDocument(dokument(d, o, titel, info, inhalt)) as unknown as PdfKitDok;
+  if (o.xml) betteFacturXEin(doc, o.xml, o.erstellt);
   return zuPuffer(doc);
 }
 
