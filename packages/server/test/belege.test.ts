@@ -193,4 +193,36 @@ describe('Belege', () => {
     echt.prepare('INSERT INTO beleg (buchung_id, sha256, dateiname_original, mime, groesse_bytes) VALUES (?, ?, ?, ?, ?)').run(bid, sha1, 'a.pdf', 'application/pdf', PDF.length);
     expect(() => dienst.anhaengen(bid, 'a.pdf', PDF)).toThrowError(expect.objectContaining({ name: 'ValidierungsFehler', status: 400 }));
   });
+
+  it('behält Dateien aus dem Belegeingang beim Aufräumen und liefert sie aus', async () => {
+    const dienst = new Belege(db, new Geschaeftsjahre(db), ordner);
+    const { sha256 } = dienst.ablegen(PDF);
+    db.prepare(`INSERT INTO beleg_eingang (sha256, dateiname, mime, groesse_bytes, quelle, status) VALUES (?, 'eingang.pdf', 'application/pdf', ?, 'ablage', 'nicht_erkannt')`).run(sha256, PDF.length);
+    expect(dienst.verwaisteLoeschen()).toBe(0);
+    expect(existsSync(join(ordner, 'belege', `${sha256}.pdf`))).toBe(true);
+    const datei = await app.inject({ method: 'GET', url: `/api/belege/${sha256}` });
+    expect(datei.statusCode).toBe(200);
+    expect(datei.headers['content-disposition']).toContain('eingang.pdf');
+    db.prepare('DELETE FROM beleg_eingang').run();
+    expect(dienst.verwaisteLoeschen()).toBe(1);
+  });
+
+  it('verknüpft eine abgelegte Datei mit Begründung und protokolliert auch im offenen Jahr', async () => {
+    const b = await buche();
+    const dienst = new Belege(db, new Geschaeftsjahre(db), ordner);
+    const { sha256, mime } = dienst.ablegen(PNG);
+    const liste = dienst.verknuepfen(b.id, { sha256, mime, groesseBytes: PNG.length, dateiname: 'quittung.png' }, 'Belegeingang');
+    expect(liste).toEqual([{ sha256, dateiname: 'quittung.png', mime: 'image/png', groesseBytes: PNG.length }]);
+    const p = db.prepare('SELECT begruendung FROM aenderungsprotokoll WHERE buchung_id = ?').all(b.id) as { begruendung: string }[];
+    expect(p.map((x) => x.begruendung)).toContain('Belegeingang');
+    expect(() => dienst.verknuepfen(b.id, { sha256, mime, groesseBytes: PNG.length, dateiname: 'quittung.png' })).toThrow(/bereits/);
+  });
+
+  it('pruefe schreibt nichts und lehnt falsche Typen ab', () => {
+    const dienst = new Belege(db, new Geschaeftsjahre(db), ordner);
+    expect(dienst.pruefe(PDF)).toEqual({ sha256: sha(PDF), mime: 'application/pdf' });
+    expect(existsSync(join(ordner, 'belege'))).toBe(false);
+    expect(() => dienst.pruefe(Buffer.from('hallo'))).toThrow(/Nur PDF, PNG und JPEG/);
+    expect(() => dienst.pruefe(Buffer.alloc(0))).toThrow(/leer/);
+  });
 });

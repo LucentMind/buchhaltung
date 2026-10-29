@@ -41,6 +41,10 @@ export function pruefeBelegdateien(db: Db, belegOrdner: string, art: PruefArt): 
       befunde.push({ code: 'BELEGDATEI_HASH', schwere: 'fehler', text: `Belegdatei ${datei} wurde verändert (Buchung ${buchungIds.join(', ')})`, sha256: z.sha256, buchungIds });
     }
   }
+  // Wartende Belege im Belegeingang: Datei liegt schon im Belegordner, gehört aber noch zu keiner Buchung.
+  // (Ein Schnappschuss mit älterem Schema, etwa vor Migration 0009, hat die Tabelle noch nicht.)
+  const hatEingang = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'beleg_eingang'").get() !== undefined;
+  for (const e of (hatEingang ? db.prepare('SELECT sha256, mime FROM beleg_eingang').all() : []) as { sha256: string; mime: BelegMime }[]) bekannt.add(`${e.sha256}.${BELEG_ENDUNG[e.mime]}`);
   if (art === 'voll' && existsSync(belegOrdner)) {
     let reste = 0;
     for (const datei of readdirSync(belegOrdner).sort()) {

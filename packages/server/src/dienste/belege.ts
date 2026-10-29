@@ -11,6 +11,11 @@ import { schreibeProtokoll } from './protokoll';
 export const BELEG_MAX_BYTES = 20 * 1024 * 1024;
 export const BELEG_ENDUNG: Record<BelegMime, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' };
 
+/** Dateiname ohne Pfadtrenner, höchstens 200 Zeichen; leer → beleg.<endung>. */
+export function belegDateiname(dateiname: string, mime: BelegMime): string {
+  return dateiname.replace(/[\\/]/g, '_').slice(0, 200) || `beleg.${BELEG_ENDUNG[mime]}`;
+}
+
 /** Dateityp an der Signatur erkennen, nicht an Endung oder Content-Type des Browsers. */
 export function erkenneMime(daten: Buffer): BelegMime | null {
   if (daten.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
@@ -70,22 +75,23 @@ export class Belege {
     return { jahr: r.jahr, geschaeftsjahrId: r.id, status: r.status, abschlussbuchung: r.herkunft === 'abschluss' || ABSCHLUSS_SCHRITTE.has(r.abschluss_schritt ?? '') };
   }
 
-  /**
-   * Hängt eine Datei an. Auch in gesperrten Jahren erlaubt (ändert keine Zahlen); dort wird protokolliert.
-   * An Abschlussbuchungen nicht: der Abschlussablauf löscht und erzeugt sie neu, der Beleg ginge still verloren.
-   */
-  anhaengen(buchungId: number, dateiname: string, daten: Buffer, begruendung?: string): BelegInfo[] {
-    const gj = this.buchungsJahr(buchungId);
-    if (gj.abschlussbuchung) throw new AbschlussbuchungFehler();
+  /** Prüft Größe und Typ und liefert Prüfsumme und Typ, ohne etwas zu schreiben. */
+  pruefe(daten: Buffer): { sha256: string; mime: BelegMime } {
     if (daten.length === 0) throw new ValidierungsFehler('Datei ist leer');
     if (daten.length > BELEG_MAX_BYTES) throw new AppFehler('BELEG_GROESSE', 'Beleg ist größer als 20 MB', 400);
     const mime = erkenneMime(daten);
     if (!mime) throw new AppFehler('BELEG_TYP', 'Nur PDF, PNG und JPEG sind als Beleg erlaubt', 400);
-    const sha256 = createHash('sha256').update(daten).digest('hex');
-    if (this.db.prepare('SELECT 1 FROM beleg WHERE buchung_id = ? AND sha256 = ?').get(buchungId, sha256)) {
-      throw new ValidierungsFehler('Dieser Beleg hängt bereits an der Buchung');
-    }
-    const pfad = join(this.belegOrdner(), `${sha256}.${BELEG_ENDUNG[mime]}`);
+    return { sha256: createHash('sha256').update(daten).digest('hex'), mime };
+  }
+
+  pfad(sha256: string, mime: BelegMime): string {
+    return join(this.belegOrdner(), `${sha256}.${BELEG_ENDUNG[mime]}`);
+  }
+
+  /** Legt die Datei unter belege/<sha256>.<ext> ab, falls sie dort noch nicht liegt. */
+  ablegen(daten: Buffer): { sha256: string; mime: BelegMime } {
+    const d = this.pruefe(daten);
+    const pfad = this.pfad(d.sha256, d.mime);
     if (!existsSync(pfad)) {
       // Atomar ablegen: erst unter temporärem Namen schreiben, dann umbenennen.
       const temp = `${pfad}.tmp-${randomBytes(6).toString('hex')}`;
@@ -97,11 +103,31 @@ export class Belege {
         throw e;
       }
     }
+    return d;
+  }
+
+  /**
+   * Hängt eine Datei an. Auch in gesperrten Jahren erlaubt (ändert keine Zahlen); dort wird protokolliert.
+   * An Abschlussbuchungen nicht: der Abschlussablauf löscht und erzeugt sie neu, der Beleg ginge still verloren.
+   */
+  anhaengen(buchungId: number, dateiname: string, daten: Buffer, begruendung?: string): BelegInfo[] {
+    if (this.buchungsJahr(buchungId).abschlussbuchung) throw new AbschlussbuchungFehler();
+    const { sha256, mime } = this.ablegen(daten);
+    return this.verknuepfen(buchungId, { sha256, mime, groesseBytes: daten.length, dateiname }, begruendung);
+  }
+
+  /** Verknüpft eine bereits abgelegte Datei mit einer Buchung; Regeln wie beim Anhängen. */
+  verknuepfen(buchungId: number, datei: { sha256: string; mime: BelegMime; groesseBytes: number; dateiname: string }, begruendung?: string): BelegInfo[] {
+    const gj = this.buchungsJahr(buchungId);
+    if (gj.abschlussbuchung) throw new AbschlussbuchungFehler();
+    if (this.db.prepare('SELECT 1 FROM beleg WHERE buchung_id = ? AND sha256 = ?').get(buchungId, datei.sha256)) {
+      throw new ValidierungsFehler('Dieser Beleg hängt bereits an der Buchung');
+    }
     const vorher = this.liste(buchungId);
-    const name = dateiname.replace(/[\\/]/g, '_').slice(0, 200) || `beleg.${BELEG_ENDUNG[mime]}`;
+    const name = belegDateiname(datei.dateiname, datei.mime);
     try {
       this.db.transaction(() => {
-        this.db.prepare('INSERT INTO beleg (buchung_id, sha256, dateiname_original, mime, groesse_bytes) VALUES (?, ?, ?, ?, ?)').run(buchungId, sha256, name, mime, daten.length);
+        this.db.prepare('INSERT INTO beleg (buchung_id, sha256, dateiname_original, mime, groesse_bytes) VALUES (?, ?, ?, ?, ?)').run(buchungId, datei.sha256, name, datei.mime, datei.groesseBytes);
         if (gj.status !== 'offen' || begruendung) {
           schreibeProtokoll(this.db, { geschaeftsjahrId: gj.geschaeftsjahrId, buchungId, aktion: 'geaendert', vorher: { belege: vorher }, nachher: { belege: this.liste(buchungId) }, begruendung: begruendung ?? 'Beleg angehängt' });
         }
@@ -132,11 +158,12 @@ export class Belege {
 
   datei(sha256: string): { pfad: string; mime: BelegMime; dateiname: string } {
     if (!/^[0-9a-f]{64}$/.test(sha256)) throw new NichtGefundenFehler(`Beleg ${sha256}`);
-    const r = this.db.prepare('SELECT * FROM beleg WHERE sha256 = ? ORDER BY id LIMIT 1').get(sha256) as Row | undefined;
+    const r = (this.db.prepare('SELECT mime, dateiname_original AS dateiname FROM beleg WHERE sha256 = ? ORDER BY id LIMIT 1').get(sha256)
+      ?? this.db.prepare('SELECT mime, dateiname FROM beleg_eingang WHERE sha256 = ?').get(sha256)) as { mime: BelegMime; dateiname: string } | undefined;
     if (!r) throw new NichtGefundenFehler(`Beleg ${sha256}`);
-    const pfad = join(this.belegOrdner(), `${sha256}.${BELEG_ENDUNG[r.mime]}`);
+    const pfad = this.pfad(sha256, r.mime);
     if (!existsSync(pfad)) throw new NichtGefundenFehler(`Belegdatei ${sha256}`);
-    return { pfad, mime: r.mime, dateiname: r.dateiname_original };
+    return { pfad, mime: r.mime, dateiname: r.dateiname };
   }
 
   /** Löscht Dateien im Belegordner, auf die keine Buchung mehr verweist. Liefert die Anzahl gelöschter Dateien. */
@@ -144,7 +171,8 @@ export class Belege {
     if (!this.ordner) return 0;
     const pfad = join(this.ordner, 'belege');
     if (!existsSync(pfad)) return 0;
-    const benutzt = new Set((this.db.prepare('SELECT DISTINCT sha256 FROM beleg').all() as { sha256: string }[]).map((r) => r.sha256));
+    // Wartende Belege im Eingang verweisen ebenfalls auf ihre Datei.
+    const benutzt = new Set((this.db.prepare('SELECT sha256 FROM beleg UNION SELECT sha256 FROM beleg_eingang').all() as { sha256: string }[]).map((r) => r.sha256));
     let n = 0;
     for (const datei of readdirSync(pfad)) {
       const m = /^([0-9a-f]{64})\.(pdf|png|jpg)$/.exec(datei);
