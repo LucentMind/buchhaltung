@@ -16,6 +16,8 @@ const ListeQuery = z.object({
   art: z.enum(['rechnung', 'korrektur', 'storno', 'altposten']).optional(),
 });
 
+const StornoBody = z.object({ datum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).default({});
+
 export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
   const { db } = dienste;
   const heute = () => datumBerlin(dienste.jetzt());
@@ -66,6 +68,7 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     return dienste.rechnungen.liste({ status: q.status, kundeId: q.kunde, art: q.art });
   });
   app.post('/rechnungen', async (req, reply) => reply.status(201).send(dienste.rechnungen.entwurfAnlegen(req.body)));
+  app.post('/rechnungen/altposten', async (req, reply) => reply.status(201).send(dienste.rechnungen.altpostenAnlegen(req.body)));
   app.get('/rechnungen/:id', async (req) => dienste.rechnungen.hole(IdParam.parse(req.params).id));
   app.put('/rechnungen/:id', async (req) => dienste.rechnungen.entwurfErsetzen(IdParam.parse(req.params).id, req.body));
   app.delete('/rechnungen/:id', async (req, reply) => {
@@ -78,6 +81,8 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
   });
   app.post('/rechnungen/:id/berechnen', async (req) => dienste.rechnungen.berechne(IdParam.parse(req.params).id));
   app.post('/rechnungen/:id/festschreiben', { config: { sicherungAnlass: 'rechnung' } }, async (req) => dienste.rechnungen.festschreiben(IdParam.parse(req.params).id));
+  app.post('/rechnungen/:id/korrektur', async (req, reply) => reply.status(201).send(dienste.rechnungen.korrekturEntwurf(IdParam.parse(req.params).id)));
+  app.post('/rechnungen/:id/storno', { config: { sicherungAnlass: 'rechnung' } }, async (req) => dienste.rechnungen.stornieren(IdParam.parse(req.params).id, StornoBody.parse(req.body ?? {}).datum));
 
   for (const rolle of ['datei', 'sichtkopie'] as const) {
     app.get(`/rechnungen/:id/${rolle}`, async (req, reply) => {

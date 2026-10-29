@@ -1,4 +1,4 @@
-import { berechneRechnung, ersetzePlatzhalter, formatEuro, jahrVon, pruefePflichtangaben, RechnungEntwurfSchema, type BelegMime, type PositionEingabe, type RechnungBerechnung, type RechnungDetail, type RechnungEntwurf, type RechnungKopf, type Rechnungsdaten } from '@buchhaltung/shared';
+import { AltpostenEingabeSchema, berechneRechnung, ersetzePlatzhalter, formatEuro, jahrVon, pruefePflichtangaben, RechnungEntwurfSchema, verteileZahlung, type BelegMime, type Cent, type PositionEingabe, type RechnungBerechnung, type RechnungDetail, type RechnungEntwurf, type RechnungKopf, type Rechnungsdaten } from '@buchhaltung/shared';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Db } from '../../db/connect';
@@ -14,7 +14,7 @@ import { pruefeErloeskonto } from './artikel';
 import { forderungsZeilen } from './buchungszeilen';
 import { leseLogo, leseRechnungEinstellung, vergebeNummer, vorschauNummer } from './einstellung';
 import { leseKunde } from './kunden';
-import { detail, holeRow, liste, posEingabe, type PosRow, type RechnungFilter, type RechnungRow } from './lesen';
+import { detail, holeRow, liste, offenCent, offenJeSatz, posEingabe, steuerZeilen, type PosRow, type RechnungFilter, type RechnungRow } from './lesen';
 
 export interface RechnungenOptionen {
   db: Db;
@@ -29,6 +29,13 @@ export function plusTage(iso: string, tage: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + tage);
   return d.toISOString().slice(0, 10);
+}
+
+/** Verrechnet zwei offene Posten ohne Geldbewegung: +betrag an a, −betrag an b. */
+export function verrechne(db: Db, a: RechnungRow, b: RechnungRow, betragCent: Cent, datum: string): void {
+  const ins = db.prepare(`INSERT INTO zahlung_zuordnung (rechnung_id, kunde_id, art, datum, betrag_cent, netto_json) VALUES (?, ?, 'verrechnung', ?, ?, ?)`);
+  ins.run(a.id, a.kunde_id, datum, betragCent, JSON.stringify(verteileZahlung(steuerZeilen(db, a), offenJeSatz(db, a), betragCent)));
+  ins.run(b.id, b.kunde_id, datum, -betragCent, JSON.stringify(verteileZahlung(steuerZeilen(db, b), offenJeSatz(db, b), -betragCent)));
 }
 
 export class Rechnungen {
@@ -62,6 +69,8 @@ export class Rechnungen {
   entwurfErsetzen(id: number, eingabe: unknown): RechnungDetail {
     this.pruefeIstEntwurf(id);
     const e = this.pruefeEntwurf(eingabe);
+    const row = holeRow(this.db, id);
+    if (row.art === 'korrektur' && e.kundeId !== row.kunde_id) throw new ValidierungsFehler('Eine Rechnungskorrektur gehört zum Kunden der Ursprungsrechnung');
     this.db.transaction(() => this.schreibeEntwurf(id, e))();
     return this.hole(id);
   }
@@ -80,7 +89,83 @@ export class Rechnungen {
       stammdaten: leseStammdaten(this.db), einstellung: leseRechnungEinstellung(this.db, jahr), kunde: leseKunde(this.db, row.kunde_id), format: row.format,
       kaeuferreferenz: row.kaeuferreferenz, leistungVon: row.leistung_von, positionen: pos, bruttoCent: s.bruttoCent,
     });
+    if (row.art === 'korrektur' && row.bezug_id !== null) {
+      const ursprung = holeRow(this.db, row.bezug_id);
+      const bisher = (this.db.prepare(`SELECT COALESCE(SUM(brutto_cent), 0) AS s FROM rechnung WHERE art = 'korrektur' AND bezug_id = ? AND status = 'festgeschrieben' AND id <> ?`).get(ursprung.id, id) as { s: number }).s;
+      if (s.bruttoCent > ursprung.brutto_cent - bisher) befunde.push({ feld: 'summe', text: `Die Korrektur übersteigt den noch korrigierbaren Betrag der Rechnung ${ursprung.nummer}`, ziel: 'rechnung' });
+    }
     return { ...s, befunde, naechsteNummer: vorschauNummer(this.db, 'rechnung', jahr) };
+  }
+
+  korrekturEntwurf(id: number): RechnungDetail {
+    const o = holeRow(this.db, id);
+    if (o.status !== 'festgeschrieben' || (o.art !== 'rechnung' && o.art !== 'altposten')) throw new ValidierungsFehler('Korrigieren lassen sich nur festgeschriebene Rechnungen und Altposten');
+    const neu = this.db.transaction(() => {
+      const info = this.db
+        .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz)
+                  VALUES ('korrektur', ?, 'entwurf', ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, o.kunde_id, `Rechnungskorrektur zu ${o.nummer}`, this.o.heute(), o.leistung_von, o.leistung_bis, o.preisart, o.format, o.kaeuferreferenz);
+      return this.uebernehmePositionen(Number(info.lastInsertRowid), o);
+    })();
+    return this.hole(neu);
+  }
+
+  async stornieren(id: number, datum?: string): Promise<RechnungDetail> {
+    const o = holeRow(this.db, id);
+    if (o.status !== 'festgeschrieben' || o.art !== 'rechnung') throw new ValidierungsFehler('Stornieren lassen sich nur festgeschriebene Rechnungen, die noch nicht storniert sind');
+    if (this.db.prepare('SELECT 1 FROM zahlung_zuordnung WHERE rechnung_id = ? LIMIT 1').get(id)) throw new ValidierungsFehler('Der Rechnung sind Zahlungen oder Korrekturen zugeordnet; erst Zuordnung lösen');
+    const sid = this.db.transaction(() => {
+      const info = this.db
+        .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz, kopftext)
+                  VALUES ('storno', ?, 'entwurf', ?, ?, ?, ?, ?, ?, ?, ?, '')`)
+        .run(id, o.kunde_id, `Stornorechnung zu ${o.nummer}`, datum ?? this.o.heute(), o.leistung_von, o.leistung_bis, o.preisart, o.format, o.kaeuferreferenz);
+      return this.uebernehmePositionen(Number(info.lastInsertRowid), o);
+    })();
+    try {
+      return await this.festschreiben(sid);
+    } catch (e) {
+      this.db.prepare(`DELETE FROM rechnung WHERE id = ? AND status = 'entwurf'`).run(sid);
+      throw e;
+    }
+  }
+
+  /** Kopiert Positionen und Summen der Ursprungsrechnung in den neuen Entwurf. */
+  private uebernehmePositionen(neuId: number, ursprung: RechnungRow): number {
+    this.db.prepare(`INSERT INTO rechnung_position (rechnung_id, pos, artikel_id, text, menge_milli, einheit, preis_cent, steuersatz, befreiungsgrund, erloeskonto, netto_cent)
+                     SELECT ?, pos, artikel_id, text, menge_milli, einheit, preis_cent, steuersatz, befreiungsgrund, erloeskonto, netto_cent FROM rechnung_position WHERE rechnung_id = ?`).run(neuId, ursprung.id);
+    this.db.prepare('UPDATE rechnung SET netto_cent = ?, steuer_cent = ?, brutto_cent = ? WHERE id = ?').run(ursprung.netto_cent, ursprung.steuer_cent, ursprung.brutto_cent, neuId);
+    return neuId;
+  }
+
+  altpostenAnlegen(eingabe: unknown): RechnungDetail {
+    const e = AltpostenEingabeSchema.parse(eingabe);
+    leseKunde(this.db, e.kundeId);
+    for (const s of e.saetze) pruefeErloeskonto(this.db, s.erloeskonto);
+    if (this.db.prepare('SELECT 1 FROM rechnung WHERE nummer = ?').get(e.nummer)) throw new ValidierungsFehler(`Nummer ${e.nummer} ist bereits vergeben`);
+    const versteuerung = leseStammdaten(this.db).versteuerung;
+    const steuer = e.saetze.map((s) => ({ satz: s.satz, nettoCent: s.nettoCent, steuerCent: s.steuerCent, befreiungsgrund: s.befreiungsgrund }));
+    const netto = steuer.reduce((x, s) => x + s.nettoCent, 0);
+    const st = steuer.reduce((x, s) => x + s.steuerCent, 0);
+    if (e.buchen) this.o.jahre.pruefeSchreibzugriff(jahrVon(e.rechnungsdatum));
+    const id = this.db.transaction(() => {
+      const kunde = leseKunde(this.db, e.kundeId);
+      const buchung = e.buchen
+        ? this.o.buchungen.erstellen({
+            art: 'manuell', datum: e.rechnungsdatum, belegnummer: e.nummer, text: `${kunde.name} · ${e.nummer} (Altposten)`.slice(0, 200),
+            zeilen: forderungsZeilen({ positionen: e.saetze.map((s) => ({ erloeskonto: s.erloeskonto, steuersatz: s.satz, nettoCent: s.nettoCent })), steuer, bruttoCent: netto + st, versteuerung, gegen: false }),
+          })
+        : null;
+      const info = this.db
+        .prepare(`INSERT INTO rechnung (art, nummer, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, faellig_am, preisart, format, netto_cent, steuer_cent, brutto_cent,
+                  versteuerung, daten_json, buchung_id, altposten_gebucht, festgeschrieben_am) VALUES ('altposten', ?, 'festgeschrieben', ?, ?, ?, ?, ?, ?, 'netto', 'pdf', ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(e.nummer, e.kundeId, e.betreff, e.rechnungsdatum, e.leistungVon, e.leistungBis, e.faelligAm, netto, st, netto + st, versteuerung, JSON.stringify({ steuer }),
+          buchung?.id ?? null, e.buchen ? 1 : 0, new Date(this.o.jetzt()).toISOString());
+      const aid = Number(info.lastInsertRowid);
+      const ins = this.db.prepare(`INSERT INTO rechnung_position (rechnung_id, pos, text, menge_milli, einheit, preis_cent, steuersatz, befreiungsgrund, erloeskonto, netto_cent) VALUES (?, ?, ?, 1000, 'C62', ?, ?, ?, ?, ?)`);
+      e.saetze.forEach((s, i) => ins.run(aid, i + 1, `Altposten ${e.nummer}`, s.nettoCent, s.satz, s.befreiungsgrund, s.erloeskonto, s.nettoCent));
+      return aid;
+    })();
+    return this.hole(id);
   }
 
   protected positionsEingaben(id: number): PositionEingabe[] {
@@ -178,8 +263,20 @@ export class Rechnungen {
     ]);
   }
 
-  /** Wird in der Transaktion nach dem Festschreiben aufgerufen; Korrektur und Storno verrechnen hier (Task 12). */
-  protected nachFestschreiben(_row: RechnungRow): void {}
+  /** Wird in der Transaktion nach dem Festschreiben aufgerufen: Korrektur und Storno werden mit der Ursprungsrechnung verrechnet. */
+  protected nachFestschreiben(row: RechnungRow): void {
+    if (row.art !== 'korrektur' && row.art !== 'storno') return;
+    const ursprung = holeRow(this.db, row.bezug_id!);
+    if (ursprung.status !== 'festgeschrieben') throw new ValidierungsFehler('Die Ursprungsrechnung wurde inzwischen storniert');
+    if (row.art === 'storno') {
+      if (this.db.prepare('SELECT 1 FROM zahlung_zuordnung WHERE rechnung_id = ? LIMIT 1').get(ursprung.id)) throw new ValidierungsFehler('Der Rechnung wurden inzwischen Zahlungen oder Korrekturen zugeordnet; erst Zuordnung lösen');
+      verrechne(this.db, ursprung, row, ursprung.brutto_cent, row.rechnungsdatum);
+      this.db.prepare(`UPDATE rechnung SET status = 'storniert', geaendert_am = ? WHERE id = ?`).run(new Date(this.o.jetzt()).toISOString(), ursprung.id);
+      return;
+    }
+    const betrag = Math.min(row.brutto_cent, Math.max(offenCent(this.db, ursprung), 0));
+    if (betrag > 0) verrechne(this.db, ursprung, row, betrag, row.rechnungsdatum);
+  }
 
   protected async erzeugeDateien(d: Rechnungsdaten): Promise<{ daten: Buffer; name: string; rolle: 'rechnung' | 'sichtkopie' }[]> {
     const erstellt = new Date(this.o.jetzt());
