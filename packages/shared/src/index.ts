@@ -17,3 +17,4 @@ export * from './fristen';
 export * from './ustva/index';
 export * from './agent';
 export * from './sicherung';
+export * from './belegeingang';
