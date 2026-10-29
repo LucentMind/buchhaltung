@@ -1,5 +1,7 @@
 import { bestaetigungFuer, type WiederherstellungVorschau } from '@buchhaltung/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ApiFehler } from '../../api/client';
 import { sicherungApi } from '../../api/sicherung';
 import { StatusText } from '../ui/Chip';
 import { ANLASS_TEXT, bestaetigungPasst, jahresVergleich, zeitpunktDe } from './sicherungHelfer';
@@ -16,7 +18,9 @@ export function WiederherstellenDialog({ vorschau, onSchliessen, onFertig }: Pro
   const [eingabe, setEingabe] = useState('');
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
-  const bereit = !vorschau.sperrgrund && bestaetigungPasst(eingabe, vorschau.erstelltDatum) && !laeuft;
+  const [verbraucht, setVerbraucht] = useState(false);
+  const queryClient = useQueryClient();
+  const bereit = !vorschau.sperrgrund && bestaetigungPasst(eingabe, vorschau.erstelltDatum) && !laeuft && !verbraucht;
 
   const abbrechen = async () => {
     try {
@@ -33,8 +37,15 @@ export function WiederherstellenDialog({ vorschau, onSchliessen, onFertig }: Pro
       await sicherungApi.ausfuehren(vorschau.id, eingabe);
       onFertig();
     } catch (e) {
-      setFehler(e instanceof Error ? e.message : 'Wiederherstellung fehlgeschlagen');
+      // Nach einem fehlgeschlagenen Lauf ist die Vorbereitung verbraucht; ein neuer Versuch liefert 404.
+      if (e instanceof ApiFehler && e.status === 404) {
+        setVerbraucht(true);
+        setFehler('Die Vorbereitung ist nicht mehr gültig. Bitte den Dialog schließen und neu öffnen.');
+      } else {
+        setFehler(e instanceof Error ? e.message : 'Wiederherstellung fehlgeschlagen');
+      }
       setLaeuft(false);
+      void queryClient.invalidateQueries({ queryKey: ['sicherung-status'] });
     }
   };
 

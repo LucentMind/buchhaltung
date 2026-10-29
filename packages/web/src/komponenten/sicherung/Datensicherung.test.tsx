@@ -56,4 +56,25 @@ describe('Datensicherung', () => {
     expect(screen.queryByLabelText(/Datum der Sicherung/)).toBeNull();
     expect((screen.getByRole('button', { name: 'Wiederherstellen' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('zeigt den Fehler der Archivabfrage statt „Keine Sicherungen gefunden.“', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/sicherung/status') return new Response(JSON.stringify(status), { status: 200 });
+      return new Response(JSON.stringify({ fehler: { code: 'ZIEL', nachricht: 'Zielordner nicht lesbar' } }), { status: 500 });
+    }));
+    render(huelle(<Datensicherung />, { pfad: '/einstellungen?bereich=sicherung' }));
+    expect(await screen.findByText('Zielordner nicht lesbar')).toBeTruthy();
+    expect(screen.queryByText('Keine Sicherungen gefunden.')).toBeNull();
+  });
+
+  it('sperrt nach 404 beim Ausführen den Knopf und weist auf erneutes Öffnen hin', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ fehler: { code: 'NICHT_GEFUNDEN', nachricht: 'Vorbereitung unbekannt' } }), { status: 404 })));
+    render(huelle(<WiederherstellenDialog vorschau={vorschau} onSchliessen={() => undefined} onFertig={() => undefined} />));
+    fireEvent.change(screen.getByLabelText(/Datum der Sicherung/), { target: { value: '28.10.2026' } });
+    const knopf = screen.getByRole('button', { name: 'Wiederherstellen' }) as HTMLButtonElement;
+    expect(knopf.disabled).toBe(false);
+    fireEvent.click(knopf);
+    expect(await screen.findByText('Die Vorbereitung ist nicht mehr gültig. Bitte den Dialog schließen und neu öffnen.')).toBeTruthy();
+    expect(knopf.disabled).toBe(true);
+  });
 });

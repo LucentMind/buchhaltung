@@ -19,7 +19,8 @@ function Befunde({ befunde }: { befunde: SicherungBefund[] }) {
 export function Datensicherung() {
   const queryClient = useQueryClient();
   const { data: status } = useSicherungStatus();
-  const { data: archive = [] } = useSicherungsArchive(Boolean(status?.zielordner));
+  const { data: archivDaten, error: archivFehler } = useSicherungsArchive(Boolean(status?.zielordner));
+  const archive = status?.zielordner ? (archivDaten ?? []) : [];
   const [pfad, setPfad] = useState('');
   const [meldung, setMeldung] = useState<{ ton: 'ok' | 'fehler'; text: string } | null>(null);
   const [laeuft, setLaeuft] = useState<string | null>(null);
@@ -83,7 +84,8 @@ export function Datensicherung() {
 
       <section className="karte">
         <div className="karte-kopf"><h2>Sicherungen im Zielordner</h2></div>
-        {archive.length === 0 ? <p className="leise">Keine Sicherungen gefunden.</p> : (
+        {archivFehler ? <p><StatusText ton="fehler">{archivFehler instanceof Error ? archivFehler.message : 'Sicherungen konnten nicht gelesen werden.'}</StatusText></p>
+          : archive.length === 0 ? <p className="leise">Keine Sicherungen gefunden.</p> : (
           <div className="tabelle-rahmen">
             <table className="liste">
               <thead><tr><th>Datum</th><th>Anlass</th><th>Größe</th><th>Jahre</th><th></th></tr></thead>
