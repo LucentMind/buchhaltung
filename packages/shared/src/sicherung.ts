@@ -21,7 +21,7 @@ export type JahrKennzahl = z.infer<typeof JahrKennzahlSchema>;
 
 export const ManifestSchema = z.object({
   format: z.literal(1),
-  erstellt: z.string(),
+  erstellt: z.string().datetime({ offset: true }),
   anlass: z.enum(SICHERUNG_ANLAESSE),
   appVersion: z.string(),
   schemaVersion: z.number().int().nonnegative(),

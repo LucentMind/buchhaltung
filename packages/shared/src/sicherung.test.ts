@@ -28,6 +28,13 @@ describe('sicherung', () => {
     expect(ManifestSchema.safeParse({ ...manifest, anlass: 'irgendwann' }).success).toBe(false);
   });
 
+  it('verlangt für erstellt einen ISO-Zeitpunkt', () => {
+    expect(ManifestSchema.safeParse({ ...manifest, erstellt: '2026-10-28T19:03:11+02:00' }).success).toBe(true);
+    for (const erstellt of ['kaputt', '2026-10-28', '2026-13-45T25:00:00.000Z', '']) {
+      expect(ManifestSchema.safeParse({ ...manifest, erstellt }).success, erstellt).toBe(false);
+    }
+  });
+
   it('bildet den Bestätigungstext TT.MM.JJJJ', () => {
     expect(bestaetigungFuer('2026-10-28')).toBe('28.10.2026');
   });

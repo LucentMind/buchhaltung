@@ -125,6 +125,8 @@ describe('Archiv', () => {
     await expect(leseManifest(zip)).rejects.toThrow('Unbekanntes Archivformat 2');
     await bauZip(zip, [{ name: 'fremd/x.txt', daten: 'x' }], { ...KOPF, datenbankDatei: 'buchhaltung.sqlite', dateien: [{ pfad: 'buchhaltung.sqlite', bytes: 1, sha256: sha('d') }, { pfad: 'fremd/x.txt', bytes: 1, sha256: sha('x') }] });
     await expect(leseManifest(zip)).rejects.toThrow('Unzulässiger Pfad im Manifest: fremd/x.txt');
+    await bauZip(zip, [], { ...KOPF, erstellt: 'kaputt', datenbankDatei: 'buchhaltung.sqlite', dateien: [{ pfad: 'buchhaltung.sqlite', bytes: 1, sha256: sha('d') }] });
+    await expect(leseManifest(zip)).rejects.toMatchObject({ code: 'ARCHIV_UNGUELTIG', message: 'manifest.json ist unvollständig' });
     writeFileSync(zip, 'kein zip');
     await expect(leseManifest(zip)).rejects.toBeInstanceOf(ArchivFehler);
   });
