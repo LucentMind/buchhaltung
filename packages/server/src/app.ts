@@ -89,16 +89,17 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const buchungen = new Buchungen(opt.db, jahre);
   const anlagen = new Anlagen(opt.db, jahre);
   const belege = new Belege(opt.db, jahre, opt.datenOrdner ?? null);
+  const zahlungen = new Zahlungen(opt.db, buchungen, () => datumBerlin((opt.jetzt ?? Date.now)()));
   const teilDienste: Omit<Dienste, 'agent' | 'sicherung' | 'belegeingang'> = {
     db: opt.db,
     jahre,
     buchungen,
     anlagen,
-    bankimport: new Bankimport(opt.db, buchungen),
+    bankimport: new Bankimport(opt.db, buchungen, zahlungen),
     abschluss: new Abschluss(opt.db, jahre, buchungen, anlagen),
     belege,
     rechnungen: new Rechnungen({ db: opt.db, jahre, buchungen, belege, heute: () => datumBerlin((opt.jetzt ?? Date.now)()), jetzt: opt.jetzt ?? Date.now }),
-    zahlungen: new Zahlungen(opt.db, buchungen, () => datumBerlin((opt.jetzt ?? Date.now)())),
+    zahlungen,
     datenOrdner: opt.datenOrdner ?? null,
     jetzt: opt.jetzt ?? Date.now,
   };

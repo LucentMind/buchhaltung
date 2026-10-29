@@ -19,6 +19,8 @@ import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehl
 import { entgeltAusText, gegenparteiSchluessel, kurztext, landVorschlag, textTeile, zusammenziehen } from './bankimportText';
 import type { Buchungen } from './buchungen';
 import { schreibeKlaerung } from './klaerung';
+import { abgleichPosten, gleicheAb, type RechnungsVorschlag } from './rechnung/abgleich';
+import type { Zahlungen } from './rechnung/zahlungen';
 import { vorlageVorschlag } from './vorlagen';
 
 export type Kodierung = 'utf-8' | 'windows-1252';
@@ -73,7 +75,7 @@ export function erkenneCsv(puffer: Buffer): CsvErkennung {
   };
 }
 
-export type VorschlagQuelle = 'vorlage' | 'historie' | 'land';
+export type VorschlagQuelle = 'vorlage' | 'historie' | 'land' | 'rechnung';
 
 export interface Vorschlag {
   quelle: VorschlagQuelle;
@@ -82,6 +84,8 @@ export interface Vorschlag {
   /** null beim Länderkürzel: nur der Steuerschlüssel wird vorgeschlagen. */
   gegenkonto: string | null;
   steuerschluessel: SteuerschluesselCode;
+  /** Zahlung auf offene Rechnungen (Quelle „rechnung“). */
+  rechnung?: RechnungsVorschlag;
 }
 
 export interface VorschauZeile {
@@ -188,6 +192,7 @@ export class Bankimport {
   constructor(
     private readonly db: Db,
     private readonly buchungen: Buchungen,
+    private readonly zahlungen: Zahlungen | null = null,
   ) {}
 
   profile(): BankimportProfil[] {
@@ -255,6 +260,7 @@ export class Bankimport {
     const vorhandene = this.vorhandeneSchluessel(buchungen);
     const aehnliche = this.belegeAufFinanzkonto(buchungen, p.finanzkonto);
     const historie = this.historie(buchungen, p.finanzkonto);
+    const posten = abgleichPosten(this.db);
 
     return alle.slice(p.kopfzeilenUeberspringen + 1).map((z, idx) => {
       const zelle = (i: number | null): string => (i !== null ? (z[i] ?? '').trim() : '');
@@ -278,10 +284,14 @@ export class Bankimport {
       const entgelt = fehler === null && ausgabe ? entgeltAusText(zelle(iText)) : 0;
       const entgeltCent = betragCent !== null && entgelt < Math.abs(betragCent) ? entgelt : 0;
       const vorschlag = fehler === null && betragCent !== null ? this.vorschlag(roh, kurz, gegenpartei, ausgabe ? 'ausgabe' : 'einnahme', historie) : null;
+      const rv = fehler === null && betragCent !== null && betragCent > 0 ? gleicheAb({ betragCent, text: buchungstext, gegenpartei }, posten) : null;
+      const vorschlagMitRechnung: Vorschlag | null = rv
+        ? { quelle: 'rechnung', vorlageId: null, name: `Zahlung zu ${rv.teile.map((t) => t.nummer).join(', ')}`, gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: rv }
+        : vorschlag;
       const duplikat = datum !== null && betragCent !== null && vorhandene.has(`${datum}|${Math.abs(betragCent)}|${normalisiere(buchungstext)}`);
       const moeglichesDuplikat =
         !duplikat && datum !== null && betragCent !== null ? (aehnliche.get(`${datum}|${ausgabe ? 'haben' : 'soll'}|${Math.abs(betragCent)}`) ?? null) : null;
-      return { nr: idx + 1, datum, betragCent, text: buchungstext, saldoCent, gegenpartei, entgeltCent, notiz: roh.slice(0, 1000), vorschlag, duplikat, moeglichesDuplikat, fehler };
+      return { nr: idx + 1, datum, betragCent, text: buchungstext, saldoCent, gegenpartei, entgeltCent, notiz: roh.slice(0, 1000), vorschlag: vorschlagMitRechnung, duplikat, moeglichesDuplikat, fehler };
     });
   }
 
@@ -363,6 +373,13 @@ export class Bankimport {
             hinweis: z.entgeltCent && z.entgeltCent > 0 ? `Aus Bank-Import ohne Zuordnung; davon Entgelt ${formatEuro(z.entgeltCent)} → ${ENTGELT_KONTO}` : 'Aus Bank-Import ohne Zuordnung',
           });
           klaerung++;
+          continue;
+        }
+        if (z.rechnungen) {
+          if (!this.zahlungen || z.kundeId === undefined) throw new ValidierungsFehler(`Zeile ${z.datum}: Rechnungszahlung ohne Kunde`);
+          if (z.entgeltCent) throw new ValidierungsFehler(`Zeile ${z.datum}: Rechnungszahlung mit abgespaltenem Entgelt ist nicht möglich`);
+          this.zahlungen.zahlungBuchen({ kundeId: z.kundeId, finanzkonto: p.finanzkonto, datum: z.datum, betragCent: z.betragCent, text: z.text, ...(z.notiz ? { notiz: z.notiz } : {}), herkunft: 'bankimport', teile: z.rechnungen });
+          gebucht++;
           continue;
         }
         if (!z.gegenkonto) throw new ValidierungsFehler(`Zeile ${z.datum} „${z.text}“: Gegenkonto fehlt`);

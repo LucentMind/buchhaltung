@@ -8,7 +8,7 @@ import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type 
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
 import { KlaerungsListe } from '../komponenten/KlaerungsListe';
-import { StatusText } from '../komponenten/ui/Chip';
+import { Chip, StatusText } from '../komponenten/ui/Chip';
 import { Dateizone } from '../komponenten/ui/Dateizone';
 import { Seitenkopf } from '../komponenten/ui/Seitenkopf';
 import { useJahr } from '../kontext/JahrKontext';
@@ -275,7 +275,14 @@ export function BankImport() {
                         {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code} title={s.bezeichnung}>{s.code}</option>)}
                       </select>
                     </td>
-                    <td>{hinweisText(z)}</td>
+                    <td>
+                      {hinweisText(z)}
+                      {z.vorschlag?.rechnung && (
+                        <span title={z.vorschlag.rechnung.gruende.join(', ')}>
+                          {' '}<Chip ton={z.vorschlag.rechnung.stufe === 'sicher' ? 'ok' : 'warnung'}>{z.vorschlag.rechnung.stufe === 'sicher' ? 'sicher' : 'wahrscheinlich'}</Chip>
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}

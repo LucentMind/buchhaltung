@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { gleicheAb, namePasst, type AbgleichPosten } from '../src/dienste/rechnung/abgleich';
+import { entwurf, rechnungsApp } from './rechnungHelfer';
+
+const P = (x: Partial<AbgleichPosten>): AbgleichPosten => ({ rechnungId: 1, kundeId: 1, kundeName: 'Kundenfirma GmbH', nummer: 'R-00012', offenCent: 154_700, rechnungsdatum: '2026-11-02', ...x });
+
+describe('gleicheAb', () => {
+  it('sicher: Nummer und Betrag', () => {
+    expect(gleicheAb({ betragCent: 154_700, text: 'Kundenfirma GmbH · RE R 00012', gegenpartei: 'KUNDENFIRMA GMBH' }, [P({})])).toEqual({
+      stufe: 'sicher', kundeId: 1, teile: [{ rechnungId: 1, nummer: 'R-00012', betragCent: 154_700 }], gruende: ['Rechnungsnummer im Verwendungszweck', 'Betrag gleich', 'Name passt'],
+    });
+  });
+
+  it('Sammelzahlung in der Reihenfolge des Textes', () => {
+    const v = gleicheAb({ betragCent: 309_400, text: 'Kundenfirma · R-00013, R-00012', gegenpartei: 'Kundenfirma GmbH' }, [P({}), P({ rechnungId: 2, nummer: 'R-00013' })]);
+    expect(v).toMatchObject({ stufe: 'sicher', teile: [{ nummer: 'R-00013', betragCent: 154_700 }, { nummer: 'R-00012', betragCent: 154_700 }] });
+  });
+
+  it('wahrscheinlich: Nummer und Name, Betrag kleiner', () => {
+    expect(gleicheAb({ betragCent: 100_000, text: 'R-00012', gegenpartei: 'Kundenfirma' }, [P({})])).toMatchObject({ stufe: 'wahrscheinlich', teile: [{ betragCent: 100_000 }] });
+  });
+
+  it('wahrscheinlich: Betrag und Name ohne Nummer; kein Vorschlag bei nur einem Signal', () => {
+    expect(gleicheAb({ betragCent: 154_700, text: 'Oktober', gegenpartei: 'Kundenfirma GmbH' }, [P({})])).toMatchObject({ stufe: 'wahrscheinlich' });
+    expect(gleicheAb({ betragCent: 154_700, text: 'Oktober', gegenpartei: 'Andere AG' }, [P({})])).toBeNull();
+    expect(gleicheAb({ betragCent: 154_700, text: 'R-000120', gegenpartei: 'Andere AG' }, [P({})])).toBeNull();
+  });
+
+  it('Namensvergleich ohne Rechtsform und kurze Wörter', () => {
+    expect(namePasst('Kundenfirma GmbH', 'KUNDENFIRMA GMBH & CO KG')).toBe(true);
+    expect(namePasst('Muster Software GmbH', 'Muster Holding')).toBe(false);
+  });
+});
+
+describe('Bank-Import mit Rechnungszahlung', () => {
+  it('Vorschau schlägt die Rechnung vor, Übernehmen bucht und ordnet zu', async () => {
+    const ctx = await rechnungsApp();
+    try {
+      const r = (await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${(await entwurf(ctx.app)).id}/festschreiben` })).json();
+      const profil = (await ctx.app.inject({ method: 'POST', url: '/api/bankimport/profile', payload: { name: 'Test', finanzkonto: '1200', trennzeichen: ';', kodierung: 'utf-8', kopfzeilenUeberspringen: 0, spalteDatum: 'Datum', spalteBetrag: 'Betrag', spalteText: 'Text', spalteEmpfaenger: null, spalteSender: null, spalteZweck: null, spalteSaldo: null, datumsformat: 'TT.MM.JJJJ', dezimaltrenner: ',' } })).json();
+      const csv = 'Datum;Betrag;Text\n10.11.2026;1547,00;KUNDENFIRMA GMBH R-00012\n';
+      const g = '----bank';
+      const vorschau = await ctx.app.inject({
+        method: 'POST', url: `/api/bankimport/vorschau?profilId=${profil.id}`,
+        payload: Buffer.concat([Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="datei"; filename="k.csv"\r\nContent-Type: text/csv\r\n\r\n`), Buffer.from(csv), Buffer.from(`\r\n--${g}--\r\n`)]),
+        headers: { 'content-type': `multipart/form-data; boundary=${g}` },
+      });
+      const zeile = vorschau.json()[0];
+      expect(zeile.vorschlag).toMatchObject({ quelle: 'rechnung', gegenkonto: '1400', rechnung: { stufe: 'sicher', teile: [{ rechnungId: r.id }] } });
+      const ueb = await ctx.app.inject({ method: 'POST', url: '/api/bankimport/uebernehmen', payload: { profilId: profil.id, zeilen: [{ datum: '2026-11-10', betragCent: 154_700, text: zeile.text, gegenkonto: '1400', steuerschluessel: 'KEIN', aktion: 'buchen', kundeId: 1, rechnungen: [{ rechnungId: r.id, betragCent: 154_700 }] }] } });
+      expect(ueb.statusCode, ueb.body).toBe(200);
+      expect((await ctx.app.inject({ method: 'GET', url: `/api/rechnungen/${r.id}` })).json()).toMatchObject({ offenCent: 0, zahlstatus: 'bezahlt' });
+    } finally {
+      await ctx.aufraeumen();
+    }
+  });
+});

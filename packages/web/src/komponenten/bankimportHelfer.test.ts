@@ -100,6 +100,27 @@ describe('Vorschläge ohne Konto, Entgelt, Notiz und Hinweise', () => {
   });
 });
 
+describe('Rechnungsvorschlag', () => {
+  const mitRechnung = (stufe: 'sicher' | 'wahrscheinlich'): VorschauZeile => ({
+    nr: 1, datum: '2026-11-10', betragCent: 154_700, text: 'KUNDENFIRMA R-00012', saldoCent: null, gegenpartei: 'KUNDENFIRMA', entgeltCent: 0, notiz: '', duplikat: false, moeglichesDuplikat: null, fehler: null,
+    vorschlag: { quelle: 'rechnung', vorlageId: null, name: 'Zahlung zu R-00012', gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: { stufe, kundeId: 1, teile: [{ rechnungId: 7, nummer: 'R-00012', betragCent: 154_700 }], gruende: [] } },
+  });
+
+  it('sicherer Rechnungsvorschlag wird gebucht und trägt Kunde und Rechnungen', () => {
+    const v = [mitRechnung('sicher')];
+    const a = vorbelegung(v);
+    expect(a[0]).toMatchObject({ aktion: 'buchen', gegenkonto: '1400' });
+    expect(zuUebernahme(v, a, 1, false).zeilen[0]).toMatchObject({ kundeId: 1, rechnungen: [{ rechnungId: 7, betragCent: 154_700 }] });
+  });
+
+  it('wahrscheinlicher Rechnungsvorschlag wartet auf Bestätigung', () => {
+    const v = [mitRechnung('wahrscheinlich')];
+    const a = vorbelegung(v);
+    expect(a[0]).toMatchObject({ aktion: 'klaerung', gegenkonto: '1400' });
+    expect(zuUebernahme(v, a, 1, false).zeilen[0]).not.toHaveProperty('rechnungen');
+  });
+});
+
 describe('klaerungenMitKontoBuchen', () => {
   it('schaltet Klärungszeilen mit Konto auf buchen, lässt mögliche Duplikate in der Klärung', () => {
     const v = [

@@ -250,6 +250,9 @@ export const BankimportZeileEingabeSchema = z.object({
   /** Originaltext der Bankzeile; wird Notiz der Buchung. */
   notiz: z.string().max(1000).optional(),
   aktion: z.enum(['buchen', 'klaerung', 'ueberspringen']),
+  /** Zahlung auf Rechnungen: Kunde und Teilbeträge; ersetzt Gegenkonto und Steuerschlüssel. */
+  kundeId: z.number().int().optional(),
+  rechnungen: z.array(z.object({ rechnungId: z.number().int(), betragCent: CentSchema })).min(1).optional(),
 });
 export type BankimportZeileEingabe = z.infer<typeof BankimportZeileEingabeSchema>;
 export const BankimportUebernehmenSchema = z.object({
