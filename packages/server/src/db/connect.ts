@@ -39,3 +39,8 @@ export function migrate(db: Db, migrationsDir: string = MIGRATIONS_DIR): number[
   }
   return angewendet;
 }
+
+/** Höchste Versionsnummer der mitgelieferten Migrationen; Sicherungen mit höherer Schema-Version stammen aus einer neueren Programmversion. */
+export function hoechsteMigration(migrationsDir: string = MIGRATIONS_DIR): number {
+  return Math.max(0, ...readdirSync(migrationsDir).filter((f) => /^\d{4}_.*\.sql$/.test(f)).map((f) => Number(f.slice(0, 4))));
+}
