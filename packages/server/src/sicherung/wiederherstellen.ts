@@ -63,40 +63,63 @@ export interface Einspielen {
   rename?: (von: string, nach: string) => void;
 }
 
+/** Ein Bestandteil, der beim Zurücktauschen nicht wiederhergestellt werden konnte; seine Daten liegen dann noch in `alt` bzw. `neu`. */
+export interface RueckgaengigFehler {
+  bestandteil: string;
+  text: string;
+  fehler: unknown;
+}
+
 /**
  * Spielt eine entpackte Sicherung ein. Erst werden die Ordner getauscht (der bisherige Stand wandert nach `alt`;
- * scheitert ein Tausch, wird zurückgetauscht). Dann kopiert die Online-Sicherung die Archiv-DB in die laufende
- * Datei, in einer Transaktion; die offene Verbindung sieht danach den neuen Inhalt. Zum Schluss migrate und seed.
- * Scheitert die DB-Kopie oder die Migration, tauscht diese Funktion nicht zurück: Das übernimmt der Aufrufer
- * mit der Sicherheitssicherung.
+ * `alt` muss neu sein, ein vorhandenes bricht vor jeder Änderung ab). Scheitert ein Tausch, wird jeder Bestandteil
+ * für sich zurückgetauscht, aber nur, was in diesem Lauf wirklich verschoben wurde. Geworfen wird der ursprüngliche
+ * Fehler, bei nicht zurückgekehrten Bestandteilen mit der Eigenschaft `rueckgaengigFehler` (Liste von
+ * `RueckgaengigFehler`). Dann kopiert die Online-Sicherung die Archiv-DB in die laufende Datei, in einer Transaktion;
+ * die offene Verbindung sieht danach den neuen Inhalt. Zum Schluss migrate und seed. Die Archiv-DB wird vor dem
+ * Tausch geöffnet, damit eine unbrauchbare Datei vor jeder Änderung auffällt. Scheitert die DB-Kopie oder die
+ * Migration, tauscht diese Funktion nicht zurück: Das übernimmt der Aufrufer mit der Sicherheitssicherung.
  */
 export async function spieleEin(k: Einspielen, neu: string, dbDatei: string, alt: string): Promise<void> {
+  if (existsSync(alt)) throw new Error(`Der Ablageordner ${alt} existiert bereits; es wurde nichts geändert.`);
   const opt = { pauseMs: k.pauseMs, rename: k.rename };
   const pfade = (b: string) => ({ ziel: join(k.datenOrdner, ...b.split('/')), quelle: join(neu, ...b.split('/')), ablage: join(alt, ...b.split('/')) });
-  const getauscht: string[] = [];
+  const quelleDb = new Database(join(neu, dbDatei), { readonly: true });
   try {
-    for (const b of BESTANDTEILE) {
-      const { ziel, quelle, ablage } = pfade(b);
-      mkdirSync(quelle, { recursive: true });
-      mkdirSync(dirname(ablage), { recursive: true });
-      mkdirSync(dirname(ziel), { recursive: true });
-      getauscht.push(b);
-      if (existsSync(ziel)) await umbenennen(ziel, ablage, opt);
-      await umbenennen(quelle, ziel, opt);
+    // Je Bestandteil: was in diesem Lauf tatsächlich verschoben wurde.
+    const stand = new Map<string, { abgelegt: boolean; eingesetzt: boolean }>();
+    try {
+      for (const b of BESTANDTEILE) {
+        const { ziel, quelle, ablage } = pfade(b);
+        const s = { abgelegt: false, eingesetzt: false };
+        stand.set(b, s);
+        mkdirSync(quelle, { recursive: true });
+        mkdirSync(dirname(ablage), { recursive: true });
+        mkdirSync(dirname(ziel), { recursive: true });
+        if (existsSync(ziel)) {
+          await umbenennen(ziel, ablage, opt);
+          s.abgelegt = true;
+        }
+        await umbenennen(quelle, ziel, opt);
+        s.eingesetzt = true;
+      }
+    } catch (e) {
+      const offen: RueckgaengigFehler[] = [];
+      for (const [b, s] of [...stand].reverse()) {
+        const { ziel, quelle, ablage } = pfade(b);
+        try {
+          if (s.eingesetzt) await umbenennen(ziel, quelle, opt);
+          if (s.abgelegt) await umbenennen(ablage, ziel, opt);
+        } catch (re) {
+          offen.push({ bestandteil: b, fehler: re, text: `${b} konnte nicht zurückgetauscht werden (${(re as Error).message}); der Stand liegt noch in ${ablage} bzw. ${quelle}.` });
+        }
+      }
+      if (offen.length > 0 && e instanceof Error) Object.assign(e, { rueckgaengigFehler: offen });
+      throw e;
     }
-  } catch (e) {
-    for (const b of getauscht.reverse()) {
-      const { ziel, quelle, ablage } = pfade(b);
-      if (existsSync(ziel) && !existsSync(quelle)) await umbenennen(ziel, quelle, opt);
-      if (existsSync(ablage)) await umbenennen(ablage, ziel, opt);
-    }
-    throw e;
-  }
-  const quelle = new Database(join(neu, dbDatei), { readonly: true });
-  try {
-    await quelle.backup(k.dbPfad);
+    await quelleDb.backup(k.dbPfad);
   } finally {
-    quelle.close();
+    quelleDb.close();
   }
   migrate(k.db);
   seed(k.db);

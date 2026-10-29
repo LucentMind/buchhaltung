@@ -3,11 +3,11 @@ import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync }
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { migrate, openDb } from '../src/db/connect';
+import { hoechsteMigration, migrate, openDb } from '../src/db/connect';
 import { DB_DATEI } from '../src/db/datei';
 import { entpacke } from '../src/sicherung/archiv';
 import { erstelleArchiv } from '../src/sicherung/sichern';
-import { pruefeEntpackt, spieleEin, umbenennen } from '../src/sicherung/wiederherstellen';
+import { pruefeEntpackt, spieleEin, umbenennen, type RueckgaengigFehler } from '../src/sicherung/wiederherstellen';
 import { anzahlBuchungen, buche, haengeAn, PDF2, umgebung, type Umgebung } from './sicherungHelfer';
 
 const MIGRATIONEN = fileURLToPath(new URL('../src/db/migrations/', import.meta.url));
@@ -79,7 +79,7 @@ describe('spieleEin', () => {
   it('migriert eine Sicherung mit älterem Schema', async () => {
     const alteMigrationen = join(u.wurzel, 'migrationen-alt');
     mkdirSync(alteMigrationen);
-    for (const f of readdirSync(MIGRATIONEN).filter((f) => f < '0007')) cpSync(join(MIGRATIONEN, f), join(alteMigrationen, f));
+    for (const f of readdirSync(MIGRATIONEN).filter((f) => f < String(hoechsteMigration()).padStart(4, '0'))) cpSync(join(MIGRATIONEN, f), join(alteMigrationen, f));
     const altDaten = join(u.wurzel, 'altdaten');
     mkdirSync(altDaten);
     const altDb = openDb(join(altDaten, DB_DATEI));
@@ -89,9 +89,9 @@ describe('spieleEin', () => {
     altDb.close();
     const neu = join(u.wurzel, 'neu-alt');
     const m = await entpacke(zip, neu);
-    expect(m.schemaVersion).toBe(6);
+    expect(m.schemaVersion).toBe(hoechsteMigration() - 1);
     await spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad }, neu, m.datenbankDatei, join(u.wurzel, 'alt2'));
-    expect((u.db.prepare('SELECT MAX(version) AS v FROM schema_version').get() as { v: number }).v).toBe(7);
+    expect((u.db.prepare('SELECT MAX(version) AS v FROM schema_version').get() as { v: number }).v).toBe(hoechsteMigration());
     expect((u.db.pragma('table_info(stammdaten)') as { name: string }[]).map((c) => c.name)).toContain('bundesland');
   });
 
@@ -109,5 +109,51 @@ describe('spieleEin', () => {
     expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(true);
     expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(1);
     expect(existsSync(join(neu, 'belege'))).toBe(true);
+  });
+
+  it('bricht bei vorhandenem Ablageordner vor jeder Änderung ab', async () => {
+    await haengeAn(u.app, await buche(u.app));
+    const { neu, manifest } = await gesichertUndEntpackt();
+    await buche(u.app);
+    writeFileSync(join(u.datenOrdner, 'exports', 'neu.txt'), 'neu');
+    const alt = join(u.wurzel, 'alt');
+    mkdirSync(join(alt, 'exports'), { recursive: true });
+    writeFileSync(join(alt, 'exports', 'alt.txt'), 'alt');
+    const rename = vi.fn();
+    await expect(spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, rename }, neu, manifest.datenbankDatei, alt)).rejects.toThrow(/existiert bereits/);
+    expect(rename).not.toHaveBeenCalled();
+    expect(anzahlBuchungen(u.db)).toBe(2);
+    expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(true);
+    expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(1);
+    expect(existsSync(join(alt, 'exports', 'alt.txt'))).toBe(true);
+    expect(existsSync(join(neu, 'belege'))).toBe(true);
+  });
+
+  it('meldet den ursprünglichen Fehler, tauscht die übrigen Bestandteile trotz fehlgeschlagenem Zurücktauschen zurück und nennt den Rest', async () => {
+    await haengeAn(u.app, await buche(u.app));
+    const { neu, manifest } = await gesichertUndEntpackt();
+    await buche(u.app);
+    writeFileSync(join(u.datenOrdner, 'exports', 'neu.txt'), 'neu');
+    const alt = join(u.wurzel, 'alt');
+    const rename = (von: string, nach: string) => {
+      if (von === join(neu, 'exports')) throw Object.assign(new Error('gesperrt'), { code: 'EBUSY' });
+      if (von === join(alt, 'exports')) throw Object.assign(new Error('E/A-Fehler'), { code: 'EIO' });
+      renameSync(von, nach);
+    };
+    let fehler: (Error & { rueckgaengigFehler?: RueckgaengigFehler[] }) | undefined;
+    try {
+      await spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, pauseMs: 1, rename }, neu, manifest.datenbankDatei, alt);
+    } catch (e) {
+      fehler = e as Error & { rueckgaengigFehler?: RueckgaengigFehler[] };
+    }
+    if (!fehler) throw new Error('spieleEin hätte werfen müssen');
+    expect(fehler.message).toBe('gesperrt');
+    expect(fehler.rueckgaengigFehler?.map((f) => f.bestandteil)).toEqual(['exports']);
+    expect(fehler.rueckgaengigFehler?.[0]?.text).toContain(join(alt, 'exports'));
+    // exports blieb in alt, belege ist zurückgetauscht.
+    expect(existsSync(join(alt, 'exports', 'neu.txt'))).toBe(true);
+    expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(1);
+    expect(existsSync(join(neu, 'belege'))).toBe(true);
+    expect(anzahlBuchungen(u.db)).toBe(2);
   });
 });
