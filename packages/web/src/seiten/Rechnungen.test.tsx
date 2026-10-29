@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import type { RechnungKopf } from '@buchhaltung/shared';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { huelle, stubApi } from '../test/attrappen';
+import { Rechnungen } from './Rechnungen';
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const kopf = (x: Partial<RechnungKopf>): RechnungKopf => ({
+  id: 1, art: 'rechnung', bezugId: null, nummer: 'R-00012', status: 'festgeschrieben', zahlstatus: 'offen', kundeId: 1, kundeName: 'Kundenfirma GmbH', betreff: 'Projekt',
+  rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', leistungBis: '2026-10-31', faelligAm: '2026-11-16', preisart: 'netto', format: 'zugferd',
+  nettoCent: 130_000, steuerCent: 24_700, bruttoCent: 154_700, offenCent: 154_700, ueberfaelligTage: 0, mahnstufe: 0, versteuerung: 'ist', buchungId: 5, altpostenGebucht: null, ...x,
+});
+
+describe('Seite Rechnungen', () => {
+  it('listet Rechnungen und Entwürfe mit Status', async () => {
+    stubApi({ '/rechnungen': [kopf({}), kopf({ id: 2, nummer: null, status: 'entwurf', zahlstatus: 'entwurf', offenCent: 0 })], '/kunden': [], '/artikel': [] });
+    render(huelle(<Rechnungen />, { pfad: '/rechnungen' }));
+    expect(await screen.findByText('R-00012')).toBeTruthy();
+    expect(screen.getByText('Entwurf')).toBeTruthy();
+    expect(screen.getAllByText('1.547,00 €').length).toBeGreaterThan(0);
+  });
+
+  it('Festschreiben-Dialog zeigt die nächste Nummer und fehlende Angaben', async () => {
+    stubApi({
+      '/rechnungen/2/berechnen': { positionen: [], steuer: [], nettoCent: 0, steuerCent: 0, bruttoCent: 0, rundungsdifferenzCent: 0, naechsteNummer: 'R-00012', befunde: [{ feld: 'registergericht', text: 'Registergericht fehlt (§ 35a GmbHG)', ziel: 'stammdaten' }] },
+      '/rechnungen/2': { ...kopf({ id: 2, nummer: null, status: 'entwurf', zahlstatus: 'entwurf' }), kaeuferreferenz: null, kopftext: '', fusstext: null, zahlungstext: null, positionen: [], steuer: [], zuordnungen: [], mahnungen: [], dateiSha256: null, sichtkopieSha256: null },
+      '/rechnungen': [kopf({ id: 2, nummer: null, status: 'entwurf', zahlstatus: 'entwurf' })],
+      '/kunden': [{ id: 1, nummer: 'K-00001', name: 'Kundenfirma GmbH', typ: 'unternehmen', format: 'zugferd', aktiv: true }],
+      '/artikel': [],
+    });
+    render(huelle(<Rechnungen />, { pfad: '/rechnungen' }));
+    fireEvent.click(await screen.findByText('Entwurf'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Festschreiben …' }));
+    await waitFor(() => expect(screen.getByText(/R-00012/)).toBeTruthy());
+    expect(screen.getByText('Registergericht fehlt (§ 35a GmbHG)')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Jetzt festschreiben' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
