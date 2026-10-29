@@ -267,3 +267,18 @@ form.maske.ustva-einstellung { grid-template-columns: minmax(0, 1fr); }
 .ustva-abgaben { padding-left: 1.2rem; }
 .ustva-abgleich { margin-top: 1.5rem; }
 @media (max-width: 900px) { .ustva-raster { grid-template-columns: minmax(0, 1fr); } }
+/* Belegeingang */
+.belegeingang.ziehen .dateizone { background: var(--akzent-hell); border-color: var(--akzent); }
+.beleg-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.beleg-zeile { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(260px, 2fr) minmax(220px, 2fr); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--linie); }
+.beleg-zeile:first-child { border-top: 0; }
+.beleg-datei, .beleg-vorschlag { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.beleg-felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.beleg-felder label { display: flex; flex-direction: column; font-size: 0.87rem; }
+.beleg-aktionen { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.beleg-zeile > .voll { grid-column: 1 / -1; margin: 0; }
+.buchung-wahl { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.buchung-wahl .gleicher-betrag { background: var(--akzent-zart); border-radius: var(--radius); }
+@media (max-width: 760px) {
+  .beleg-zeile { grid-template-columns: 1fr; }
+}

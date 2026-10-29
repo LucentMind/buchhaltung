@@ -15,6 +15,7 @@ import { Abschluss } from './seiten/Abschluss';
 import { Anlagen } from './seiten/Anlagen';
 import { Auswertungen } from './seiten/Auswertungen';
 import { BankImport } from './seiten/BankImport';
+import { Belegeingang } from './seiten/Belegeingang';
 import { Buchen } from './seiten/Buchen';
 import { Dashboard } from './seiten/Dashboard';
 import { Einstellungen } from './seiten/Einstellungen';
@@ -110,6 +111,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/buchen" element={<Buchen />} />
+                <Route path="/belegeingang" element={<Belegeingang />} />
                 <Route path="/bank-import" element={<BankImport />} />
                 <Route path="/voranmeldung" element={<Voranmeldung />} />
                 <Route path="/konten" element={<Konten />} />
