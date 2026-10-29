@@ -99,8 +99,8 @@ export function ausfuellhilfeUst(jahr: number, w: UstWerte, vorauszahlung?: Vora
     `gebucht auf 1787 für ${code}: ${formatEuro(gebucht)}; Kontrolle: 19 % aus ${formatEuro(bmg)} = ${formatEuro(Math.round((bmg * 19) / 100))}`;
   const vorsteuer = w.vorsteuerCent + w.vorsteuerIgCent + w.vorsteuer13bCent;
   const h = baue('ust', jahr, [
-    ['ust.umsatz19', w.umsatz19Cent, `Netto-Zeilen mit Steuerschlüssel UST19 (Erlöse 19 %); ${kontrolle(w.umsatz19Cent, 19, w.ust19GebuchtCent)}`, true],
-    ['ust.umsatz7', w.umsatz7Cent, `Netto-Zeilen mit Steuerschlüssel UST7; ${kontrolle(w.umsatz7Cent, 7, w.ust7GebuchtCent)}`, false],
+    ['ust.umsatz19', w.umsatz19Cent, `Netto-Zeilen mit Steuerschlüssel UST19 (Erlöse 19 %); bei Ist-Versteuerung zusätzlich die Nettoanteile der im Zeitraum eingegangenen Zahlungen auf Rechnungen; ${kontrolle(w.umsatz19Cent, 19, w.ust19GebuchtCent)}`, true],
+    ['ust.umsatz7', w.umsatz7Cent, `Netto-Zeilen mit Steuerschlüssel UST7; bei Ist-Versteuerung zusätzlich die Nettoanteile der im Zeitraum eingegangenen Zahlungen auf Rechnungen; ${kontrolle(w.umsatz7Cent, 7, w.ust7GebuchtCent)}`, false],
     ['ust.igLieferung', w.freiCent, 'Netto-Zeilen mit Steuerschlüssel FREI (z. B. Konto 8125)', false],
     ['ust.igErwerb19', w.igErwerbCent, `Netto-Zeilen mit Steuerschlüssel IGE19; Steuer gebucht auf 1774: ${formatEuro(w.igErwerbSteuerCent)}`, false],
     ['ust.rc13b', w.rcEuCent, 'Netto-Zeilen mit Steuerschlüssel RC19_EU (Leistung aus EU-Land, § 13b Abs. 1 UStG)', false],

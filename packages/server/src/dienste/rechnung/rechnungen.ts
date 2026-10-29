@@ -31,11 +31,15 @@ export function plusTage(iso: string, tage: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Verrechnet zwei offene Posten ohne Geldbewegung: +betrag an a, −betrag an b. */
+/**
+ * Verrechnet zwei offene Posten ohne Geldbewegung: +betrag an a (Ursprung), −betrag an b (Korrektur oder Storno).
+ * Die Satzanteile folgen der Korrektur; der Ursprung erhält sie gespiegelt, damit nur die korrigierten Sätze wandern.
+ */
 export function verrechne(db: Db, a: RechnungRow, b: RechnungRow, betragCent: Cent, datum: string): void {
   const ins = db.prepare(`INSERT INTO zahlung_zuordnung (rechnung_id, kunde_id, art, datum, betrag_cent, netto_json) VALUES (?, ?, 'verrechnung', ?, ?, ?)`);
-  ins.run(a.id, a.kunde_id, datum, betragCent, JSON.stringify(verteileZahlung(steuerZeilen(db, a), offenJeSatz(db, a), betragCent)));
-  ins.run(b.id, b.kunde_id, datum, -betragCent, JSON.stringify(verteileZahlung(steuerZeilen(db, b), offenJeSatz(db, b), -betragCent)));
+  const kAnteile = verteileZahlung(steuerZeilen(db, b), offenJeSatz(db, b), -betragCent);
+  ins.run(a.id, a.kunde_id, datum, betragCent, JSON.stringify(kAnteile.map((x) => ({ satz: x.satz, nettoCent: -x.nettoCent, steuerCent: -x.steuerCent }))));
+  ins.run(b.id, b.kunde_id, datum, -betragCent, JSON.stringify(kAnteile));
 }
 
 export class Rechnungen {
@@ -193,7 +197,7 @@ export class Rechnungen {
       betreff: row.betreff, kopftext: row.kopftext,
       fusstext: ersetzePlatzhalter(row.fusstext ?? (k.typ === 'privat' ? e.textFussPrivat : e.textFussUnternehmen), platzhalter),
       zahlungstext: ersetzePlatzhalter(row.zahlungstext ?? standardZahlung, platzhalter),
-      preisart: row.preisart, format: row.format, kaeuferreferenz: row.kaeuferreferenz, versteuerung: st.versteuerung,
+      preisart: row.preisart, format: row.format, kaeuferreferenz: row.kaeuferreferenz, versteuerung: bezug?.versteuerung ?? st.versteuerung,
       absender: {
         firma: st.firma, strasse: st.strasse, hausnummer: st.hausnummer, plz: st.plz, ort: st.ort, steuernummer: st.steuernummer, ustId: st.ustId,
         registergericht: st.registergericht, handelsregisternummer: st.handelsregisternummer, geschaeftsfuehrer: st.geschaeftsfuehrer,
