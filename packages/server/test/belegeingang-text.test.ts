@@ -26,6 +26,13 @@ describe('werteAusText', () => {
     expect(r.hinweis).toBe('Datum oder Betrag nicht eindeutig');
   });
 
+  it('ein Datum nach einem Betragsschlüsselwort ist kein Betrag', () => {
+    const r = werteAusText('Firma\nRechnungsdatum 03.03.2025\nGesamtbetrag 119,00 EUR\nZu zahlen bis 15.03.2025\n');
+    expect(r.werte.betragCent).toBe(11_900);
+    expect(r.erkannt).toBe(true);
+    expect(werteAusText('Firma\nDate: 2025-01-31\nTotal due by 03.03.2025\n').werte.betragCent).toBeNull();
+  });
+
   it('Rechnungsdatum hat Vorrang vor Leistungsdatum; ungültige Daten zählen nicht', () => {
     expect(werteAusText('Firma\nLeistungsdatum 28.02.2025\nRechnungsdatum 03.03.2025\nTotal 1,00').werte.datum).toBe('2025-03-03');
     expect(werteAusText('Firma\nam 31.02.2025 und 05.03.2025\nTotal 1,00').werte.datum).toBe('2025-03-05');

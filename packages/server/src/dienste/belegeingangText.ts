@@ -12,8 +12,8 @@ export interface Textergebnis { werte: Belegwerte; erkannt: boolean; hinweis: st
 export const LEERE_WERTE: Belegwerte = { datum: null, betragCent: null, aussteller: null, rechnungsnummer: null };
 const MAX_SEITEN = 5;
 
-/** Betrag: deutsch (1.234,56 / 59,99) oder englisch (1,234.56 / 59.99), nicht Teil einer längeren Zahl. */
-const BETRAG = /(\d{1,3}(?:[. ]\d{3})+,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)/;
+/** Betrag: deutsch (1.234,56 / 59,99) oder englisch (1,234.56 / 59.99), nicht Teil einer längeren Zahl oder eines Datums (15.03.2025). */
+const BETRAG = /(\d{1,3}(?:[. ]\d{3})+,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d|\.\d)/;
 /** Wortanfang verlangt: „Subtotal“ und „Zwischensumme“ zählen nicht. */
 const BETRAG_SCHLUESSEL = /\b(gesamtbetrag|rechnungsbetrag|endbetrag|zahlbetrag|zu zahlen|gesamt|summe|brutto|total)/gi;
 const DATUM = /(\d{1,2})\.(\d{1,2})\.(\d{4})|(\d{4})-(\d{2})-(\d{2})/g;
