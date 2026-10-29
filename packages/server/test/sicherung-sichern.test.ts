@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hoechsteMigration } from '../src/db/connect';
 import { DB_DATEI } from '../src/db/datei';
 import { entpacke } from '../src/sicherung/archiv';
@@ -10,13 +10,27 @@ import { erstelleArchiv, sicherheitssicherungAnlegen, type SicherungsKontext } f
 import { MUSTER_STAMMDATEN } from './helfer';
 import { buche, haengeAn, PDF, umgebung, type Umgebung } from './sicherungHelfer';
 
+/** Haken für renameSync des Produktivcodes (ESM-Import von node:fs); null = unverändert. */
+const umbenennenHaken = vi.hoisted(() => ({ vorher: null as ((von: string, nach: string) => void) | null }));
+vi.mock('node:fs', async (importOriginal) => {
+  const echt = await importOriginal<typeof import('node:fs')>();
+  const renameSync: typeof echt.renameSync = (von, nach) => {
+    umbenennenHaken.vorher?.(String(von), String(nach));
+    echt.renameSync(von, nach);
+  };
+  return { ...echt, renameSync };
+});
+
 let u: Umgebung;
 let k: SicherungsKontext;
 beforeEach(async () => {
   u = await umgebung();
   k = { db: u.db, datenOrdner: u.datenOrdner, dbDatei: DB_DATEI, jetzt: () => u.uhr.ms };
 });
-afterEach(async () => u.aufraeumen());
+afterEach(async () => {
+  umbenennenHaken.vorher = null;
+  await u.aufraeumen();
+});
 
 describe('Sicherung erstellen', () => {
   it('schreibt das Archiv mit Kennzahlen und räumt auf', async () => {
@@ -65,6 +79,17 @@ describe('Sicherung erstellen', () => {
   it('hinterlässt bei Fehler keine Reste', async () => {
     await expect(erstelleArchiv(k, join(u.wurzel, 'gibt-es-nicht', 'd.zip'), 'manuell')).rejects.toThrow();
     expect(readdirSync(join(u.datenOrdner, '.sicherung-tmp'))).toEqual([]);
+  });
+
+  it('wiederholt das abschließende Umbenennen, wenn die Temp-Datei kurz gesperrt ist', async () => {
+    const ziel = join(u.zielOrdner, 'e.zip');
+    let sperren = 2;
+    umbenennenHaken.vorher = (_von, nach) => {
+      if (nach === ziel && sperren-- > 0) throw Object.assign(new Error('gesperrt'), { code: 'EBUSY' });
+    };
+    await erstelleArchiv(k, ziel, 'manuell');
+    expect(sperren).toBe(-1);
+    expect(readdirSync(u.zielOrdner)).toEqual(['e.zip']);
   });
 
   it('legt Sicherheitssicherungen lokal an und nummeriert in derselben Sekunde', async () => {

@@ -1,13 +1,14 @@
 import type { Manifest, SicherungAnlass, SicherungBefund } from '@buchhaltung/shared';
 import Database from 'better-sqlite3';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Db } from '../db/connect';
 import { leseKennzahlen, sammleDateien, schreibeArchiv, type Kennzahlen } from './archiv';
 import { stempel } from './namen';
 import { pruefeBelegdateien, pruefeDatenbank } from './pruefung';
+import { umbenennen } from './wiederherstellen';
 
 export const APP_VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 
@@ -55,7 +56,8 @@ export async function erstelleArchiv(k: SicherungsKontext, zielDatei: string, an
       ...stand,
       pruefung: { ok: !befunde.some((b) => b.schwere === 'fehler'), befunde },
     });
-    renameSync(tmpZiel, zielDatei);
+    // Mit Wiederholung: Synchronisierungsdienste und Virenscanner sperren eine frische Datei oft kurz.
+    await umbenennen(tmpZiel, zielDatei);
     return manifest;
   } catch (e) {
     rmSync(tmpZiel, { force: true });
