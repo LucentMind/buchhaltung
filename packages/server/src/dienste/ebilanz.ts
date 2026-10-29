@@ -1,4 +1,4 @@
-import { pruefeSteuernummer, type Cent, type Geschaeftsjahr, type KontoTyp, type Stammdaten } from '@buchhaltung/shared';
+import { pruefeSteuernummer, type Cent, type Geschaeftsjahr, type KontoTyp, type RevisionsStatus, type Stammdaten } from '@buchhaltung/shared';
 import {
   GUV_ERGEBNIS_POSITION,
   JAHRESERGEBNIS_POSITION,
@@ -26,8 +26,8 @@ export interface EbilanzPruefung { jahr: number; version: string; status: 'E' | 
 export interface Betriebsvermoegensvergleich { endeCent: Cent; vorjahrCent: Cent; ergebnisCent: Cent; einlagenCent: Cent; entnahmenCent: Cent }
 
 export interface EbilanzDaten {
-  jahr: number; version: string; datum: string; status: 'E' | 'V'; stammdaten: Stammdaten; werte: XbrlWert[]; konten: EbilanzKonto[];
-  bvv: Betriebsvermoegensvergleich; erstelltAm: string;
+  jahr: number; version: string; datum: string; status: 'E' | 'V'; revisionStatus: RevisionsStatus; stammdaten: Stammdaten; werte: XbrlWert[];
+  konten: EbilanzKonto[]; bvv: Betriebsvermoegensvergleich; erstelltAm: string;
 }
 
 const SAMMEL = '9990';
@@ -131,7 +131,8 @@ function pruefe(db: Db, jahre: Geschaeftsjahre, jahr: number): { pruefung: Ebila
   return { pruefung: { jahr, version, status, fehler, warnungen, konten }, stammdaten: s, werte: xbrl };
 }
 
-export function ebilanzDaten(db: Db, jahre: Geschaeftsjahre, jahr: number, jetzt: Date): EbilanzDaten {
+/** `revisionStatus`: „erstmalig“ für die erste Übermittlung, „berichtigt“ usw. für eine erneute (§ 4 Abs. 2 EStG, § 153 AO). */
+export function ebilanzDaten(db: Db, jahre: Geschaeftsjahre, jahr: number, jetzt: Date, revisionStatus: RevisionsStatus = 'E'): EbilanzDaten {
   const { pruefung: p, stammdaten, werte } = pruefe(db, jahre, jahr);
   if (p.fehler.length > 0) throw new AppFehler('EBILANZ_PRUEFUNG', `E-Bilanz ${jahr}: ${p.fehler.length} Prüffehler`, 422, p);
   return {
@@ -139,6 +140,7 @@ export function ebilanzDaten(db: Db, jahre: Geschaeftsjahre, jahr: number, jetzt
     version: p.version,
     datum: taxonomieAuszug(p.version).datum,
     status: p.status,
+    revisionStatus,
     stammdaten,
     werte,
     konten: p.konten,

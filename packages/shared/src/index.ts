@@ -18,3 +18,4 @@ export * from './ustva/index';
 export * from './agent';
 export * from './sicherung';
 export * from './belegeingang';
+export * from './ebilanz';

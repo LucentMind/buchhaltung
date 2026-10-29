@@ -1,4 +1,4 @@
-import type { FristArt } from '@buchhaltung/shared';
+import { REVISIONS_STATUS_ARTEN, REVISIONS_STATUS_NAMEN, type FristArt, type RevisionsStatus } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,14 +19,15 @@ export function Exporte() {
   const { data: jahre = [] } = useGeschaeftsjahre();
   const [meldung, setMeldung] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
+  const [revision, setRevision] = useState<RevisionsStatus>('E');
   const queryClient = useQueryClient();
   const neuLaden = () => Promise.all(['exporte', 'ebilanz', 'fristen', 'geschaeftsjahre'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 
-  const erzeugen = async (pfad: string) => {
+  const erzeugen = async (pfad: string, json?: unknown) => {
     setMeldung(null);
     setLaeuft(true);
     try {
-      const r = await api<{ dateien: string[] }>(pfad, { method: 'POST' });
+      const r = await api<{ dateien: string[] }>(pfad, { method: 'POST', json });
       setMeldung(`Erzeugt: ${r.dateien.join(', ')}`);
       await neuLaden();
     } catch (e) {
@@ -87,8 +88,16 @@ export function Exporte() {
                     {ebilanzFrist?.erledigtAm ? `übermittelt (Frist erledigt ${datumDe(ebilanzFrist.erledigtAm)})` : 'in eBilanz-Online übermittelt (Frist links abhaken)'}
                   </li>
                 </ul>
+                <label>Kennung der Übermittlung{' '}
+                  <select value={revision} onChange={(e) => setRevision(e.target.value as RevisionsStatus)}>
+                    {REVISIONS_STATUS_ARTEN.map((r) => <option key={r} value={r}>{REVISIONS_STATUS_NAMEN[r]}</option>)}
+                  </select>
+                </label>
+                {gj?.ebilanzExportiertAm && (
+                  <p className="hinweis">Für {jahr} wurde bereits am {new Date(gj.ebilanzExportiertAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} eine E-Bilanz erzeugt. Ist sie schon übermittelt und wird sie nach einer Korrektur erneut eingereicht (§ 153 AO), „berichtigt“ wählen.</p>
+                )}
                 <div className="aktionen">
-                  <button type="button" disabled={laeuft || pruefung.fehler.length > 0} onClick={() => erzeugen(`/exporte/ebilanz/${jahr}`)}>XBRL-Datei erzeugen</button>
+                  <button type="button" disabled={laeuft || pruefung.fehler.length > 0} onClick={() => erzeugen(`/exporte/ebilanz/${jahr}`, { revisionStatus: revision })}>XBRL-Datei erzeugen</button>
                   <button type="button" className="sekundaer" disabled={laeuft} onClick={() => erzeugen(`/exporte/kontensalden/${jahr}`)}>Kontensalden (XLSX/CSV) erzeugen</button>
                   {xbrl && <a className="knopf sekundaer" href={`/api/exporte/dateien/${encodeURIComponent(xbrl.name)}`} download>{xbrl.name} laden</a>}
                 </div>

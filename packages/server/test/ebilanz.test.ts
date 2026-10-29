@@ -165,6 +165,29 @@ describe('E-Bilanz', () => {
     expect((await app.inject({ method: 'GET', url: '/api/exporte/dateien/..%2Fbuchhaltung.sqlite' })).statusCode).toBe(400);
   });
 
+  it('kennzeichnet die Übermittlung standardmäßig als erstmalig', () => {
+    const x = xbrlInstanz(ebilanzDaten(db, new Geschaeftsjahre(db), 2025, new Date(Date.UTC(2026, 2, 1))));
+    expect(x).toMatch(/<de-gcd:genInfo\.report\.id\.revisionStatus>\n\s*<de-gcd:genInfo\.report\.id\.revisionStatus\.revisionStatus\.E contextRef="D-AKTJAHR">erstmalig</);
+  });
+
+  it('POST übernimmt die gewählte Berichtigungskennung in die XBRL-Datei', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/exporte/ebilanz/2025', payload: { revisionStatus: 'B' } });
+    expect(res.statusCode, res.body).toBe(200);
+    const x = readFileSync(join(ordner, 'exports', 'ebilanz-2025.xbrl'), 'utf8');
+    expect(x).toContain('<de-gcd:genInfo.report.id.revisionStatus.revisionStatus.B contextRef="D-AKTJAHR">berichtigt</de-gcd:genInfo.report.id.revisionStatus.revisionStatus.B>');
+    expect(x).not.toContain('revisionStatus.revisionStatus.E');
+    const sk = xbrlInstanz(ebilanzDaten(db, new Geschaeftsjahre(db), 2025, new Date(Date.UTC(2026, 2, 1)), 'sK'));
+    expect(sk).toContain('<de-gcd:genInfo.report.id.revisionStatus.revisionStatus.sK contextRef="D-AKTJAHR">sonstige Korrektur</de-gcd:genInfo.report.id.revisionStatus.revisionStatus.sK>');
+  });
+
+  it('POST lehnt die Kennung „Korrektur durch Finanzverwaltung“ und unbekannte Werte ab', async () => {
+    for (const revisionStatus of ['K', 'X']) {
+      const res = await app.inject({ method: 'POST', url: '/api/exporte/ebilanz/2025', payload: { revisionStatus } });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await app.inject({ method: 'GET', url: '/api/exporte' })).json()).toEqual([]);
+  });
+
   it('POST mit Prüffehlern liefert 422 und keine Datei', async () => {
     db.prepare("UPDATE konto SET taxonomie_position = NULL WHERE nummer = '4970'").run();
     const res = await app.inject({ method: 'POST', url: '/api/exporte/ebilanz/2025' });
