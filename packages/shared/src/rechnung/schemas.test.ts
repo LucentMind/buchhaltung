@@ -26,6 +26,15 @@ describe('Schemas Rechnungen', () => {
     expect(r.error?.issues).toEqual([expect.objectContaining({ path: ['saetze', 0, 'satz'], message: 'Steuerfreie Positionen (0 %) werden noch nicht unterstützt' })]);
     expect(AltpostenEingabeSchema.safeParse({ ...a, saetze: [{ satz: 19, nettoCent: 1000, steuerCent: 190, erloeskonto: '8400' }] }).success).toBe(true);
   });
+  it('Altposten: jeder Satz nur einmal, Leistung bis nicht vor Leistung von', () => {
+    const a = { kundeId: 1, nummer: 'A-1', rechnungsdatum: '2025-12-01', leistungVon: '2025-11-01', faelligAm: '2025-12-15', buchen: true };
+    const s19 = { satz: 19, nettoCent: 1000, steuerCent: 190, erloeskonto: '8400' };
+    const doppelt = AltpostenEingabeSchema.safeParse({ ...a, saetze: [s19, s19] });
+    expect(doppelt.error?.issues).toEqual([expect.objectContaining({ path: ['saetze'], message: 'Jeder Steuersatz darf nur einmal vorkommen' })]);
+    const zeitraum = AltpostenEingabeSchema.safeParse({ ...a, leistungBis: '2025-10-31', saetze: [s19] });
+    expect(zeitraum.error?.issues).toEqual([expect.objectContaining({ path: ['leistungBis'], message: 'Leistungszeitraum endet vor dem Beginn' })]);
+    expect(AltpostenEingabeSchema.safeParse({ ...a, leistungBis: '2025-11-01', saetze: [s19, { ...s19, satz: 7, steuerCent: 70, erloeskonto: '8300' }] }).success).toBe(true);
+  });
   it('Leistung bis nicht vor Leistung von', () => {
     const e = { kundeId: 1, rechnungsdatum: '2026-11-02', leistungVon: '2026-10-31', leistungBis: '2026-10-01', preisart: 'netto', positionen: [] };
     const r = RechnungEntwurfSchema.safeParse(e);

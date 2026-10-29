@@ -130,8 +130,9 @@ export const AltpostenEingabeSchema = z.object({
   betreff: T(200).default(''),
   /** true: App bucht die Forderung; false: Forderung steht schon im Saldovortrag. */
   buchen: z.boolean(),
-  saetze: z.array(z.object({ satz: SatzSchema.refine((s) => s !== 0, STEUERFREI_GESPERRT), nettoCent: CentSchema.positive(), steuerCent: CentSchema.nonnegative(), erloeskonto: KontoNummerSchema, befreiungsgrund: T(200).default('') })).min(1).max(3),
-});
+  saetze: z.array(z.object({ satz: SatzSchema.refine((s) => s !== 0, STEUERFREI_GESPERRT), nettoCent: CentSchema.positive(), steuerCent: CentSchema.nonnegative(), erloeskonto: KontoNummerSchema, befreiungsgrund: T(200).default('') })).min(1).max(3)
+    .refine((x) => new Set(x.map((s) => s.satz)).size === x.length, 'Jeder Steuersatz darf nur einmal vorkommen'),
+}).refine((e) => e.leistungBis === null || e.leistungBis >= e.leistungVon, { path: ['leistungBis'], message: 'Leistungszeitraum endet vor dem Beginn' });
 export type AltpostenEingabe = z.output<typeof AltpostenEingabeSchema>;
 
 export const ZahlungEingabeSchema = z.discriminatedUnion('art', [
