@@ -14,7 +14,7 @@ const schritte: SchrittInfo[] = [
   { schritt: 'ergebnis', status: 'veraltet', buchungen: [], soll: [], hinweis: null },
   { schritt: 'verwendung', status: 'aktuell', buchungen: [], soll: [], hinweis: null },
 ];
-const steuern = { steuern: { kst: { steuerCent: 9975, solzCent: 549 }, gewst: { steuerCent: 8400 } } } as unknown as SteuerHerleitung;
+const steuern = { gueltig: true, steuern: { kst: { steuerCent: 9975, solzCent: 549 }, gewst: { steuerCent: 8400 } } } as unknown as SteuerHerleitung;
 
 describe('SchrittListe', () => {
   it('zeigt Status und ruft die Aktionen', () => {

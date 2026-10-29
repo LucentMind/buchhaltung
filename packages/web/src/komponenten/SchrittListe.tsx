@@ -87,11 +87,12 @@ export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRuecks
               </div>
             ))}
             {s.buchungen.length > 0 && <p className="leise">Gebucht: {s.buchungen.map((b) => `${b.belegnummer} (${datumDe(b.datum)})`).join(', ')}</p>}
-            {s.schritt === 'rueckstellung' && (
+            {s.schritt === 'rueckstellung' && steuern.gueltig && (
               <div className="rueckstellung">
                 <label>KSt<input value={r.kst} inputMode="decimal" onChange={(e) => setR({ ...r, kst: e.target.value })} /></label>
                 <label>SolZ<input value={r.solz} inputMode="decimal" onChange={(e) => setR({ ...r, solz: e.target.value })} /></label>
                 <label>GewSt<input value={r.gewst} inputMode="decimal" onChange={(e) => setR({ ...r, gewst: e.target.value })} /></label>
+                <span className="leise">Jahressteuern; gebuchte Vorauszahlungen werden abgezogen.</span>
                 <button type="button" className="sekundaer" disabled={laeuft} onClick={ueberschreiben}>Beträge überschreiben</button>
                 {fehler && <StatusText ton="fehler">{fehler}</StatusText>}
               </div>

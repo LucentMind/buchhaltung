@@ -74,9 +74,11 @@ export interface SollBuchung { datum: string; text: string; zeilen: ZeileEingabe
 export interface SchrittInfo { schritt: SchrittName; status: SchrittStatus; buchungen: Buchung[]; soll: SollBuchung[]; hinweis: string | null }
 export interface Pruefung { code: string; grad: 'fehler' | 'hinweis'; text: string; buchungId?: number; konto?: string }
 export interface SteuerKette { jahr: number; ergebnisCent: number; nichtAbziehbarCent: number; steuerlichesErgebnisCent: number; zvECent: number; kstCent: number; solzCent: number; gewstCent: number; verlustvortragKstNeuCent: number; verlustvortragGewstNeuCent: number }
+export interface Steuerbetraege { kstCent: number; solzCent: number; gewstCent: number }
 export interface SteuerHerleitung {
-  jahr: number; einstellungen: Einstellungen; vortragKstVorCent: number; vortragGewstVorCent: number; ergebnisCent: number; nichtAbziehbarCent: number;
+  jahr: number; einstellungen: Einstellungen; gueltig: boolean; vortragKstVorCent: number; vortragGewstVorCent: number; ergebnisCent: number; nichtAbziehbarCent: number;
   steuern: { steuerlichesErgebnisCent: number; kst: { verlustabzugCent: number; zvECent: number; steuerCent: number; solzCent: number; verlustvortragNeuCent: number }; gewst: { verlustabzugCent: number; gewerbeertragCent: number; messbetragCent: number; steuerCent: number; verlustvortragNeuCent: number }; summeCent: number };
+  vorauszahlungen: Steuerbetraege; rueckstellung: Steuerbetraege; erstattung: Steuerbetraege;
   kette: SteuerKette[]; hinweise: string[];
 }
 export interface AbschlussStatus { jahr: number; status: GeschaeftsjahrStatus; schritte: SchrittInfo[]; pruefungen: Pruefung[]; steuern: SteuerHerleitung; bilanz: Bilanz; guv: Guv; abschliessbar: boolean; gruende: string[] }

@@ -58,7 +58,18 @@ function PruefungenKarte({ pruefungen }: { pruefungen: Pruefung[] }) {
   );
 }
 
+const STEUERARTEN_ANZEIGE = [['Körperschaftsteuer', 'kstCent'], ['Solidaritätszuschlag', 'solzCent'], ['Gewerbesteuer', 'gewstCent']] as const;
+
 function SteuernKarte({ jahr, h }: { jahr: number; h: SteuerHerleitung }) {
+  if (!h.gueltig) {
+    return (
+      <section className="karte">
+        <div className="karte-kopf"><h2>Steuern {jahr}</h2></div>
+        {h.hinweise.map((t, i) => <p key={i} className="hinweis">{t}</p>)}
+        <p className="leise">Keine Steuerberechnung für {jahr}.</p>
+      </section>
+    );
+  }
   const s = h.steuern;
   const zeilen = [{ name: 'KSt', teile: verlustvortragTeile(h.vortragKstVorCent, s.kst.verlustvortragNeuCent) }];
   if (h.vortragGewstVorCent !== h.vortragKstVorCent || s.gewst.verlustvortragNeuCent !== s.kst.verlustvortragNeuCent) {
@@ -91,6 +102,12 @@ function SteuernKarte({ jahr, h }: { jahr: number; h: SteuerHerleitung }) {
             <tr><td>Gewerbeertrag (nach Gewerbeverlust {zahl(s.gewst.verlustabzugCent)}, auf 100 € abgerundet)</td><td className="zahl">{zahl(s.gewst.gewerbeertragCent)}</td></tr>
             <tr><td>Steuermessbetrag 3,5 %</td><td className="zahl">{zahl(s.gewst.messbetragCent)}</td></tr>
             <tr><td>Gewerbesteuer (Messbetrag × Hebesatz {h.einstellungen.hebesatzProzent} %)</td><td className="zahl">{zahl(s.gewst.steuerCent)}</td></tr>
+            {STEUERARTEN_ANZEIGE.map(([name, feld]) => (
+              <tr key={feld}>
+                <td>{name}: Vorauszahlungen {zahl(h.vorauszahlungen[feld])}</td>
+                <td className="zahl">{h.erstattung[feld] > 0 ? `Erstattung ${zahl(h.erstattung[feld])}` : `Rückstellung ${zahl(h.rueckstellung[feld])}`}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </details>
