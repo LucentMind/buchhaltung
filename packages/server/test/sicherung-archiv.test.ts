@@ -1,11 +1,11 @@
 import type { Manifest } from '@buchhaltung/shared';
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArchivFehler, entpacke, istErlaubterPfad, leseManifest, sammleDateien, schreibeArchiv } from '../src/sicherung/archiv';
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -112,6 +112,40 @@ describe('Archiv', () => {
     const fehler = await entpacke(zip, join(w, 'k-ziel')).catch((e: unknown) => e);
     expect(fehler).toBeInstanceOf(ArchivFehler);
     expect((fehler as ArchivFehler).message).toContain('Archiv beschädigt');
+  });
+
+  it('gibt das Archiv frei, wenn das Schreiben der Zieldatei fehlschlägt', async () => {
+    const zip = join(w, 'f.zip');
+    writeFileSync(join(daten, 'belege', `${'c'.repeat(64)}.pdf`), Buffer.alloc(5 * 1024 * 1024, 'x'));
+    await schreibeArchiv(zip, { datei: 'buchhaltung.sqlite', quelle: join(daten, 'buchhaltung.sqlite') }, sammleDateien(daten), KOPF);
+    const ziel = join(w, 'f-ziel');
+    // Ein Ordner an der Stelle der Zieldatei lässt das Öffnen des Schreibstroms fehlschlagen, während der ungepackte Eintrag gelesen wird.
+    mkdirSync(join(ziel, 'belege', `${'c'.repeat(64)}.pdf`), { recursive: true });
+    // yauzl öffnet und schließt das Archiv über das fs-Modul; so lässt sich prüfen, dass jeder Handle wieder frei wird
+    // (ein Löschversuch genügt nicht, weil Node unter Windows mit FILE_SHARE_DELETE öffnet).
+    const offen = new Set<number>();
+    const originalOpen = fs.open;
+    const originalClose = fs.close;
+    vi.spyOn(fs, 'open').mockImplementation(((pfad: string, ...args: unknown[]) => {
+      const cb = args.pop() as (err: Error | null, fd: number) => void;
+      return (originalOpen as (...a: unknown[]) => void)(pfad, ...args, (err: Error | null, fd: number) => {
+        if (!err && pfad === zip) offen.add(fd);
+        cb(err, fd);
+      });
+    }) as never);
+    vi.spyOn(fs, 'close').mockImplementation(((fd: number, cb: (err: Error | null) => void) => {
+      offen.delete(fd);
+      return originalClose(fd, cb);
+    }) as never);
+    try {
+      const fehler = await entpacke(zip, ziel).catch((e: unknown) => e);
+      expect(fehler).toBeInstanceOf(Error);
+      expect(fehler).not.toBeInstanceOf(ArchivFehler);
+      await vi.waitFor(() => expect([...offen]).toEqual([]), { timeout: 1000 });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    rmSync(zip);
   });
 
   it('schreibt bei ../-Einträgen nichts außerhalb des Ziels (Zip-Slip)', async () => {

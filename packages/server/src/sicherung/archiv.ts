@@ -111,6 +111,8 @@ function leseStrom(zip: yauzl.ZipFile, e: yauzl.Entry): Promise<Readable> {
         // Fehler der Quelle (zlib, Byte-Zählung) sind Archivfehler; Fehler auf der Zielseite bleiben unberührt.
         const durch = new PassThrough();
         strom.on('error', (fehler: Error) => durch.destroy(fehler instanceof AppFehler ? fehler : new ArchivFehler(`Archiv beschädigt: ${fehler.message}`)));
+        // Bricht der Verbraucher früh ab, muss die Quelle zerstört werden, sonst bleibt der Dateihandle des Archivs offen (pipe() erledigt das nicht).
+        durch.once('close', () => strom.destroy());
         strom.pipe(durch);
         resolve(durch);
       }
