@@ -123,6 +123,20 @@ describe('Belege', () => {
     expect(pruefungen(db, 2025).filter((p) => p.code === 'BELEG_FEHLT')).toHaveLength(0);
   });
 
+  it('liefert E-Rechnungs-XML als Download und alle Belege mit CSP-Sandbox aus', async () => {
+    const b = await buche();
+    const xml = Buffer.from('<?xml version="1.0"?>\n<rsm:CrossIndustryInvoice xmlns:rsm="x"><script xmlns="http://www.w3.org/1999/xhtml">alert(1)</script></rsm:CrossIndustryInvoice>');
+    expect((await haengeAn(b.id, 'rechnung.xml', xml)).statusCode).toBe(201);
+    await haengeAn(b.id, 'rechnung.pdf', PDF);
+    const x = await app.inject({ method: 'GET', url: `/api/belege/${sha(xml)}` });
+    expect(x.headers['content-type']).toBe('application/xml');
+    expect(x.headers['content-disposition']).toMatch(/^attachment; filename\*=UTF-8''rechnung\.xml$/);
+    expect(x.headers['content-security-policy']).toBe('sandbox');
+    const p = await app.inject({ method: 'GET', url: `/api/belege/${sha(PDF)}` });
+    expect(p.headers['content-disposition']).toMatch(/^inline/);
+    expect(p.headers['content-security-policy']).toBe('sandbox');
+  });
+
   it('liefert 404 für unbekannte und 400 für ungültige Beleg-Hashes', async () => {
     expect((await app.inject({ method: 'GET', url: `/api/belege/${'a'.repeat(64)}` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/belege/xyz' })).statusCode).toBe(400);

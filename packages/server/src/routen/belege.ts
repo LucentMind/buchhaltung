@@ -28,8 +28,11 @@ export const belegeRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, {
     const { sha256 } = ShaParam.parse(req.params);
     const d = belege.datei(sha256);
     reply.header('content-type', d.mime);
-    reply.header('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.dateiname)}`);
+    // XML könnte im Browser als XHTML Skripte ausführen: nur als Download, und jede Antwort in eine Sandbox
+    const art = d.mime === 'application/xml' ? 'attachment' : 'inline';
+    reply.header('content-disposition', `${art}; filename*=UTF-8''${encodeURIComponent(d.dateiname)}`);
     reply.header('x-content-type-options', 'nosniff');
+    reply.header('content-security-policy', 'sandbox');
     return reply.send(createReadStream(d.pfad));
   });
 
