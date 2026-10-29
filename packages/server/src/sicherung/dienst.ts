@@ -1,16 +1,19 @@
-import type { ArchivInfo, ArchivPruefung, PruefErgebnis, SicherungAnlass, SicherungLauf, SicherungStatus } from '@buchhaltung/shared';
+import { bestaetigungFuer, type ArchivInfo, type ArchivPruefung, type Manifest, type PruefErgebnis, type SicherungAnlass, type SicherungLauf, type SicherungStatus, type WiederherstellungVorschau } from '@buchhaltung/shared';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { Db } from '../db/connect';
 import { AppFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
-import { ArchivFehler, entpacke, leseManifest } from './archiv';
+import { datumBerlin } from '../zeit';
+import { ArchivFehler, entpacke, leseKennzahlen, leseManifest } from './archiv';
 import { zuLoeschen } from './aufbewahrung';
 import { freierArchivName, leseArchivName } from './namen';
 import { pruefeDaten } from './pruefung';
 import { erstelleArchiv, sicherheitssicherungAnlegen, type SicherheitsAnlass, type SicherungsKontext } from './sichern';
 import { leseStatusDatei, schreibeStatusDatei, type StatusDatei } from './status';
-import { pruefeEntpackt } from './wiederherstellen';
+import { pruefeEntpackt, spieleEin } from './wiederherstellen';
 
 const TAG_MS = 86_400_000;
 const STUNDE_MS = 3_600_000;
@@ -62,6 +65,13 @@ function alsAppFehler(e: unknown): AppFehler {
   return new AppFehler('SICHERUNG_FEHLGESCHLAGEN', `Sicherung fehlgeschlagen: ${text}`, 500);
 }
 
+interface Vorbereitung {
+  ordner: string;
+  neu: string;
+  manifest: Manifest;
+  vorschau: WiederherstellungVorschau;
+}
+
 export class Datensicherung {
   protected datei: StatusDatei;
   /** Kette aller Läufe: Sicherungen laufen nie parallel. */
@@ -71,6 +81,9 @@ export class Datensicherung {
   protected wartungAn = false;
   private pruefung: PruefErgebnis | null = null;
   private schreibTimer: NodeJS.Timeout | null = null;
+  private readonly vorbereitungen = new Map<string, Vorbereitung>();
+  /** Einspielen einer entpackten Sicherung; in Tests ersetzbar. */
+  einspielen: typeof spieleEin = spieleEin;
 
   constructor(protected readonly opt: DatensicherungOptionen) {
     this.datei = leseStatusDatei(opt.datenOrdner, opt.jetzt());
@@ -338,6 +351,115 @@ export class Datensicherung {
     } finally {
       rmSync(ordner, { recursive: true, force: true });
     }
+  }
+
+  async vorbereitenAusZiel(name: string): Promise<WiederherstellungVorschau> {
+    return this.vorbereiten(randomBytes(8).toString('hex'), this.archivPfad(name), name);
+  }
+
+  /** Hochgeladenes Archiv direkt auf die Platte, dann wie aus dem Ziel. */
+  async vorbereitenAusUpload(strom: Readable, dateiname: string): Promise<WiederherstellungVorschau> {
+    const id = randomBytes(8).toString('hex');
+    const ordner = join(this.opt.datenOrdner, '.wiederherstellung', id);
+    mkdirSync(ordner, { recursive: true });
+    const zip = join(ordner, 'upload.zip');
+    try {
+      await pipeline(strom, createWriteStream(zip));
+    } catch (e) {
+      rmSync(ordner, { recursive: true, force: true });
+      throw e;
+    }
+    return this.vorbereiten(id, zip, basename(dateiname) || 'upload.zip');
+  }
+
+  private async vorbereiten(id: string, zip: string, quelle: string): Promise<WiederherstellungVorschau> {
+    if (this.wartungAn) throw new AppFehler('WARTUNG', 'Wiederherstellung läuft, bitte kurz warten', 503);
+    const ordner = join(this.opt.datenOrdner, '.wiederherstellung', id);
+    const neu = join(ordner, 'neu');
+    try {
+      const manifest = await entpacke(zip, neu);
+      const { befunde, sperrgrund } = pruefeEntpackt(neu, manifest, this.opt.db);
+      const k = leseKennzahlen(this.opt.db);
+      const aktuell = { firma: k.firma, jahre: k.jahre, belege: k.belege, letzteAenderung: k.letzteAenderung };
+      const erstelltDatum = datumBerlin(manifest.erstellt);
+      const warnungen: string[] = [];
+      if (aktuell.letzteAenderung && (!manifest.letzteAenderung || aktuell.letzteAenderung > manifest.letzteAenderung)) warnungen.push(`Änderungen seit ${bestaetigungFuer(erstelltDatum)} gehen verloren.`);
+      if (manifest.firma && aktuell.firma && manifest.firma !== aktuell.firma) warnungen.push(`Die Firma in der Sicherung („${manifest.firma}“) weicht vom aktuellen Stand („${aktuell.firma}“) ab.`);
+      if (befunde.some((b) => b.schwere === 'fehler')) warnungen.push('Die Sicherung enthält Prüfbefunde.');
+      const vorschau: WiederherstellungVorschau = {
+        id,
+        quelle,
+        erstellt: manifest.erstellt,
+        erstelltDatum,
+        anlass: manifest.anlass,
+        archiv: { firma: manifest.firma, jahre: manifest.jahre, belege: manifest.belege, letzteAenderung: manifest.letzteAenderung },
+        aktuell,
+        befunde,
+        warnungen,
+        sperrgrund: sperrgrund ?? (this.opt.dbPfad ? null : 'Ohne Datenbankdatei (In-Memory) ist kein Wiederherstellen möglich.'),
+      };
+      this.vorbereitungen.set(id, { ordner, neu, manifest, vorschau });
+      return vorschau;
+    } catch (e) {
+      rmSync(ordner, { recursive: true, force: true });
+      throw e;
+    }
+  }
+
+  verwerfen(id: string): void {
+    const v = this.vorbereitungen.get(id);
+    if (!v) throw new NichtGefundenFehler(`Wiederherstellung ${id}`);
+    rmSync(v.ordner, { recursive: true, force: true });
+    this.vorbereitungen.delete(id);
+  }
+
+  /**
+   * Wartungsmodus, laufende Sicherung abwarten, Assistent beenden, Sicherheitssicherung, einspielen. Scheitert das
+   * Einspielen, wird die Sicherheitssicherung eingespielt; scheitert auch das, bleibt der Wartungsmodus an.
+   */
+  async ausfuehren(id: string, bestaetigung: string): Promise<SicherungStatus> {
+    const v = this.vorbereitungen.get(id);
+    if (!v) throw new NichtGefundenFehler(`Wiederherstellung ${id}`);
+    if (v.vorschau.sperrgrund || !this.opt.dbPfad) throw new AppFehler('WIEDERHERSTELLUNG_GESPERRT', v.vorschau.sperrgrund ?? 'Wiederherstellen ist gesperrt', 409);
+    const erwartet = bestaetigungFuer(v.vorschau.erstelltDatum);
+    if (bestaetigung.trim() !== erwartet) throw new AppFehler('BESTAETIGUNG', `Zur Bestätigung das Datum der Sicherung (${erwartet}) eintippen`, 400);
+    if (this.wartungAn) throw new AppFehler('WARTUNG', 'Wiederherstellung läuft, bitte kurz warten', 503);
+    const einspielen = { db: this.opt.db, datenOrdner: this.opt.datenOrdner, dbPfad: this.opt.dbPfad };
+    this.wartungAn = true;
+    let wartungHalten = false;
+    try {
+      await this.kette;
+      this.opt.beendeAssistent();
+      const sicher = await this.sicherheitssicherungJetzt('vor_wiederherstellung');
+      try {
+        await this.einspielen(einspielen, v.neu, v.manifest.datenbankDatei, join(v.ordner, 'alt'));
+      } catch (fehler) {
+        try {
+          const rueck = join(v.ordner, 'rueckfall');
+          const m = await entpacke(join(this.opt.datenOrdner, ...sicher.split('/')), join(rueck, 'neu'));
+          await this.einspielen(einspielen, join(rueck, 'neu'), m.datenbankDatei, join(rueck, 'alt'));
+        } catch (fehler2) {
+          wartungHalten = true;
+          const nachricht = `Wiederherstellung und Rückfall fehlgeschlagen (${(fehler2 as Error).message}). Server stoppen und nach README „Notweg“ aus ${sicher} wiederherstellen.`;
+          this.datei = { ...this.datei, letzterFehler: { zeitpunkt: this.iso(), anlass: 'vor_wiederherstellung', nachricht } };
+          this.speichernSofort();
+          throw new AppFehler('WIEDERHERSTELLUNG_FEHLGESCHLAGEN', nachricht, 500);
+        }
+        throw new AppFehler('WIEDERHERSTELLUNG_FEHLGESCHLAGEN', `Wiederherstellung fehlgeschlagen (${(fehler as Error).message}); der vorherige Stand ist wieder eingespielt.`, 500);
+      }
+      rmSync(v.ordner, { recursive: true, force: true });
+      this.vorbereitungen.delete(id);
+      const jetzt = this.iso();
+      this.datei = {
+        ...this.datei,
+        letzteAenderung: jetzt,
+        wiederherstellungen: [...this.datei.wiederherstellungen, { zeitpunkt: jetzt, quelle: v.vorschau.quelle, quelleErstellt: v.vorschau.erstellt, sicherheitssicherung: sicher }],
+      };
+      this.speichernSofort();
+    } finally {
+      if (!wartungHalten) this.wartungAn = false;
+    }
+    return this.status();
   }
 
   /** Beim Serverstart: Schnappschuss-Reste und Wiederherstellungsordner älter als einen Tag, alte Temp-Archive im Ziel. */

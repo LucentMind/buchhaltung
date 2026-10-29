@@ -1,0 +1,100 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../src/app';
+import { spieleEin, type Einspielen } from '../src/sicherung/wiederherstellen';
+import { anzahlBuchungen, buche, dienst, haengeAn, PDF2, umgebung, type Umgebung } from './sicherungHelfer';
+
+let u: Umgebung;
+let archiv: string;
+beforeEach(async () => {
+  u = await umgebung();
+  await haengeAn(u.app, await buche(u.app));
+  const s = dienst(u);
+  s.zielordnerSetzen(u.zielOrdner);
+  archiv = (await s.sichern()).datei;
+  u.uhr.ms += 60_000;
+  await haengeAn(u.app, await buche(u.app), PDF2);
+  writeFileSync(join(u.datenOrdner, 'exports', 'neu.txt'), 'neu');
+});
+afterEach(async () => u.aufraeumen());
+
+describe('Wiederherstellen', () => {
+  it('zeigt eine Vorschau mit Gegenüberstellung und Warnung', async () => {
+    const v = await dienst(u).vorbereitenAusZiel(archiv);
+    expect(v.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(v).toMatchObject({ quelle: archiv, erstelltDatum: '2026-10-28', anlass: 'manuell', sperrgrund: null, befunde: [] });
+    expect(v.archiv.jahre.find((j) => j.jahr === 2026)?.buchungen).toBe(1);
+    expect(v.aktuell.jahre.find((j) => j.jahr === 2026)?.buchungen).toBe(2);
+    expect(v.archiv.belege).toBe(1);
+    expect(v.aktuell.belege).toBe(2);
+    expect(v.warnungen).toContain('Änderungen seit 28.10.2026 gehen verloren.');
+  });
+
+  it('verlangt das Datum als Bestätigung und stellt dann ohne Neustart wieder her', async () => {
+    const s = dienst(u);
+    const beendeAlle = vi.spyOn(u.app.dienste.agent, 'beendeAlle');
+    const zaehle = u.db.prepare('SELECT COUNT(*) AS n FROM buchung');
+    const v = await s.vorbereitenAusZiel(archiv);
+    await expect(s.ausfuehren(v.id, '27.10.2026')).rejects.toMatchObject({ code: 'BESTAETIGUNG' });
+    const status = await s.ausfuehren(v.id, '28.10.2026');
+    expect((zaehle.get() as { n: number }).n).toBe(1);
+    expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(1);
+    expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(false);
+    expect(beendeAlle).toHaveBeenCalled();
+    expect(status.wartung).toBe(false);
+    expect(status.wiederherstellungen).toEqual([{ zeitpunkt: new Date(u.uhr.ms).toISOString(), quelle: archiv, quelleErstellt: v.erstellt, sicherheitssicherung: 'sicherungen/vor-wiederherstellung-2026-10-28T180411.zip' }]);
+    expect(existsSync(join(u.datenOrdner, 'sicherungen', 'vor-wiederherstellung-2026-10-28T180411.zip'))).toBe(true);
+    expect(readdirSync(join(u.datenOrdner, '.wiederherstellung'))).toEqual([]);
+    expect(s.geaendertSeitSicherung()).toBe(true);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN' });
+  });
+
+  it('nimmt ein hochgeladenes Archiv an und lehnt Unsinn ab', async () => {
+    const s = dienst(u);
+    const v = await s.vorbereitenAusUpload(Readable.from(readFileSync(join(u.zielOrdner, archiv))), 'meine-sicherung.zip');
+    expect(v.quelle).toBe('meine-sicherung.zip');
+    s.verwerfen(v.id);
+    expect(() => s.verwerfen(v.id)).toThrow('nicht gefunden');
+    await expect(s.vorbereitenAusUpload(Readable.from(Buffer.from('kein zip')), 'x.zip')).rejects.toMatchObject({ code: 'ARCHIV_UNGUELTIG' });
+    expect(readdirSync(join(u.datenOrdner, '.wiederherstellung'))).toEqual([]);
+  });
+
+  it('spielt bei Fehler in der DB-Kopie die Sicherheitssicherung ein', async () => {
+    const s = dienst(u);
+    const echt = s.einspielen;
+    let erster = true;
+    s.einspielen = async (k: Einspielen, neu: string, dbDatei: string, alt: string) => {
+      if (erster) {
+        erster = false;
+        return spieleEin({ ...k, dbPfad: join(u.wurzel, 'gibt-es-nicht', 'x.sqlite') }, neu, dbDatei, alt);
+      }
+      return echt(k, neu, dbDatei, alt);
+    };
+    const v = await s.vorbereitenAusZiel(archiv);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toThrow('der vorherige Stand ist wieder eingespielt');
+    expect(anzahlBuchungen(u.db)).toBe(2);
+    expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(true);
+    expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(2);
+    expect(s.wartung).toBe(false);
+  });
+
+  it('bleibt im Wartungsmodus, wenn auch der Rückfall scheitert', async () => {
+    const s = dienst(u);
+    s.einspielen = async () => { throw new Error('kaputt'); };
+    const v = await s.vorbereitenAusZiel(archiv);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'WIEDERHERSTELLUNG_FEHLGESCHLAGEN' });
+    expect(s.wartung).toBe(true);
+    expect(s.status().letzterFehler?.nachricht).toMatch(/Notweg/);
+  });
+
+  it('sperrt ohne DB-Datei', async () => {
+    const app = buildApp({ db: u.db, datenOrdner: u.datenOrdner });
+    const s = app.dienste.sicherung!;
+    const v = await s.vorbereitenAusZiel(archiv);
+    expect(v.sperrgrund).toMatch(/In-Memory/);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'WIEDERHERSTELLUNG_GESPERRT' });
+    s.verwerfen(v.id);
+  });
+});
