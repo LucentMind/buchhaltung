@@ -75,12 +75,14 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
   });
   app.post('/rechnungen', async (req, reply) => reply.status(201).send(dienste.rechnungen.entwurfAnlegen(req.body)));
   app.post('/rechnungen/altposten', async (req, reply) => reply.status(201).send(dienste.rechnungen.altpostenAnlegen(req.body)));
-  /** Buchungen eines Jahres, die zu einer Rechnung gehören (Festschreibung, Zahlung, Umbuchung); das Journal sperrt sie für Änderungen. */
+  /** Buchungen eines Jahres mit Rechnungs- oder Guthabenbezug (Festschreibung, Zahlung, Umbuchung); das Journal sperrt sie. Regel wie `Buchungen.pruefeKeinRechnungsbezug`: eine gelöste fremde Zahlung zählt nicht mehr. */
   app.get('/rechnungen/buchungsbezug', async (req) => {
     const { jahr } = z.object({ jahr: z.coerce.number().int() }).parse(req.query);
-    return db.prepare(`SELECT b.id AS buchungId, r.id AS rechnungId, r.nummer FROM rechnung r JOIN buchung b ON b.id = r.buchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id WHERE g.jahr = ?
-                       UNION SELECT b.id, r.id, r.nummer FROM zahlung_zuordnung z JOIN rechnung r ON r.id = z.rechnung_id JOIN buchung b ON b.id IN (z.buchung_id, z.umbuchung_id) JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id WHERE g.jahr = ?
-                       ORDER BY 1`).all(jahr, jahr);
+    return db.prepare(`SELECT b.id AS buchungId, r.id AS rechnungId, r.nummer AS nummer FROM rechnung r JOIN buchung b ON b.id = r.buchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id WHERE g.jahr = ?
+                       UNION SELECT b.id, r.id, r.nummer FROM zahlung_zuordnung z LEFT JOIN rechnung r ON r.id = z.rechnung_id JOIN buchung b ON b.id = z.buchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id WHERE g.jahr = ?
+                         GROUP BY z.buchung_id, r.id HAVING SUM(z.betrag_cent) <> 0 OR MAX(z.buchung_eigen) = 1
+                       UNION SELECT b.id, r.id, r.nummer FROM zahlung_zuordnung z LEFT JOIN rechnung r ON r.id = z.rechnung_id JOIN buchung b ON b.id = z.umbuchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id WHERE g.jahr = ?
+                       ORDER BY 1`).all(jahr, jahr, jahr);
   });
   app.get('/rechnungen/:id', async (req) => dienste.rechnungen.hole(IdParam.parse(req.params).id));
   app.put('/rechnungen/:id', async (req) => dienste.rechnungen.entwurfErsetzen(IdParam.parse(req.params).id, req.body));

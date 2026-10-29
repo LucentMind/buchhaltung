@@ -8,7 +8,8 @@ import { fehltBeleg, nachMonat, type Monatsgruppe } from './journalFilter';
 import { Icon } from './shell/Icon';
 import { Chip } from './ui/Chip';
 
-export interface Rechnungsbezug { buchungId: number; rechnungId: number; nummer: string }
+/** `nummer` null: Buchung gehört nur zu einem Kundenguthaben. */
+export interface Rechnungsbezug { buchungId: number; rechnungId: number | null; nummer: string | null }
 
 export { istEinfach };
 
@@ -93,7 +94,7 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
             {g.buchungen.map((b) => {
               const storniert = alle.some((x) => x.stornoFuerId === b.id);
               const abschluss = istAbschlussbuchung(b);
-              const bezug = rechnungsbezug.find((x) => x.buchungId === b.id);
+              const bezug = rechnungsbezug.find((x) => x.buchungId === b.id && x.nummer !== null) ?? rechnungsbezug.find((x) => x.buchungId === b.id);
               const fest = abschluss || bezug !== undefined;
               const festHinweis = abschluss ? ABSCHLUSS_HINWEIS : RECHNUNG_HINWEIS;
               const steuer = b.zeilen.find((z) => z.steuerschluessel && z.steuerschluessel !== 'KEIN')?.steuerschluessel;
@@ -114,7 +115,7 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                           {abschluss && <Chip>Abschluss</Chip>}
                           {b.stornoFuerId !== null && <Chip>Storno zu {alle.find((x) => x.id === b.stornoFuerId)?.belegnummer ?? `#${b.stornoFuerId}`}</Chip>}
                           {storniert && <Chip>storniert</Chip>}
-                          {bezug && <Link to="/rechnungen">Rechnung {bezug.nummer}</Link>}
+                          {bezug && <Link to="/rechnungen">{bezug.nummer ? `Rechnung ${bezug.nummer}` : 'Kundenguthaben'}</Link>}
                         </span>
                       </div>
                     </td>

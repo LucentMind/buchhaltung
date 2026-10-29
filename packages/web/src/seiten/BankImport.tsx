@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
+import { RECHNUNGS_KEYS } from '../api/rechnungen';
 import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, type CsvErkennung, type UebernahmeErgebnis, type VorschauZeile } from '../api/hooks';
 import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
 import { datumDe, zahl } from '../komponenten/anzeige';
@@ -126,7 +127,7 @@ export function BankImport() {
       const e = await mitSperrpruefung(() => api<UebernahmeErgebnis>('/bankimport/uebernehmen', { method: 'POST', json: zuUebernahme(vorschau, auswahl, Number(profilId), saldoSpeichern) }));
       setErgebnis(e);
       setVorschau(null);
-      await Promise.all(BUCHUNGS_KEYS.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      await Promise.all([...BUCHUNGS_KEYS, ...RECHNUNGS_KEYS].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     } catch (e) {
       melde(e);
     } finally {

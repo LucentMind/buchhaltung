@@ -39,7 +39,7 @@ export const rechnungenApi = {
   letzteNummer: (kreis: 'rechnung' | 'kunde', letzte: number) => api<void>('/rechnung-einstellungen/letzte-nummer', { method: 'PUT', json: { kreis, letzte } }),
   logoHochladen: (datei: File) => { const f = new FormData(); f.append('datei', datei); return apiUpload<void>('/rechnung-einstellungen/logo', f, 'PUT'); },
   logoEntfernen: () => api<void>('/rechnung-einstellungen/logo', { method: 'DELETE' }),
-  buchungsbezug: (jahr: number) => api<{ buchungId: number; rechnungId: number; nummer: string }[]>(`/rechnungen/buchungsbezug?jahr=${jahr}`),
+  buchungsbezug: (jahr: number) => api<{ buchungId: number; rechnungId: number | null; nummer: string | null }[]>(`/rechnungen/buchungsbezug?jahr=${jahr}`),
   offenePosten: (stichtag?: string, nurUeberfaellig = false) => api<OffenerPosten[]>(`/offene-posten?${new URLSearchParams({ ...(stichtag ? { stichtag } : {}), ...(nurUeberfaellig ? { ueberfaellig: '1' } : {}) })}`),
 };
 

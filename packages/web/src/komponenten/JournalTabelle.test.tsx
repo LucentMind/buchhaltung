@@ -104,4 +104,14 @@ describe('JournalTabelle', () => {
     expect((within(detail as HTMLElement).getByRole('button', { name: /Bearbeiten/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(detail as HTMLElement).getByRole('button', { name: /Stornieren/ }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('zeigt Buchungen nur mit Guthabenbezug als Kundenguthaben und sperrt sie ebenfalls', () => {
+    render(
+      <MemoryRouter>
+        <JournalTabelle buchungen={[buchung({ id: 2, belegnummer: 'G-1', text: 'Erstattung Kundenfirma' })]} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} rechnungsbezug={[{ buchungId: 2, rechnungId: null, nummer: null }]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Kundenguthaben' }).getAttribute('href')).toBe('/rechnungen');
+    expect(aktionen('G-1').map((k) => k.disabled)).toEqual([true, true, true]);
+  });
 });

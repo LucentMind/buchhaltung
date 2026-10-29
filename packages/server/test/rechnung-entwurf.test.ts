@@ -58,4 +58,23 @@ describe('Entwürfe', () => {
     expect(bezug.every((x: { rechnungId: number; nummer: string }) => x.rechnungId === f.id && x.nummer === 'R-00012')).toBe(true);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/rechnungen/buchungsbezug?jahr=2025' })).json()).toEqual([]);
   });
+
+  it('Buchungsbezug: eine gelöste fremde Zahlung zählt nicht mehr, Guthabenbuchungen schon', async () => {
+    const r = await entwurf(ctx.app);
+    const f = (await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${r.id}/festschreiben` })).json();
+    const bezug = async () => (await ctx.app.inject({ method: 'GET', url: '/api/rechnungen/buchungsbezug?jahr=2026' })).json() as { buchungId: number; rechnungId: number | null; nummer: string | null }[];
+    const fremd = (await ctx.app.inject({ method: 'POST', url: '/api/buchungen', payload: { art: 'manuell', datum: '2026-11-10', text: 'Kundenfirma Zahlung', zeilen: [{ konto: '1200', seite: 'soll', betragCent: f.bruttoCent }, { konto: '1400', seite: 'haben', betragCent: f.bruttoCent }] } })).json();
+    await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${f.id}/zahlungen`, payload: { art: 'zuordnen', buchungId: fremd.id, betragCent: f.bruttoCent } });
+    expect((await bezug()).map((x) => x.buchungId)).toContain(fremd.id);
+    const z = (await ctx.app.inject({ method: 'GET', url: `/api/rechnungen/${f.id}` })).json().zuordnungen[0];
+    await ctx.app.inject({ method: 'POST', url: `/api/zuordnungen/${z.id}/loesen`, payload: { datum: '2026-11-11' } });
+    expect((await bezug()).map((x) => x.buchungId)).not.toContain(fremd.id);
+    expect((await bezug()).some((x) => x.buchungId === f.buchungId)).toBe(true);
+
+    // Überzahlung: Guthaben; die Erstattung ist eine Buchung ohne Rechnung
+    await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${f.id}/zahlungen`, payload: { art: 'erfassen', finanzkonto: '1200', datum: '2026-11-12', betragCent: f.bruttoCent + 1_000 } });
+    await ctx.app.inject({ method: 'POST', url: '/api/kunden/1/guthaben/erstatten', payload: { finanzkonto: '1200', datum: '2026-11-13', betragCent: 1_000 } });
+    const erstattung = (ctx.db.prepare('SELECT buchung_id AS b FROM zahlung_zuordnung ORDER BY id DESC LIMIT 1').get() as { b: number }).b;
+    expect((await bezug()).find((x) => x.buchungId === erstattung)).toEqual({ buchungId: erstattung, rechnungId: null, nummer: null });
+  });
 });
