@@ -137,7 +137,13 @@ Jahre zu entsperren. Danach das letzte Archivjahr über den Abschlussablauf absc
 Seite „Abschluss“: Steuerparameter (Hebesatz, steuerliche Verlustvorträge) pflegen, Prüfungen beheben, dann die
 Schritte AfA, Umsatzsteuer-Verrechnung, Steuerrückstellungen, Ergebnisbuchung und Ergebnisverwendung erzeugen. Jeder
 Schritt zeigt `offen`, `aktuell`, `veraltet` oder `entfällt`; nach Nachbuchungen die veralteten Schritte erneut
-erzeugen. „Jahr abschließen“ ist nur ohne Fehler und mit aufgehender Bilanz möglich.
+erzeugen.
+Steuervorauszahlungen werden unterjährig als Aufwand gebucht (2200 KSt, 2208 SolZ, 4320 GewSt an Bank). Die
+Steuerrückstellung bucht nur die Differenz zur berechneten Jahressteuer; ein Überhang wird als Forderung gebucht
+(1549 für KSt und SolZ, 1540 für GewSt). Die Steuerparameter (Hebesatz, Verlustvorträge mit Standjahr) müssen vor
+dem ersten Gewinnjahr gepflegt sein; für Jahre bis zum Standjahr wird keine Rückstellung berechnet. Dashboard und
+Seitenleiste zählen nur Fehler, die jetzt zu beheben sind; offene Abschlussschritte stehen auf der Abschluss-Seite.
+„Jahr abschließen“ ist nur ohne Fehler und mit aufgehender Bilanz möglich.
 
 ![Abschluss](docs/bilder/abschluss.png)
 
