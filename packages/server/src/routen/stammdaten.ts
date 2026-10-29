@@ -14,7 +14,7 @@ export const stammdatenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
   const { db } = dienste;
 
   app.get('/stammdaten', async () => leseStammdaten(db));
-  app.put('/stammdaten', async (req) => schreibeStammdaten(db, StammdatenSchema.parse(req.body)));
+  app.put('/stammdaten', async (req) => schreibeStammdaten(db, StammdatenSchema.parse(req.body), datumBerlin(dienste.jetzt())));
 
   // Suche im Taxonomie-Auszug für die Zuordnung der Konten (höchstens 50 Treffer).
   app.get('/taxonomie/:version', async (req) => {

@@ -39,6 +39,7 @@ describe('Migration 0007 (Bundesland)', () => {
     const s = leseStammdaten(db);
     expect(s.bundesland).toBe('BY');
     expect(s.steuernummer).toBe('181/815/08155');
-    expect(StammdatenSchema.parse(s)).toEqual(s);
+    // Bis 0007 gibt es die Spalte versteuerung noch nicht; das Schema ergänzt den Standard.
+    expect(StammdatenSchema.parse(s)).toEqual({ ...s, versteuerung: 'ist' });
   });
 });

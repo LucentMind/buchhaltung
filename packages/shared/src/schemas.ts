@@ -282,6 +282,7 @@ export const StammdatenSchema = z
     gesellschafter: Text(500).default(''),
     steuerlicheBeratung: z.boolean().default(false),
     angabenUnterBilanz: Text(2000).default(''),
+    versteuerung: z.enum(['ist', 'soll']).default('ist'),
   })
   .superRefine((s, ctx) => {
     if (s.steuernummer !== '' && !pruefeSteuernummer(s.steuernummer, s.bundesland)) {

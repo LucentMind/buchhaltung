@@ -162,6 +162,6 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     jahrAbschliessen: (jahr) => uebersetze(() => dienste.abschluss.abschliessen(jahr)),
     fristErledigt: (jahr, art, erledigtAm, notiz) => uebersetze(() => setzeFristStatus(db, jahr, art, erledigtAm, notiz)),
     einstellungenSchreiben: (e) => uebersetze(() => schreibeEinstellungen(db, EinstellungenSchema.parse(e))),
-    stammdatenSchreiben: (e) => uebersetze(() => schreibeStammdaten(db, StammdatenSchema.parse(e))),
+    stammdatenSchreiben: (teil) => uebersetze(() => schreibeStammdaten(db, StammdatenSchema.parse({ ...leseStammdaten(db), ...teil }), heute())),
   };
 }

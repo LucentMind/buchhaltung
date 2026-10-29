@@ -7,7 +7,7 @@ import { erstellePort } from '../src/agent/port';
 import { AgentSpeicher } from '../src/agent/speicher';
 import { buildApp, type Dienste } from '../src/app';
 import { leseProtokoll } from '../src/dienste/protokoll';
-import { testDb } from './helfer';
+import { setzeMusterStammdaten, testDb } from './helfer';
 
 function aufbau() {
   const db = testDb();
@@ -126,5 +126,13 @@ describe('Port-Adapter', () => {
     port.fristErledigt(2026, 'ust', '2026-07-31', '');
     expect((port.fristen(2026) as { art: string; erledigtAm: string | null }[]).find((f) => f.art === 'ust')?.erledigtAm).toBe('2026-07-31');
     expect(port.einstellungenSchreiben({ hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }).hebesatzProzent).toBe(490);
+  });
+
+  it('stammdaten_schreiben ändert nur übergebene Felder', () => {
+    const { port, db } = aufbau();
+    setzeMusterStammdaten(db);
+    const vorher = port.stammdaten();
+    const nachher = port.stammdatenSchreiben({ finanzamt: 'Finanzamt München' });
+    expect(nachher).toEqual({ ...vorher, finanzamt: 'Finanzamt München' });
   });
 });

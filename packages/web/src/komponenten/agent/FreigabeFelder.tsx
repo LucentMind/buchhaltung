@@ -8,7 +8,7 @@ const BEZEICHNUNGEN: Record<string, string> = {
   erledigtAm: 'Erledigt am', notiz: 'Notiz', buchungId: 'Buchung', anhangId: 'Datei', sha256: 'Beleg', datum: 'Datum', hebesatzProzent: 'Hebesatz (%)', verlustvortragKstCent: 'Verlustvortrag KSt',
   verlustvortragGewstCent: 'Verlustvortrag GewSt', verlustvortragStandJahr: 'Stand Verlustvortrag', firma: 'Firma', strasse: 'Straße', hausnummer: 'Hausnummer', plz: 'PLZ', ort: 'Ort',
   registergericht: 'Registergericht', handelsregisternummer: 'HRB', bundesland: 'Bundesland', steuernummer: 'Steuernummer', finanzamt: 'Finanzamt', ustId: 'USt-IdNr.', wirtschaftsId: 'W-IdNr.', geschaeftsfuehrer: 'Geschäftsführung',
-  gesellschafter: 'Gesellschafter', steuerlicheBeratung: 'Steuerliche Beratung', angabenUnterBilanz: 'Angaben unter der Bilanz', text: 'Text', belegnummer: 'Belegnummer', bruttoCent: 'Betrag brutto', entgeltCent: 'Entgelt',
+  gesellschafter: 'Gesellschafter', steuerlicheBeratung: 'Steuerliche Beratung', angabenUnterBilanz: 'Angaben unter der Bilanz', versteuerung: 'Versteuerung', text: 'Text', belegnummer: 'Belegnummer', bruttoCent: 'Betrag brutto', entgeltCent: 'Entgelt',
 };
 
 function wert(schluessel: string, v: unknown, anhangName?: (id: number) => string | undefined): string {

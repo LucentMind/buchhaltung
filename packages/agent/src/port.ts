@@ -94,5 +94,5 @@ export interface BuchhaltungsPort {
   jahrAbschliessen(jahr: number): Geschaeftsjahr;
   fristErledigt(jahr: number, art: FristArt, erledigtAm: string | null, notiz: string): void;
   einstellungenSchreiben(eingabe: Einstellungen): Einstellungen;
-  stammdatenSchreiben(eingabe: Stammdaten): Stammdaten;
+  stammdatenSchreiben(teil: Partial<Stammdaten>): Stammdaten;
 }
