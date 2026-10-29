@@ -9,6 +9,7 @@ import type { Ereignis } from '@buchhaltung/shared';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { liesBeleg } from '../src/belegLesen';
 import type { BuchhaltungsPort } from '../src/port';
 import { AgentSitzung } from '../src/sitzung';
 
@@ -52,7 +53,7 @@ function probePdf(zeile: string): Buffer {
 
 const arbeitsordner = mkdtempSync(join(tmpdir(), 'agent-probe-'));
 const pdfPfad = join(arbeitsordner, 'probe.pdf');
-const pdf = probePdf('Probebeleg Muster GmbH: Rechnung 2026-10-001 ueber 59,99 EUR');
+const pdf = probePdf('Probebeleg Muster GmbH: Rechnung 2026-10-001 vom 28.10.2026 ueber 59,99 EUR');
 writeFileSync(pdfPfad, pdf);
 
 const port: BuchhaltungsPort = {
@@ -161,6 +162,14 @@ const zeitlimit = setTimeout(() => {
   s.beenden();
   beendeProzess(1);
 }, 180_000);
+
+// Belegeingang: ein einzelner Lauf mit Sonnet, nur Read auf probe.pdf.
+const beleg = await liesBeleg({ pfad: pdfPfad, modell: 'claude-sonnet-5-5', maxBudgetUsd: 0.25 });
+console.log('liesBeleg:', JSON.stringify(beleg));
+if (!beleg.ok || beleg.werte.bruttoCent !== 5_999 || beleg.werte.datum !== '2026-10-28') {
+  console.error('PROBE FEHLGESCHLAGEN (liesBeleg)');
+  beendeProzess(1);
+}
 
 s.start();
 s.sende({

@@ -154,6 +154,7 @@ Kontoauszugssaldo gespeichert und in den Prüfungen gegen den Buchsaldo geprüft
   **E-Bilanz-Zuordnung** (Konto → Taxonomie-Position) und **Konto aus SKR03 übernehmen**.
 - **Belege:** In der Buchungsmaske eine Datei wählen (PDF, PNG, JPG, bis 20 MB); im Journal über 📎 öffnen,
   hinzufügen, entfernen. Ablage in `data/belege/<SHA-256>`.
+- **Belegeingang:** Seite „Belegeingang“ (Laufend). Viele PDFs und Bilder auf einmal ablegen oder nach `data/eingang/` legen (alle 5 Minuten übernommen; ungültige Dateien landen mit Grund in `data/eingang/abgelehnt/`). Datum, Betrag, Aussteller und Rechnungsnummer kommen aus der Textebene des PDFs, bei Scans und Fotos auf Wunsch von Claude. Je Beleg ein Vorschlag mit Stufe (sicher, möglich, mehrdeutig, kein Treffer) und Gründen; „Alle sicheren zuordnen“ hängt die sicheren auf einmal an, Zuordnungen stehen im Protokoll („Belegeingang“), auch in abgeschlossenen Jahren ohne Entsperren. Belege ohne Treffer warten; nach jedem Bank-Import wird neu abgeglichen. „Buchung anlegen“ öffnet die Buchungsmaske vorbefüllt.
 - **Exporte:** E-Bilanz prüfen, XBRL-Datei (`data/exports/ebilanz-JJJJ.xbrl`) oder Kontensalden
   (`ebilanz-kontensalden-JJJJ.xlsx/.csv`) für eBilanz-Online erzeugen; Fristen mit Status; Liste der erzeugten Dateien.
 - **ELSTER:** Anleitung für Mein ELSTER (Umsatz-, Körperschaft-, Gewerbesteuer): je Seite der ELSTER-Navigation die
@@ -203,6 +204,7 @@ steht in der Leiste und unter Einstellungen → Assistent.
 **Kosten:** Je Unterhaltung gilt ein Budget (Standard 5 USD, Einstellungen → Assistent), das für die gesamte
 Unterhaltung zählt. Die Leiste zeigt die geschätzten Kosten der Unterhaltung und je Antwort; nach Erreichen des
 Budgets lässt es sich erhöhen. Modell je Unterhaltung: Claude Opus 5.5 (Standard) oder Claude Sonnet 5.5.
+Das Lesen im Belegeingang zählt nicht auf das Budget einer Unterhaltung, sondern auf einen eigenen Monatsdeckel (Einstellungen → Belegeingang: Modus manuell oder automatisch, Deckel Standard 2 USD, Modell Standard Sonnet 5.5). `pnpm agent:probe` prüft auch diesen Lauf.
 
 **Grenzen:** Der Assistent entsperrt keine Jahre, importiert keine Bank-CSV, erzeugt keine Exporte und hat keinen
 Zugriff auf Dateien außer den im Chat hochgeladenen. MCP-Server und claude.ai-Connectoren des Kontos werden in seiner
