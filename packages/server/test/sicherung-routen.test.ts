@@ -59,6 +59,18 @@ describe('API Datensicherung', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json().fehler.code).toBe('WARTUNG');
     expect((await u.app.inject({ method: 'GET', url: '/api/sicherung/status' })).statusCode).toBe(200);
+    const schreibend = [
+      { method: 'POST' as const, url: '/api/buchungen', payload: {} },
+      { method: 'PUT' as const, url: '/api/stammdaten', payload: {} },
+      { method: 'POST' as const, url: '/api/sicherung', payload: {} },
+      { method: 'PUT' as const, url: '/api/sicherung/einstellungen', payload: { zielordner: u.zielOrdner } },
+    ];
+    for (const anfrage of schreibend) {
+      const r = await u.app.inject(anfrage);
+      expect(r.statusCode, `${anfrage.method} ${anfrage.url}`).toBe(503);
+      expect(r.json().fehler.code).toBe('WARTUNG');
+    }
+    expect(dienst(u).status()).toMatchObject({ zielordner: null, letzteSicherung: null });
     (dienst(u) as unknown as { wartungAn: boolean }).wartungAn = false;
   });
 
