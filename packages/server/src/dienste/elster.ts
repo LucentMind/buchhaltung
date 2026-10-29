@@ -2,9 +2,13 @@ import { ausfuellhilfeGewst, ausfuellhilfeKst, ausfuellhilfeUst, type Ausfuellhi
 import type { Dienste } from '../app';
 import { ustWerte } from './auswertungen';
 import { guvSalden } from './salden';
+import { vorauszahlungssoll } from './ustvaJahr';
 
 export function ausfuellhilfe(dienste: Dienste, art: ElsterArt, jahr: number): Ausfuellhilfe {
-  if (art === 'ust') return ausfuellhilfeUst(jahr, ustWerte(dienste.db, `${jahr}-01-01`, `${jahr}-12-31`));
+  if (art === 'ust') {
+    const soll = vorauszahlungssoll(dienste.db, jahr);
+    return ausfuellhilfeUst(jahr, { ...ustWerte(dienste.db, `${jahr}-01-01`, `${jahr}-12-31`), vorauszahlungenCent: soll.cent }, soll);
+  }
   const h = dienste.abschluss.steuerHerleitung(jahr);
   if (art === 'kst') {
     const salden = guvSalden(dienste.db, jahr);
