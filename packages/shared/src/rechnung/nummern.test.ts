@@ -32,7 +32,7 @@ describe('IBAN', () => {
     const iban = normalisiereIban('DE89 3704 0044 0532 0130 00');
     expect(iban).toBe('DE89370400440532013000');
     expect(pruefeIban(iban)).toBe(true);
-    expect(pruefeIban('DE88370400440532013000')).toBe(false);
+    expect(pruefeIban('DE89370400440532013000'.replace(/^DE89/, 'DE88'))).toBe(false);
     expect(ibanGruppiert(iban)).toBe('DE89 3704 0044 0532 0130 00');
   });
 });

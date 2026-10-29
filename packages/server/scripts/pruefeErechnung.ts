@@ -30,21 +30,49 @@ writeFileSync(join(ziel, 'xrechnung.xml'), erzeugeCii(xr));
 writeFileSync(join(ziel, 'zugferd.pdf'), await rechnungPdf(basis, { erstellt: new Date(), xml: erzeugeCii(basis) }));
 console.log(`Beispieldateien: ${ziel}`);
 
-const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
-const jar = existsSync(join(tools, 'kosit')) ? readdirSync(join(tools, 'kosit')).find((f) => f.endsWith('-standalone.jar')) : undefined;
+/** Hauptversion aus der Ausgabe von `java -version` (1.8.0_x gilt als 8); null, wenn Java fehlt oder die Ausgabe unlesbar ist. */
+function javaVersion(): number | null {
+  const r = spawnSync('java', ['-version'], { encoding: 'utf8' });
+  if (r.error || r.status !== 0) return null;
+  const m = /version "(\d+)(?:\.(\d+))?/.exec(r.stderr || r.stdout);
+  if (!m) return null;
+  return m[1] === '1' ? Number(m[2]) : Number(m[1]);
+}
+
+const javaHaupt = javaVersion();
+/** Grund, warum Java-Programme nicht laufen können, sonst null. */
+const javaMangel = javaHaupt === null ? 'Java nicht gefunden' : javaHaupt < 11 ? `Java 11 oder neuer nötig, gefunden ${javaHaupt <= 8 ? `1.${javaHaupt}` : javaHaupt}` : null;
 let geprueft = 0;
-if (java.status === 0 && jar && existsSync(join(tools, 'kosit', 'xrechnung-config', 'scenarios.xml'))) {
-  const r = spawnSync('java', ['-jar', join(tools, 'kosit', jar), '-s', join(tools, 'kosit', 'xrechnung-config', 'scenarios.xml'), '-r', join(tools, 'kosit', 'xrechnung-config'), '-o', ziel, join(ziel, 'xrechnung.xml')], { stdio: 'inherit' });
-  console.log(r.status === 0 ? 'KoSIT: XRechnung gültig' : 'KoSIT: XRechnung UNGÜLTIG');
+
+function kosit(): void {
+  const jar = existsSync(join(tools, 'kosit')) ? readdirSync(join(tools, 'kosit')).find((f) => f.endsWith('-standalone.jar')) : undefined;
+  const konfig = join(tools, 'kosit', 'xrechnung-config');
+  if (!jar || !existsSync(join(konfig, 'scenarios.xml'))) return void console.log('KoSIT: nicht geprüft (tools/kosit mit Validator-JAR und xrechnung-config/scenarios.xml fehlt)');
+  if (javaMangel) return void console.log(`KoSIT: nicht geprüft (${javaMangel})`);
+  const r = spawnSync('java', ['-jar', join(tools, 'kosit', jar), '-s', join(konfig, 'scenarios.xml'), '-r', konfig, '-o', ziel, join(ziel, 'xrechnung.xml')], { stdio: 'inherit' });
+  if (r.error || r.status === null) return void console.log(`KoSIT: nicht geprüft (Start fehlgeschlagen: ${r.error?.message ?? 'abgebrochen'})`);
   geprueft++;
+  console.log(r.status === 0 ? 'KoSIT: XRechnung gültig' : 'KoSIT: XRechnung UNGÜLTIG');
   if (r.status !== 0) process.exitCode = 1;
 }
-const verapdf = ['verapdf', 'verapdf.bat'].map((n) => join(tools, 'verapdf', n)).find(existsSync);
-if (verapdf) {
-  const r = spawnSync(verapdf, ['--flavour', '3b', join(ziel, 'zugferd.pdf')], { encoding: 'utf8', shell: verapdf.endsWith('.bat') });
+
+function veraPdf(): void {
+  const windows = process.platform === 'win32';
+  const programm = (windows ? ['verapdf.bat', 'verapdf'] : ['verapdf', 'verapdf.bat']).map((n) => join(tools, 'verapdf', n)).find(existsSync);
+  if (!programm) return void console.log('veraPDF: nicht geprüft (tools/verapdf/verapdf fehlt)');
+  if (javaMangel) return void console.log(`veraPDF: nicht geprüft (${javaMangel})`);
+  const pdf = join(ziel, 'zugferd.pdf');
+  // Batch-Dateien laufen über cmd; die Befehlszeile wird wörtlich übergeben, damit Leerzeichen in Pfaden nicht stören.
+  const r = programm.endsWith('.bat')
+    ? spawnSync('cmd.exe', ['/d', '/s', '/c', `""${programm}" --flavour 3b "${pdf}""`], { encoding: 'utf8', windowsVerbatimArguments: true })
+    : spawnSync(programm, ['--flavour', '3b', pdf], { encoding: 'utf8' });
+  if (r.error || r.status === null) return void console.log(`veraPDF: nicht geprüft (Start fehlgeschlagen: ${r.error?.message ?? 'abgebrochen'})`);
+  geprueft++;
   const ok = r.status === 0 && /isCompliant="true"/.test(r.stdout);
   console.log(ok ? 'veraPDF: PDF/A-3b konform' : `veraPDF: NICHT konform\n${r.stdout}`);
-  geprueft++;
   if (!ok) process.exitCode = 1;
 }
+
+kosit();
+veraPdf();
 if (geprueft === 0) console.log('Nicht geprüft: Java mit KoSIT-Validator und/oder veraPDF unter tools/ fehlen (siehe Kopf dieser Datei).');

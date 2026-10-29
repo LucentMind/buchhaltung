@@ -8,6 +8,9 @@ import { DEMO_JETZT, erzeugeDemo } from '../src/demo/demodaten';
 import { bilanz } from '../src/dienste/auswertungen';
 import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
 import { leseKlaerung } from '../src/dienste/klaerung';
+import { offenJeSatz, RECHNUNG_SELECT, type RechnungRow } from '../src/dienste/rechnung/lesen';
+import { offenePosten as offenePosten2026 } from '../src/dienste/rechnung/offenePosten';
+import { saldoBis } from '../src/dienste/salden';
 import { leseStammdaten } from '../src/dienste/stammdaten';
 import { testDb } from './helfer';
 
@@ -52,6 +55,17 @@ describe('Demo-Datensatz', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM artikel').get()).toEqual({ n: 3 });
     expect(rechnungen.map((r) => [r.nummer, r.zahlstatus, r.mahnstufe])).toEqual([['R-00003', 'offen', 0], ['R-00002', 'bezahlt', 0], ['R-00001', 'offen', 1]]);
     expect(offenePosten.map((p) => [p.nummer, p.mahnstufe, p.ueberfaelligTage > 0])).toEqual([['R-00001', 1, true], ['R-00003', 0, false]]);
+  });
+  it('bucht Forderungen 1400 und nicht fällige Umsatzsteuer 1766/1761 passend zu den offenen Rechnungen', () => {
+    const stichtag = '2026-12-31';
+    const posten = offenePosten2026(db, { stichtag });
+    expect(posten.length).toBeGreaterThan(0);
+    expect(saldoBis(db, '1400', stichtag)).toBe(posten.reduce((s, p) => s + p.offenCent, 0));
+    const rows = db.prepare(`${RECHNUNG_SELECT} WHERE r.status <> 'entwurf' AND r.versteuerung = 'ist'`).all() as RechnungRow[];
+    const offeneSteuer = (satz: number) => rows.reduce((s, r) => s + offenJeSatz(db, r, stichtag).filter((a) => a.satz === satz).reduce((x, a) => x + a.steuerCent, 0), 0);
+    expect(offeneSteuer(19)).toBeGreaterThan(0);
+    expect(-saldoBis(db, '1766', stichtag)).toBe(offeneSteuer(19));
+    expect(-saldoBis(db, '1761', stichtag)).toBe(offeneSteuer(7));
   });
   it('meldet für das laufende Jahr keine Fehler, keine Entwürfe und keine Abweichung der offenen Posten', () => {
     expect(pruefungen.filter((p) => p.grad === 'fehler' && p.code !== 'SCHRITT_OFFEN')).toEqual([]);

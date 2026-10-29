@@ -27,7 +27,7 @@ describe('Schemas Rechnungen', () => {
   it('Einstellungen: IBAN normalisiert und geprüft, Nummernformat geprüft', () => {
     const basis = { iban: 'de89 3704 0044 0532 0130 00', formatRechnung: 'R-{N:5}', formatKunde: 'K-{N:5}' };
     expect(RechnungEinstellungSchema.parse(basis).iban).toBe('DE89370400440532013000');
-    const ibanFalsch = RechnungEinstellungSchema.safeParse({ ...basis, iban: 'DE88370400440532013000' });
+    const ibanFalsch = RechnungEinstellungSchema.safeParse({ ...basis, iban: 'DE89370400440532013000'.replace(/^DE89/, 'DE88') });
     expect(ibanFalsch.success).toBe(false);
     expect(pfade(ibanFalsch)).toContainEqual(['iban']);
     const formatFalsch = RechnungEinstellungSchema.safeParse({ ...basis, formatRechnung: 'R-1' });

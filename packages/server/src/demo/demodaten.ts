@@ -33,6 +33,7 @@ const cloudAbo = (datum: string): Buchung => ({ datum, text: 'Cloud-Software Abo
  * (überfällig mit Mahnung, bezahlt, offen). Alle Daten liegen vor DEMO_JETZT. Gibt die Zahl der erzeugten Buchungen zurück.
  */
 async function erzeugeRechnungen(app: FastifyInstance, belegAnhaengen: (buchungId: number, dateiname: string, zeile: string) => Promise<void>): Promise<number> {
+  let gebucht = 0;
   const senden = async (method: 'POST' | 'PUT', url: string, payload: object, was: string) => ok(await app.inject({ method, url, payload }), was) as { id: number };
   const einstellung = ok(await app.inject({ method: 'GET', url: '/api/rechnung-einstellungen' }), 'Rechnungseinstellungen lesen') as object;
   await senden('PUT', '/api/rechnung-einstellungen', { ...einstellung, iban: 'DE89370400440532013000', bic: 'COBADEFFXXX', bank: 'Muster Bank', kontaktName: 'Erika Mustermann', email: 'rechnung@muster-gmbh.example', telefon: '089 123456' }, 'Rechnungseinstellungen');
@@ -45,7 +46,9 @@ async function erzeugeRechnungen(app: FastifyInstance, belegAnhaengen: (buchungI
 
   const festschreiben = async (kundeId: number, rechnungsdatum: string, leistungVon: string, leistungBis: string, preisart: 'netto' | 'brutto', betreff: string, positionen: object[]) => {
     const entwurf = await senden('POST', '/api/rechnungen', { kundeId, betreff, rechnungsdatum, leistungVon, leistungBis, preisart, positionen }, `Entwurf ${betreff}`);
-    return (await senden('POST', `/api/rechnungen/${entwurf.id}/festschreiben`, {}, `Festschreiben ${betreff}`));
+    const fest = await senden('POST', `/api/rechnungen/${entwurf.id}/festschreiben`, {}, `Festschreiben ${betreff}`);
+    gebucht++;
+    return fest;
   };
   // Überfällig (fällig am 04.05.2026) mit Mahnung Stufe 1 zum Demo-Stichtag
   const mahnbar = await festschreiben(privat.id, '2026-04-20', '2026-04-20', '2026-04-20', 'brutto', 'Fachbücher und Beratung', [
@@ -64,10 +67,11 @@ async function erzeugeRechnungen(app: FastifyInstance, belegAnhaengen: (buchungI
 
   const detail = ok(await app.inject({ method: 'GET', url: `/api/rechnungen/${bezahlt.id}` }), 'Rechnung lesen') as { bruttoCent: number };
   const bezahltDetail = ok(await app.inject({ method: 'POST', url: `/api/rechnungen/${bezahlt.id}/zahlungen`, payload: { art: 'erfassen', finanzkonto: '1200', datum: '2026-05-19', betragCent: detail.bruttoCent } }), 'Zahlung') as { zuordnungen: { buchungId: number }[] };
+  gebucht++;
   await belegAnhaengen(bezahltDetail.zuordnungen[0]!.buchungId, 'kontoauszug-2026-05.pdf', 'Muster Bank: Kontoauszug Mai 2026, Zahlungseingang Beispiel Software AG');
   const vorschlag = ok(await app.inject({ method: 'GET', url: `/api/rechnungen/${mahnbar.id}/mahnungen/vorschlag` }), 'Mahnvorschlag') as { datum: string; frist: string; text: string };
   await senden('POST', `/api/rechnungen/${mahnbar.id}/mahnungen`, { datum: vorschlag.datum, frist: vorschlag.frist, text: vorschlag.text }, 'Mahnung');
-  return 4;
+  return gebucht;
 }
 
 /**
