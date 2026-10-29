@@ -4,6 +4,7 @@ import type { PositionEingabe } from './rechnen';
 import type { Befund, Kunde, RechnungEinstellung, RechnungFormat } from './schemas';
 
 export const KLEINBETRAG_CENT: Cent = 25_000;
+export const STEUERFREI_GESPERRT = 'Steuerfreie Positionen (0 %) werden noch nicht unterstützt';
 
 export interface PflichtangabenEingabe {
   stammdaten: Pick<Stammdaten, 'firma' | 'strasse' | 'hausnummer' | 'plz' | 'ort' | 'steuernummer' | 'ustId' | 'registergericht' | 'handelsregisternummer' | 'geschaeftsfuehrer'>;
@@ -32,6 +33,8 @@ export function pruefePflichtangaben(e: PflichtangabenEingabe): Befund[] {
   if (leer(e.leistungVon)) b.push({ feld: 'leistungVon', text: 'Leistungsdatum fehlt', ziel: 'rechnung' });
   if (e.positionen.length === 0) b.push({ feld: 'positionen', text: 'Die Rechnung hat keine Position', ziel: 'rechnung' });
   const nullSatz = e.positionen.filter((p) => p.steuersatz === 0);
+  // Inländische steuerfreie Umsätze sind in der UStVA noch nicht abgebildet (FREI landete in Kz 41).
+  if (nullSatz.length > 0) b.push({ feld: 'steuerfrei', text: STEUERFREI_GESPERRT, ziel: 'rechnung' });
   if (nullSatz.some((p) => leer(p.befreiungsgrund)) || new Set(nullSatz.map((p) => p.befreiungsgrund.trim())).size > 1) {
     b.push({ feld: 'befreiungsgrund', text: 'Positionen mit 0 % brauchen denselben Befreiungsgrund', ziel: 'rechnung' });
   }

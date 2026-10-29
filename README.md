@@ -203,6 +203,8 @@ ELSTER gesehen und in `packages/shared/src/elster/JJJJ.ts` bestätigt wurden.
 4. Rechnungen: Entwurf, Vorschau, Festschreiben. Festgeschriebene Rechnungen sind unveränderlich; Korrektur oder Storno erzeugen eine eigene Rechnung.
 5. Zahlungen kommen über den Bank-Import (Vorschlag „Zahlung zu R-…“) oder „Zahlung erfassen“. Offene, alte Rechnungen aus Papierkram als Altposten erfassen.
 
+Einschränkung: Steuerfreie Positionen (0 %) werden noch nicht unterstützt – Rechnungen, Artikel und Altposten mit 0 % lassen sich nicht festschreiben bzw. anlegen, weil steuerfreie Inlandsumsätze in der USt-Voranmeldung noch nicht abgebildet sind.
+
 Ab 2027 (Vorjahresumsatz über 800.000 €) bzw. 2028 müssen Rechnungen an Unternehmen im Inland E-Rechnungen sein. `pnpm pruefe:erechnung` prüft Beispielrechnungen mit KoSIT-Validator und veraPDF, wenn beide unter `tools/` liegen.
 
 ## Assistent

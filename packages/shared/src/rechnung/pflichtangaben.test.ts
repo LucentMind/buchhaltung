@@ -50,7 +50,7 @@ describe('Pflichtangaben', () => {
     e.leistungVon = null;
     e.einstellung = { ...e.einstellung, iban: '' };
     e.positionen = [{ ...e.positionen[0]!, steuersatz: 0, befreiungsgrund: '' }];
-    expect(pruefePflichtangaben(e).map((b) => b.feld)).toEqual(['iban', 'leistungVon', 'befreiungsgrund']);
+    expect(pruefePflichtangaben(e).map((b) => b.feld)).toEqual(['iban', 'leistungVon', 'steuerfrei', 'befreiungsgrund']);
     expect(pruefePflichtangaben({ ...basis(), positionen: [] }).map((b) => b.feld)).toEqual(['positionen']);
   });
 
@@ -58,7 +58,13 @@ describe('Pflichtangaben', () => {
     const e = basis();
     const p = { ...e.positionen[0]!, steuersatz: 0 as const };
     e.positionen = [{ ...p, befreiungsgrund: 'A' }, { ...p, befreiungsgrund: 'B' }];
-    expect(pruefePflichtangaben(e).map((b) => b.feld)).toEqual(['befreiungsgrund']);
+    expect(pruefePflichtangaben(e).map((b) => b.feld)).toEqual(['steuerfrei', 'befreiungsgrund']);
+  });
+
+  it('steuerfreie Positionen (0 %) sind noch gesperrt, auch mit Befreiungsgrund', () => {
+    const e = basis();
+    e.positionen = [e.positionen[0]!, { ...e.positionen[0]!, steuersatz: 0, befreiungsgrund: 'Steuerfrei nach § 4 Nr. 8 UStG' }];
+    expect(pruefePflichtangaben(e)).toEqual([{ feld: 'steuerfrei', text: 'Steuerfreie Positionen (0 %) werden noch nicht unterstützt', ziel: 'rechnung' }]);
   });
 
   it('Gesamtbetrag muss positiv sein', () => {

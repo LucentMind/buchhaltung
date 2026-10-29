@@ -4,6 +4,7 @@ import { CentSchema, IsoDatumSchema, KontoNummerSchema } from '../schemas';
 import { EINHEIT_CODES } from './einheiten';
 import { normalisiereIban, pruefeIban } from './iban';
 import { pruefeNummernformat } from './nummern';
+import { STEUERFREI_GESPERRT } from './pflichtangaben';
 import type { AnteilJeSatz, PositionBerechnet, Preisart, RechnungSatz, SteuerZeile } from './rechnen';
 
 const T = (max: number) => z.string().trim().max(max);
@@ -60,7 +61,7 @@ export const ArtikelEingabeSchema = z
     erloeskonto: KontoNummerSchema,
     aktiv: z.boolean().default(true),
   })
-  .refine((a) => a.steuersatz !== 0 || a.befreiungsgrund !== '', { path: ['befreiungsgrund'], message: 'Bei 0 % ist ein Befreiungsgrund Pflicht' });
+  .refine((a) => a.steuersatz !== 0, { path: ['steuersatz'], message: STEUERFREI_GESPERRT });
 export type ArtikelEingabe = z.input<typeof ArtikelEingabeSchema>;
 export type Artikel = z.output<typeof ArtikelEingabeSchema> & { id: number; nummer: string };
 
@@ -129,7 +130,7 @@ export const AltpostenEingabeSchema = z.object({
   betreff: T(200).default(''),
   /** true: App bucht die Forderung; false: Forderung steht schon im Saldovortrag. */
   buchen: z.boolean(),
-  saetze: z.array(z.object({ satz: SatzSchema, nettoCent: CentSchema.positive(), steuerCent: CentSchema.nonnegative(), erloeskonto: KontoNummerSchema, befreiungsgrund: T(200).default('') })).min(1).max(3),
+  saetze: z.array(z.object({ satz: SatzSchema.refine((s) => s !== 0, STEUERFREI_GESPERRT), nettoCent: CentSchema.positive(), steuerCent: CentSchema.nonnegative(), erloeskonto: KontoNummerSchema, befreiungsgrund: T(200).default('') })).min(1).max(3),
 });
 export type AltpostenEingabe = z.output<typeof AltpostenEingabeSchema>;
 
