@@ -1,0 +1,358 @@
+import type { ArchivInfo, ArchivPruefung, PruefErgebnis, SicherungAnlass, SicherungLauf, SicherungStatus } from '@buchhaltung/shared';
+import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import type { Db } from '../db/connect';
+import { AppFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+import { ArchivFehler, entpacke, leseManifest } from './archiv';
+import { zuLoeschen } from './aufbewahrung';
+import { freierArchivName, leseArchivName } from './namen';
+import { pruefeDaten } from './pruefung';
+import { erstelleArchiv, sicherheitssicherungAnlegen, type SicherheitsAnlass, type SicherungsKontext } from './sichern';
+import { leseStatusDatei, schreibeStatusDatei, type StatusDatei } from './status';
+import { pruefeEntpackt } from './wiederherstellen';
+
+const TAG_MS = 86_400_000;
+const STUNDE_MS = 3_600_000;
+
+export interface DatensicherungOptionen {
+  db: Db;
+  datenOrdner: string;
+  /** Pfad der laufenden DB-Datei; ohne (In-Memory-DB) ist Wiederherstellen gesperrt. */
+  dbPfad: string | null;
+  /** Dateiname der DB im Archiv. */
+  dbDatei: string;
+  jetzt: () => number;
+  /** Beendet laufende Assistenten-Sitzungen vor dem Wiederherstellen. */
+  beendeAssistent: () => void;
+}
+
+/** Liegt `innen` in `aussen` oder ist es derselbe Ordner? */
+function liegtIn(innen: string, aussen: string): boolean {
+  const r = relative(resolve(aussen), resolve(innen));
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
+}
+
+const zielVorhanden = (pfad: string): boolean => {
+  try {
+    return statSync(pfad).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** Schreibprobe mit einer Testdatei; zuverlässiger als accessSync unter Windows. */
+function schreibbar(pfad: string): boolean {
+  const probe = join(pfad, `.buchhaltung-schreibtest-${randomBytes(4).toString('hex')}`);
+  try {
+    writeFileSync(probe, '');
+    unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function alsAppFehler(e: unknown): AppFehler {
+  if (e instanceof AppFehler) return e;
+  const code = (e as NodeJS.ErrnoException).code;
+  const text = (e as Error).message;
+  if (code === 'ENOSPC') return new AppFehler('ZIEL_VOLL', 'Im Zielordner ist nicht genug Platz', 507);
+  if (code === 'ENOENT' || code === 'EACCES' || code === 'EPERM') return new AppFehler('ZIEL_NICHT_ERREICHBAR', `Zielordner nicht erreichbar: ${text}`, 409);
+  return new AppFehler('SICHERUNG_FEHLGESCHLAGEN', `Sicherung fehlgeschlagen: ${text}`, 500);
+}
+
+export class Datensicherung {
+  protected datei: StatusDatei;
+  /** Kette aller Läufe: Sicherungen laufen nie parallel. */
+  protected kette: Promise<unknown> = Promise.resolve();
+  private autoVorgemerkt = false;
+  private laeuft = false;
+  protected wartungAn = false;
+  private pruefung: PruefErgebnis | null = null;
+  private schreibTimer: NodeJS.Timeout | null = null;
+
+  constructor(protected readonly opt: DatensicherungOptionen) {
+    this.datei = leseStatusDatei(opt.datenOrdner, opt.jetzt());
+  }
+
+  get wartung(): boolean {
+    return this.wartungAn;
+  }
+
+  protected get kontext(): SicherungsKontext {
+    return { db: this.opt.db, datenOrdner: this.opt.datenOrdner, dbDatei: this.opt.dbDatei, jetzt: this.opt.jetzt };
+  }
+
+  protected iso(): string {
+    return new Date(this.opt.jetzt()).toISOString();
+  }
+
+  status(): SicherungStatus {
+    const z = this.datei.zielordner;
+    return {
+      zielordner: z,
+      zielErreichbar: z !== null && zielVorhanden(z),
+      letzteSicherung: this.datei.letzteSicherung,
+      letzterFehler: this.datei.letzterFehler,
+      letzteAenderung: this.datei.letzteAenderung,
+      laeuft: this.laeuft,
+      wartung: this.wartungAn,
+      pruefung: this.pruefung,
+      wiederherstellungen: this.datei.wiederherstellungen,
+    };
+  }
+
+  zielordnerSetzen(eingabe: string): SicherungStatus {
+    const pfad = eingabe.trim();
+    if (pfad === '') {
+      this.datei = { ...this.datei, zielordner: null };
+    } else {
+      if (!isAbsolute(pfad)) throw new ValidierungsFehler('Bitte einen absoluten Pfad angeben, z. B. E:\\Sicherung\\Buchhaltung');
+      if (!zielVorhanden(pfad)) throw new ValidierungsFehler(`Ordner ${pfad} existiert nicht`);
+      if (liegtIn(pfad, this.opt.datenOrdner) || liegtIn(this.opt.datenOrdner, pfad)) throw new ValidierungsFehler('Der Zielordner darf nicht im Datenordner liegen und ihn nicht enthalten');
+      if (!schreibbar(pfad)) throw new ValidierungsFehler(`In ${pfad} kann nicht geschrieben werden`);
+      this.datei = { ...this.datei, zielordner: resolve(pfad) };
+    }
+    this.speichernSofort();
+    return this.status();
+  }
+
+  /** Vom onResponse-Hook: eine schreibende Anfrage war erfolgreich. Geschrieben wird höchstens einmal je Sekunde. */
+  aenderungMerken(): void {
+    this.datei = { ...this.datei, letzteAenderung: this.iso() };
+    if (this.schreibTimer) return;
+    this.schreibTimer = setTimeout(() => {
+      this.schreibTimer = null;
+      try {
+        this.speichernSofort();
+      } catch {
+        // Datenordner weg (etwa am Ende eines Tests); der Stand wird beim nächsten Schreiben nachgeholt.
+      }
+    }, 1000);
+    this.schreibTimer.unref();
+  }
+
+  protected speichernSofort(): void {
+    if (this.schreibTimer) {
+      clearTimeout(this.schreibTimer);
+      this.schreibTimer = null;
+    }
+    schreibeStatusDatei(this.opt.datenOrdner, this.datei);
+  }
+
+  /** Beim Schließen der App: ausstehenden Stand schreiben. */
+  schliessen(): void {
+    if (!this.schreibTimer) return;
+    try {
+      this.speichernSofort();
+    } catch {
+      // siehe aenderungMerken
+    }
+  }
+
+  geaendertSeitSicherung(): boolean {
+    const { letzteAenderung, letzteSicherung } = this.datei;
+    return letzteAenderung !== null && (letzteSicherung === null || letzteAenderung > letzteSicherung.zeitpunkt);
+  }
+
+  protected inKette<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.kette.then(f);
+    this.kette = p.catch(() => undefined);
+    return p;
+  }
+
+  /** Wartet, bis keine Sicherung mehr läuft oder vorgemerkt ist. */
+  async leerlauf(): Promise<void> {
+    await this.kette;
+  }
+
+  /** Knopf „Jetzt sichern“: läuft auch ohne Änderung; während eines Laufs startet er danach. */
+  sichern(anlass: SicherungAnlass = 'manuell'): Promise<SicherungLauf> {
+    return this.inKette(() => this.laufe(anlass));
+  }
+
+  /** Automatischer Auslöser: nur mit Zielordner und Änderung seit der letzten Sicherung; höchstens ein Lauf vorgemerkt. */
+  anstossen(anlass: SicherungAnlass): void {
+    if (this.wartungAn || !this.datei.zielordner || this.autoVorgemerkt || !this.geaendertSeitSicherung()) return;
+    this.autoVorgemerkt = true;
+    this.inKette(async () => {
+      this.autoVorgemerkt = false;
+      if (this.geaendertSeitSicherung()) await this.laufe(anlass);
+    }).catch(() => undefined);
+  }
+
+  private async laufe(anlass: SicherungAnlass): Promise<SicherungLauf> {
+    const beginn = this.opt.jetzt();
+    this.laeuft = true;
+    try {
+      const ziel = this.datei.zielordner;
+      if (!ziel) throw new AppFehler('KEIN_ZIEL', 'Kein Zielordner eingerichtet', 409);
+      if (!zielVorhanden(ziel)) throw new AppFehler('ZIEL_NICHT_ERREICHBAR', `Zielordner ${ziel} ist nicht erreichbar`, 409);
+      const name = freierArchivName(ziel, beginn);
+      const manifest = await erstelleArchiv(this.kontext, join(ziel, name), anlass);
+      this.aufbewahren(ziel);
+      const lauf: SicherungLauf = { zeitpunkt: new Date(beginn).toISOString(), datei: name, anlass, befunde: manifest.pruefung.befunde };
+      this.datei = { ...this.datei, letzteSicherung: lauf, letzterFehler: null };
+      this.pruefung = { zeitpunkt: lauf.zeitpunkt, art: 'voll', befunde: lauf.befunde };
+      this.speichernSofort();
+      return lauf;
+    } catch (e) {
+      const fehler = alsAppFehler(e);
+      this.datei = { ...this.datei, letzterFehler: { zeitpunkt: new Date(beginn).toISOString(), anlass, nachricht: fehler.message } };
+      this.speichernSofort();
+      throw fehler;
+    } finally {
+      this.laeuft = false;
+    }
+  }
+
+  private zielTmpAufraeumen(ziel: string): void {
+    const jetzt = this.opt.jetzt();
+    for (const name of readdirSync(ziel)) {
+      if (!/^\.buchhaltung-.*\.zip\.tmp$/.test(name)) continue;
+      const p = join(ziel, name);
+      if (jetzt - statSync(p).mtimeMs > TAG_MS) rmSync(p, { force: true });
+    }
+  }
+
+  private aufbewahren(ziel: string): void {
+    for (const name of zuLoeschen(readdirSync(ziel), this.opt.jetzt())) rmSync(join(ziel, name), { force: true });
+    this.zielTmpAufraeumen(ziel);
+  }
+
+  /** Beim Beenden des Servers: Sicherung ins Ziel, wenn seit der letzten etwas geändert wurde; höchstens `zeitlimitMs`. */
+  async beimHerunterfahren(zeitlimitMs = 20_000): Promise<void> {
+    this.speichernSofort();
+    if (this.wartungAn || !this.datei.zielordner || !this.geaendertSeitSicherung()) return;
+    let timer: NodeJS.Timeout | undefined;
+    const lauf = this.sichern('herunterfahren').then(() => 'fertig' as const, () => 'fehler' as const);
+    const frist = new Promise<'zeit'>((r) => {
+      timer = setTimeout(() => r('zeit'), zeitlimitMs);
+    });
+    const ergebnis = await Promise.race([lauf, frist]);
+    clearTimeout(timer);
+    if (ergebnis === 'zeit') {
+      this.datei = { ...this.datei, letzterFehler: { zeitpunkt: this.iso(), anlass: 'herunterfahren', nachricht: 'Zeitlimit beim Herunterfahren überschritten' } };
+      this.speichernSofort();
+    }
+  }
+
+  /** Vor riskanten Schritten; liefert den Pfad relativ zum Datenordner. Scheitert sie, darf der Schritt nicht laufen. */
+  sicherheitssicherung(anlass: SicherheitsAnlass): Promise<string> {
+    return this.inKette(async () => {
+      try {
+        return await this.sicherheitssicherungJetzt(anlass);
+      } catch (e) {
+        throw new AppFehler('SICHERHEITSSICHERUNG', `Sicherheitssicherung fehlgeschlagen (${(e as Error).message}); es wurde nichts geändert`, 500);
+      }
+    });
+  }
+
+  /** Lokal in sicherungen/, zusätzlich eine Kopie ins Ziel, wenn es erreichbar ist (die Kopie ist ein Zusatz). */
+  protected async sicherheitssicherungJetzt(anlass: SicherheitsAnlass): Promise<string> {
+    const { relativ } = await sicherheitssicherungAnlegen(this.kontext, anlass);
+    const ziel = this.datei.zielordner;
+    if (ziel && zielVorhanden(ziel)) {
+      try {
+        const name = freierArchivName(ziel, this.opt.jetzt());
+        const tmp = join(ziel, `.${name}.tmp`);
+        copyFileSync(join(this.opt.datenOrdner, ...relativ.split('/')), tmp);
+        renameSync(tmp, join(ziel, name));
+        this.aufbewahren(ziel);
+      } catch {
+        // lokal liegt die Sicherheitssicherung sicher
+      }
+    }
+    return relativ;
+  }
+
+  pruefen(): PruefErgebnis {
+    this.pruefung = { zeitpunkt: this.iso(), art: 'voll', befunde: pruefeDaten(this.opt.db, join(this.opt.datenOrdner, 'belege'), 'voll') };
+    return this.pruefung;
+  }
+
+  /** Beim Serverstart: quick_check und fehlende Belegdateien, ohne Hashen. */
+  startpruefung(): PruefErgebnis {
+    this.pruefung = { zeitpunkt: this.iso(), art: 'start', befunde: pruefeDaten(this.opt.db, join(this.opt.datenOrdner, 'belege'), 'schnell') };
+    return this.pruefung;
+  }
+
+  /** Verwaiste Belegdateien und Temp-Reste älter als eine Stunde entfernen, danach neu prüfen. */
+  verwaisteEntfernen(belege: { verwaisteLoeschen(): number }): { entfernt: number } {
+    let entfernt = belege.verwaisteLoeschen();
+    const ordner = join(this.opt.datenOrdner, 'belege');
+    if (existsSync(ordner)) {
+      for (const name of readdirSync(ordner)) {
+        const p = join(ordner, name);
+        if (name.includes('.tmp-') && this.opt.jetzt() - statSync(p).mtimeMs > STUNDE_MS) {
+          rmSync(p, { force: true });
+          entfernt++;
+        }
+      }
+    }
+    this.pruefen();
+    return { entfernt };
+  }
+
+  async archive(): Promise<ArchivInfo[]> {
+    const ziel = this.datei.zielordner;
+    if (!ziel || !zielVorhanden(ziel)) return [];
+    const liste = readdirSync(ziel)
+      .flatMap((n) => {
+        const a = leseArchivName(n);
+        return a ? [a] : [];
+      })
+      .sort((a, b) => b.schluessel.localeCompare(a.schluessel));
+    const infos: ArchivInfo[] = [];
+    for (const a of liste) {
+      const pfad = join(ziel, a.name);
+      const bytes = statSync(pfad).size;
+      try {
+        const m = await leseManifest(pfad);
+        infos.push({ name: a.name, bytes, lesbar: true, erstellt: m.erstellt, anlass: m.anlass, jahre: m.jahre, belege: m.belege, pruefungOk: m.pruefung.ok });
+      } catch {
+        infos.push({ name: a.name, bytes, lesbar: false, erstellt: null, anlass: null, jahre: [], belege: null, pruefungOk: null });
+      }
+    }
+    return infos;
+  }
+
+  /** Pfad eines Archivs im Zielordner; nur Namen nach dem Muster, sonst 404. */
+  protected archivPfad(name: string): string {
+    const ziel = this.datei.zielordner;
+    if (!ziel || !leseArchivName(name) || !existsSync(join(ziel, name))) throw new NichtGefundenFehler(`Sicherung ${name}`);
+    return join(ziel, name);
+  }
+
+  /** Entpackt in einen Temp-Ordner und prüft wie vor dem Wiederherstellen, ohne etwas zu ändern. */
+  async archivPruefen(name: string): Promise<ArchivPruefung> {
+    const pfad = this.archivPfad(name);
+    const ordner = join(this.opt.datenOrdner, '.wiederherstellung', `pruefung-${randomBytes(4).toString('hex')}`);
+    try {
+      const manifest = await entpacke(pfad, ordner);
+      return { name, ...pruefeEntpackt(ordner, manifest, this.opt.db) };
+    } catch (e) {
+      if (e instanceof ArchivFehler) return { name, befunde: [], sperrgrund: e.message };
+      throw e;
+    } finally {
+      rmSync(ordner, { recursive: true, force: true });
+    }
+  }
+
+  /** Beim Serverstart: Schnappschuss-Reste und Wiederherstellungsordner älter als einen Tag, alte Temp-Archive im Ziel. */
+  aufraeumen(): void {
+    const jetzt = this.opt.jetzt();
+    const tmp = join(this.opt.datenOrdner, '.sicherung-tmp');
+    if (existsSync(tmp)) for (const name of readdirSync(tmp)) rmSync(join(tmp, name), { recursive: true, force: true });
+    const wh = join(this.opt.datenOrdner, '.wiederherstellung');
+    if (existsSync(wh)) {
+      for (const name of readdirSync(wh)) {
+        const p = join(wh, name);
+        if (jetzt - statSync(p).mtimeMs > TAG_MS) rmSync(p, { recursive: true, force: true });
+      }
+    }
+    const ziel = this.datei.zielordner;
+    if (ziel && zielVorhanden(ziel)) this.zielTmpAufraeumen(ziel);
+  }
+}

@@ -7,6 +7,7 @@ import { buildApp } from '../src/app';
 import { migrate, openDb, type Db } from '../src/db/connect';
 import { DB_DATEI } from '../src/db/datei';
 import { seed } from '../src/db/seed';
+import type { Datensicherung } from '../src/sicherung/dienst';
 import { setzeMusterStammdaten } from './helfer';
 
 export const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
@@ -39,7 +40,7 @@ export async function umgebung(): Promise<Umgebung> {
   seed(db);
   setzeMusterStammdaten(db);
   const uhr = { ms: START };
-  const app = buildApp({ db, datenOrdner, jetzt: () => uhr.ms });
+  const app = buildApp({ db, datenOrdner, dbPfad, jetzt: () => uhr.ms });
   await app.ready();
   return {
     wurzel, datenOrdner, zielOrdner, dbPfad, db, app, uhr,
@@ -78,3 +79,9 @@ export const anzahlBuchungen = (db: Db): number => (db.prepare('SELECT COUNT(*) 
 
 /** Wartet einen Durchgang der Ereignisschleife, damit onResponse-Hooks nach `inject` gelaufen sind. */
 export const nachHooks = (): Promise<void> => new Promise((r) => setImmediate(r));
+
+/** Der Dienst der App; in der Testumgebung immer vorhanden, weil ein Datenordner gesetzt ist. */
+export const dienst = (u: Umgebung): Datensicherung => {
+  if (!u.app.dienste.sicherung) throw new Error('Datensicherung fehlt');
+  return u.app.dienste.sicherung;
+};
