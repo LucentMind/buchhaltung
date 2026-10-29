@@ -1,10 +1,13 @@
 import { formatEuro, type Buchung } from '@buchhaltung/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAbschlussStatus, useBuchungen, useDashboard, useFristen, useGuv, useKontenblatt, useSaldenliste, useUst } from '../api/hooks';
+import { sicherungApi, useSicherungStatus } from '../api/sicherung';
 import { erledigteSchritte, schrittleiste, segmentZustand } from '../komponenten/abschlussHelfer';
 import { datumDe, datumKurz, fristStatus, heuteIso, mitVorzeichen, STEUER_KURZ, zahl } from '../komponenten/anzeige';
 import { buchungsBetrag } from '../komponenten/buchungHelfer';
-import { aufwandNachKonto, fristPunkte, groessterZugang, jahresGruppen, monatsendSalden, zuErledigen } from '../komponenten/dashboardHelfer';
+import { aufwandNachKonto, fristPunkte, groessterZugang, jahresGruppen, monatsendSalden, sicherungsAufgaben, zuErledigen } from '../komponenten/dashboardHelfer';
 import { Linienverlauf } from '../komponenten/diagramme/Linienverlauf';
 import { Rangbalken } from '../komponenten/diagramme/Rangbalken';
 import { Segmentleiste } from '../komponenten/diagramme/Segmentleiste';
@@ -47,6 +50,20 @@ export function Dashboard() {
   const { data: guvVorjahr } = useGuv(jahr - 1, vorjahrDa);
   const { data: ust } = useUst(jahr);
   const { data: abschluss } = useAbschlussStatus(jahr);
+  const { data: sicherung } = useSicherungStatus();
+  const queryClient = useQueryClient();
+  const [sichert, setSichert] = useState(false);
+  const jetztSichern = async () => {
+    setSichert(true);
+    try {
+      await sicherungApi.sichern();
+    } catch {
+      // Der Fehler steht danach im Status und damit in „Zu erledigen“.
+    } finally {
+      setSichert(false);
+      await queryClient.invalidateQueries({ queryKey: ['sicherung-status'] });
+    }
+  };
 
   if (isLoading) return <p>Lade …</p>;
   if (error || !data) return <p><StatusText ton="fehler">Übersicht konnte nicht geladen werden.</StatusText></p>;
@@ -56,7 +73,7 @@ export function Dashboard() {
   const bankStand = data.kontostaende.find((k) => k.konto === '1200');
   const kasse = data.kontostaende.find((k) => k.konto === '1000');
   const pruefungen = abschluss?.pruefungen ?? [];
-  const aufgaben = zuErledigen({ fristen, pruefungen, uebernahmeJahre: data.ergebnisuebernahmeJahre, heute });
+  const aufgaben = [...zuErledigen({ fristen, pruefungen, uebernahmeJahre: data.ergebnisuebernahmeJahre, heute }), ...sicherungsAufgaben(sicherung, Date.now())];
   const offeneFristen = fristen.filter((f) => !f.erledigtAm).sort((a, b) => a.faelligAm.localeCompare(b.faelligAm));
   const leiste = abschluss ? schrittleiste(abschluss) : [];
   const naechster = leiste.find((s) => s.naechster);
@@ -81,6 +98,7 @@ export function Dashboard() {
               <li key={a.schluessel}>
                 <span className="aufgabe-marke"><StatusText ton={a.ton}>{a.marke}</StatusText></span>
                 <span className="aufgabe-text">{a.text}{a.nebentext && <span className="leise"> · {a.nebentext}</span>}</span>
+                {a.knopf === 'sichern' && <button type="button" className="sekundaer" disabled={sichert} onClick={() => void jetztSichern()}>{sichert ? 'Sichere …' : 'Jetzt sichern'}</button>}
                 <Link to={a.ziel}>{a.zielText}</Link>
               </li>
             ))}

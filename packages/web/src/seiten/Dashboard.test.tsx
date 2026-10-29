@@ -26,7 +26,7 @@ const beispielSoftware: Buchung = {
   ],
 };
 
-function stubs() {
+function stubs(extra: Record<string, unknown> = {}) {
   stubApi({
     '/dashboard': { jahr: 2026, kontostaende: [{ konto: '1200', name: 'Bank', saldoCent: 479_215 }, { konto: '1000', name: 'Kasse', saldoCent: 1_462_318 }], ergebnisCent: 72_585, jahre: [gj(2025, 'abgeschlossen'), gj(2026, 'offen')], offeneKlaerungen: 0, pruefungen: { fehler: 1, hinweise: 2 }, ergebnisuebernahmeJahre: [] },
     '/fristen': [
@@ -50,6 +50,7 @@ function stubs() {
     },
     '/buchungen': [beispielSoftware],
     '/geschaeftsjahre': [gj(2025, 'abgeschlossen'), gj(2026, 'offen')],
+    ...extra,
   });
 }
 
@@ -69,5 +70,12 @@ describe('Übersicht', () => {
     expect(screen.getByText('89 Tage überfällig').closest('.tabelle-rahmen')).not.toBeNull();
     expect(screen.getByRole('img', { name: /Abschluss 2026: 3 von 8/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'USt-Verrechnung' })).toBeTruthy();
+  });
+
+  it('zeigt den Sicherungshinweis mit Knopf', async () => {
+    stubs({ '/sicherung/status': { zielordner: 'E:\\S', zielErreichbar: true, letzteSicherung: { zeitpunkt: '2026-10-01T10:00:00.000Z', datei: 'x.zip', anlass: 'manuell', befunde: [] }, letzterFehler: null, letzteAenderung: '2026-10-27T10:00:00.000Z', laeuft: false, wartung: false, pruefung: null, wiederherstellungen: [] } });
+    render(huelle(<Dashboard />, { jahr: 2026 }));
+    expect(await screen.findByText('Letzte Sicherung vom 01.10.2026')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Jetzt sichern' })).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
-import type { Geschaeftsjahr } from '@buchhaltung/shared';
+import type { Geschaeftsjahr, SicherungStatus } from '@buchhaltung/shared';
 import { describe, expect, it } from 'vitest';
 import type { FristEintrag, Kontenblatt, Pruefung, SaldenlisteZeile } from '../api/hooks';
-import { aufwandNachKonto, fristPunkte, groessterZugang, jahresGruppen, monatsendSalden, zuErledigen } from './dashboardHelfer';
+import { aufwandNachKonto, fristPunkte, groessterZugang, jahresGruppen, monatsendSalden, sicherungsAufgaben, zuErledigen } from './dashboardHelfer';
 
 const blatt: Kontenblatt = {
   konto: '1200', name: 'Bank', typ: 'aktiv', ebCent: 402_150, schlussCent: 621_720,
@@ -60,5 +60,25 @@ describe('dashboardHelfer', () => {
       { text: '2017–2023', status: 'abgeschlossen' }, { text: '2024', status: 'abgeschlossen' }, { text: '2025', status: 'abgeschlossen' }, { text: '2026', status: 'offen' },
     ]);
     expect(jahresGruppen([gj(2023, 'geaendert_nach_abschluss'), gj(2024, 'abgeschlossen'), gj(2025, 'abgeschlossen'), gj(2026, 'offen')]).map((g) => g.text)).toEqual(['2023', '2024', '2025', '2026']);
+  });
+});
+
+describe('sicherungsAufgaben', () => {
+  const jetzt = Date.UTC(2026, 9, 28, 12);
+  const basis: SicherungStatus = { zielordner: 'E:\\S', zielErreichbar: true, letzteSicherung: null, letzterFehler: null, letzteAenderung: null, laeuft: false, wartung: false, pruefung: null, wiederherstellungen: [] };
+  const lauf = (iso: string) => ({ zeitpunkt: iso, datei: 'x.zip', anlass: 'manuell' as const, befunde: [] });
+
+  it('meldet nichts ohne Status oder ohne Handlungsbedarf', () => {
+    expect(sicherungsAufgaben(undefined, jetzt)).toEqual([]);
+    expect(sicherungsAufgaben(basis, jetzt)).toEqual([]);
+    expect(sicherungsAufgaben({ ...basis, letzteSicherung: lauf('2026-10-26T10:00:00.000Z'), letzteAenderung: '2026-10-27T10:00:00.000Z' }, jetzt)).toEqual([]);
+    expect(sicherungsAufgaben({ ...basis, letzteSicherung: lauf('2026-10-01T10:00:00.000Z'), letzteAenderung: '2026-09-30T10:00:00.000Z' }, jetzt)).toEqual([]);
+  });
+
+  it('erzeugt die vier Einträge', () => {
+    expect(sicherungsAufgaben({ ...basis, zielordner: null }, jetzt).map((a) => [a.schluessel, a.ton, a.text, a.knopf ?? null])).toEqual([['sicherung-ziel', 'warnung', 'Datensicherung einrichten: noch kein Zielordner', null]]);
+    expect(sicherungsAufgaben({ ...basis, letzteSicherung: lauf('2026-10-20T10:00:00.000Z'), letzteAenderung: '2026-10-27T10:00:00.000Z' }, jetzt).map((a) => [a.schluessel, a.text, a.nebentext, a.knopf])).toEqual([['sicherung-alt', 'Letzte Sicherung vom 20.10.2026', 'seitdem geändert', 'sichern']]);
+    expect(sicherungsAufgaben({ ...basis, letzterFehler: { zeitpunkt: '2026-10-28T10:00:00.000Z', anlass: 'herunterfahren', nachricht: 'Zielordner nicht erreichbar' } }, jetzt).map((a) => [a.schluessel, a.ton, a.text])).toEqual([['sicherung-fehler', 'fehler', 'Sicherung fehlgeschlagen: Zielordner nicht erreichbar']]);
+    expect(sicherungsAufgaben({ ...basis, pruefung: { zeitpunkt: '2026-10-28T10:00:00.000Z', art: 'start', befunde: [{ code: 'BELEGDATEI_FEHLT', schwere: 'fehler', text: 'fehlt' }] } }, jetzt).map((a) => [a.schluessel, a.ton])).toEqual([['sicherung-pruefung', 'fehler']]);
   });
 });
