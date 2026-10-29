@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { vi } from 'vitest';
 import { Bankimport } from '../src/dienste/bankimport';
 import { Belege } from '../src/dienste/belege';
-import { Belegeingang, type BelegLeser } from '../src/dienste/belegeingang';
+import { Belegeingang, type BelegeingangOptionen, type BelegLeser } from '../src/dienste/belegeingang';
 import { Buchungen } from '../src/dienste/buchungen';
 import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
 import { testDb } from './helfer';
@@ -18,7 +18,7 @@ export const CLAUDE_OK: BelegLesenErgebnis = {
 };
 
 /** Dienste wie in buildApp, mit Temp-Datenordner, fester Uhr (29.10.2026) und Fake-Leser. */
-export function aufbauEingang() {
+export function aufbauEingang(extra: Partial<BelegeingangOptionen> = {}) {
   const db = testDb();
   const ordner = mkdtempSync(join(tmpdir(), 'eingang-'));
   const uhr = { ms: Date.UTC(2026, 9, 29, 10) };
@@ -28,7 +28,7 @@ export function aufbauEingang() {
   const bankimport = new Bankimport(db, buchungen);
   const leser = vi.fn<BelegLeser>(async () => CLAUDE_OK);
   const anmeldung = { fehlt: false };
-  const eingang = new Belegeingang({ db, belege, buchungen, jahre, bankimport, leser, jetzt: () => uhr.ms, agentAnmeldungFehlt: () => anmeldung.fehlt });
+  const eingang = new Belegeingang({ db, belege, buchungen, jahre, bankimport, leser, jetzt: () => uhr.ms, agentAnmeldungFehlt: () => anmeldung.fehlt, ...extra });
   return { db, ordner, uhr, jahre, buchungen, belege, bankimport, leser, anmeldung, eingang, aufraeumen: () => rmSync(ordner, { recursive: true, force: true }) };
 }
 

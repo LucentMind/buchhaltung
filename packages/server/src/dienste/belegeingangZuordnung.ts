@@ -22,8 +22,8 @@ export const TAGE_NACHHER = 45;
 const MAX_KANDIDATEN = 5;
 /** SKR03 1000 bis 1399: Kasse, Bank, Geldtransit. */
 const FINANZKONTO = /^1[0-3]\d\d$/;
-/** Rechtsformen und Füllwörter mit mindestens drei Zeichen; kürzere fallen ohnehin weg. */
-const OHNE = new Set(['gmbh', 'mbh', 'ohg', 'gbr', 'ltd', 'inc', 'llc', 'corp', 'haftungsbeschraenkt', 'und', 'der', 'die', 'das', 'von', 'fuer', 'the']);
+/** Rechtsformen, Füllwörter und Kopfwörter von Belegen mit mindestens drei Zeichen; kürzere fallen ohnehin weg. */
+const OHNE = new Set(['gmbh', 'mbh', 'ohg', 'gbr', 'ltd', 'inc', 'llc', 'corp', 'haftungsbeschraenkt', 'und', 'der', 'die', 'das', 'von', 'fuer', 'the', 'rechnung', 'invoice', 'quittung', 'beleg', 'gutschrift']);
 
 export function normalisiere(s: string): string {
   return s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -69,6 +69,8 @@ export function ordneZu(belege: ZuordnungBeleg[], buchungen: ZuordnungBuchung[])
     }
     const namen = beleg.aussteller ? woerter(beleg.aussteller) : [];
     const nummer = beleg.rechnungsnummer ? kompakt(beleg.rechnungsnummer) : '';
+    // Reine Ziffern erst ab fünf Stellen: „123“ träfe sonst Teile von IBAN, Datum oder Betrag.
+    const nummerGueltig = nummer.length >= 3 && (nummer.length >= 5 || /[a-z]/.test(nummer));
     const treffer: Treffer[] = [];
     for (const b of buchungen) {
       const betrag = b.betraege.find((x) => x.cent === beleg.betragCent);
@@ -78,7 +80,7 @@ export function ordneZu(belege: ZuordnungBeleg[], buchungen: ZuordnungBuchung[])
       const voll = `${b.text} ${b.notiz ?? ''}`;
       const textWoerter = new Set(normalisiere(voll).split(' '));
       const name = namen.find((w) => textWoerter.has(w)) ?? null;
-      const nummerTreffer = nummer.length >= 3 && kompakt(voll).includes(nummer);
+      const nummerTreffer = nummerGueltig && kompakt(voll).includes(nummer);
       const gruende = [betrag.ohneEntgelt ? 'Betrag ohne Bankentgelt gleich' : 'Betrag gleich', tageText(tage)];
       if (nummerTreffer) gruende.push('Rechnungsnummer im Text');
       if (name) gruende.push(`‚${name}‘ im Text`);

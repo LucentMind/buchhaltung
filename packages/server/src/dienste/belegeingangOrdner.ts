@@ -23,6 +23,8 @@ export class Eingangsordner {
     private readonly jetzt: () => number,
     /** true während einer Wiederherstellung: dann nichts übernehmen. */
     private readonly pausiert: () => boolean = () => false,
+    /** Nach jeder aufgenommenen Datei (für die Datensicherung). */
+    private readonly nachAenderung?: () => void,
   ) {}
 
   async durchlauf(beimStart = false): Promise<{ uebernommen: number; doppelt: number; abgelehnt: number }> {
@@ -30,45 +32,54 @@ export class Eingangsordner {
     if (this.pausiert()) return zahl;
     mkdirSync(this.ordner, { recursive: true });
     for (const e of readdirSync(this.ordner, { withFileTypes: true })) {
+      // Die Wiederherstellung kann mitten im Durchlauf beginnen: je Datei neu prüfen.
+      if (this.pausiert()) break;
       if (!e.isFile() || UEBERSPRINGEN.test(e.name)) continue;
-      const pfad = join(this.ordner, e.name);
-      let st: Stats;
       try {
-        st = statSync(pfad);
+        if ((await this.verarbeite(e.name, beimStart, zahl)) === 'pause') break;
       } catch {
-        continue;
-      }
-      const alter = this.jetzt() - st.mtimeMs;
-      const vorher = this.groessen.get(e.name);
-      this.groessen.set(e.name, st.size);
-      const stabil = alter >= MIN_ALTER_MS && (vorher === st.size || (beimStart && alter >= MIN_ALTER_START_MS));
-      if (!stabil) continue;
-      if (st.size > BELEG_MAX_BYTES) {
-        this.ablehnen(pfad, e.name, 'Beleg ist größer als 20 MB');
-        zahl.abgelehnt++;
-        continue;
-      }
-      let daten: Buffer;
-      try {
-        daten = readFileSync(pfad);
-      } catch {
-        continue; // gesperrt oder keine Rechte: nächster Durchlauf
-      }
-      try {
-        const r = await this.eingang.aufnehmen(e.name, daten, 'ordner');
-        rmSync(pfad, { force: true });
-        this.groessen.delete(e.name);
-        if (r.art === 'aufgenommen') zahl.uebernommen++;
-        else zahl.doppelt++;
-      } catch (err) {
-        if (err instanceof AppFehler && err.status === 400) {
-          this.ablehnen(pfad, e.name, err.message);
-          zahl.abgelehnt++;
-        }
-        // Andere Fehler (Datenbank, Datei gesperrt): liegen lassen, der nächste Durchlauf versucht es erneut.
+        // Eine gesperrte oder nicht ablehnbare Datei bleibt liegen und hält die übrigen nicht auf; der nächste Durchlauf versucht es erneut.
       }
     }
     return zahl;
+  }
+
+  private async verarbeite(name: string, beimStart: boolean, zahl: { uebernommen: number; doppelt: number; abgelehnt: number }): Promise<'weiter' | 'pause'> {
+    const pfad = join(this.ordner, name);
+    let st: Stats;
+    try {
+      st = statSync(pfad);
+    } catch {
+      return 'weiter';
+    }
+    const alter = this.jetzt() - st.mtimeMs;
+    const vorher = this.groessen.get(name);
+    this.groessen.set(name, st.size);
+    const stabil = alter >= MIN_ALTER_MS && (vorher === st.size || (beimStart && alter >= MIN_ALTER_START_MS));
+    if (!stabil) return 'weiter';
+    if (st.size > BELEG_MAX_BYTES) {
+      this.ablehnen(pfad, name, 'Beleg ist größer als 20 MB');
+      zahl.abgelehnt++;
+      return 'weiter';
+    }
+    const daten = readFileSync(pfad); // gesperrt oder keine Rechte: wirft, nächster Durchlauf
+    try {
+      const r = await this.eingang.aufnehmen(name, daten, 'ordner');
+      // Wurde währenddessen pausiert, kann die Aufnahme in der alten Datenbank liegen: die Quelle bleibt, der nächste Durchlauf prüft neu (neu oder Duplikat).
+      if (this.pausiert()) return 'pause';
+      if (r.art === 'aufgenommen') this.nachAenderung?.();
+      rmSync(pfad, { force: true });
+      this.groessen.delete(name);
+      if (r.art === 'aufgenommen') zahl.uebernommen++;
+      else zahl.doppelt++;
+    } catch (err) {
+      if (err instanceof AppFehler && err.status === 400) {
+        this.ablehnen(pfad, name, err.message);
+        zahl.abgelehnt++;
+      }
+      // Andere Fehler (Datenbank, Datei gesperrt): liegen lassen, der nächste Durchlauf versucht es erneut.
+    }
+    return 'weiter';
   }
 
   private ablehnen(pfad: string, name: string, grund: string): void {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { schreibeBelegeingangEinstellungen } from '../src/dienste/belegeingangEinstellungen';
 import { pdfMitZeilen } from './belegPdf';
 import { aufbauEingang, CLAUDE_OK, PNG } from './belegeingangHelfer';
@@ -173,5 +173,55 @@ describe('Lesen mit Claude', () => {
     expect(t.eingang.lesenAlle()).toEqual({ anzahl: 2 });
     await t.eingang.leerlauf();
     expect(t.leser).toHaveBeenCalledTimes(2);
+  });
+
+  it('Ergebnis nur auf dieselbe Zeile: ein neuer Beleg mit derselben id bleibt unberührt', async () => {
+    t = aufbauEingang();
+    let freigeben!: () => void;
+    t.leser.mockImplementationOnce(() => new Promise((ok) => { freigeben = () => ok(CLAUDE_OK); }));
+    const e = await foto(1);
+    t.eingang.lesen(e.id);
+    await new Promise((r) => setTimeout(r, 0));
+    // Zeile verschwindet (z. B. Wiederherstellung), ein anderer Beleg erhält dieselbe id und ist ebenfalls „wird gelesen“.
+    t.db.prepare('DELETE FROM beleg_eingang WHERE id = ?').run(e.id);
+    t.db.prepare(`INSERT INTO beleg_eingang (id, sha256, dateiname, mime, groesse_bytes, quelle, status) VALUES (?, ?, 'anderer.png', 'image/png', 1, 'ablage', 'wird_gelesen')`).run(e.id, 'f'.repeat(64));
+    freigeben();
+    await t.eingang.leerlauf();
+    expect(t.db.prepare('SELECT status, datum, betrag_cent, aussteller, erkannt_durch FROM beleg_eingang WHERE id = ?').get(e.id)).toEqual({ status: 'wird_gelesen', datum: null, betrag_cent: null, aussteller: null, erkannt_durch: null });
+    expect(laeufe()).toHaveLength(1);
+  });
+
+  it.each([
+    ['Laufprotokoll', 'INSERT INTO belegeingang_lauf', 'Laufprotokoll nicht schreibbar'],
+    ['Ergebnis', 'UPDATE beleg_eingang SET status = ?, hinweis = ?, datum', 'Ergebnis nicht schreibbar'],
+  ])('Fehler beim Übernehmen (%s): die Zeile bleibt nicht auf „wird gelesen“ hängen', async (_name, anfang, meldung) => {
+    t = aufbauEingang();
+    const e = await foto(1);
+    const echt = t.db.prepare.bind(t.db);
+    const spy = vi.spyOn(t.db, 'prepare').mockImplementation(((sql: string) => {
+      if (sql.startsWith(anfang)) throw new Error(meldung);
+      return echt(sql);
+    }) as typeof t.db.prepare);
+    t.eingang.lesen(e.id);
+    await t.eingang.leerlauf();
+    spy.mockRestore();
+    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'fehler', hinweis: meldung, datum: null, betragCent: null });
+  });
+
+  it('nachAenderung wird nach einem geschriebenen Ergebnis gerufen, nicht nach einem verworfenen', async () => {
+    const nachAenderung = vi.fn();
+    t = aufbauEingang({ nachAenderung });
+    const e = await foto(1);
+    t.eingang.lesen(e.id);
+    await t.eingang.leerlauf();
+    expect(nachAenderung).toHaveBeenCalledTimes(1);
+    let freigeben!: () => void;
+    t.leser.mockImplementationOnce(() => new Promise((ok) => { freigeben = () => ok(CLAUDE_OK); }));
+    t.eingang.lesen(e.id);
+    await new Promise((r) => setTimeout(r, 0));
+    t.eingang.verwerfen(e.id);
+    freigeben();
+    await t.eingang.leerlauf();
+    expect(nachAenderung).toHaveBeenCalledTimes(1);
   });
 });

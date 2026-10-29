@@ -88,6 +88,25 @@ describe('ordneZu', () => {
     expect(z.kandidaten[0]?.buchungId).toBe(2);
   });
 
+  it('reine Ziffernnummer unter fünf Zeichen zählt nicht als Nummer (Treffer in IBAN-Ziffern)', () => {
+    const z = ordneZu([beleg(1, '2025-03-03', 500, null, '123')], [zb(buchung(1, '2025-03-04', 500, 'Überweisung', { notiz: 'IBAN DE12 3456 7890' }))]).get(1)!;
+    expect(z.stufe).toBe('moeglich');
+    expect(z.kandidaten[0]?.gruende).not.toContain('Rechnungsnummer im Text');
+  });
+
+  it('Ziffernnummer ab fünf Zeichen zählt', () => {
+    const z = ordneZu([beleg(1, '2025-03-03', 500, null, '20250')], [zb(buchung(1, '2025-03-04', 500, 'Rechnung 20250 bezahlt'))]).get(1)!;
+    expect(z.stufe).toBe('sicher');
+    expect(z.kandidaten[0]?.gruende).toContain('Rechnungsnummer im Text');
+  });
+
+  it('Kopfwörter wie „Rechnung“ sind kein Aussteller', () => {
+    for (const kopf of ['Rechnung', 'Invoice', 'Quittung', 'Beleg', 'Gutschrift']) {
+      const z = ordneZu([beleg(1, '2025-03-03', 500, kopf)], [zb(buchung(1, '2025-03-04', 500, `Zahlung ${kopf} 4711`))]).get(1)!;
+      expect(z.stufe, kopf).toBe('moeglich');
+    }
+  });
+
   it('zwei Belege sicher auf dieselbe Buchung: beide mehrdeutig', () => {
     const z = ordneZu([beleg(1, '2025-03-03', 500, 'Muster'), beleg(2, '2025-03-02', 500, 'Muster')], [zb(buchung(1, '2025-03-04', 500, 'Muster'))]);
     expect([z.get(1)?.stufe, z.get(2)?.stufe]).toEqual(['mehrdeutig', 'mehrdeutig']);

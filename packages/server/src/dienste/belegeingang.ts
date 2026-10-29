@@ -25,6 +25,8 @@ export interface BelegeingangOptionen {
   jetzt: () => number;
   /** Meldet der Assistent „keine Anmeldung gefunden“? */
   agentAnmeldungFehlt?: () => boolean;
+  /** Nach einem Ergebnis, das in die Eingangsliste geschrieben wurde (für die Datensicherung). */
+  nachAenderung?: () => void;
 }
 
 interface Row {
@@ -320,24 +322,43 @@ export class Belegeingang {
       }
     }
     const generation = this.generation;
-    let ergebnis: BelegLesenErgebnis;
     try {
-      ergebnis = await this.o.leser({ pfad: this.o.belege.pfad(r.sha256, r.mime), modell, maxBudgetUsd: MAX_BUDGET_JE_LAUF_USD });
+      let ergebnis: BelegLesenErgebnis;
+      try {
+        ergebnis = await this.o.leser({ pfad: this.o.belege.pfad(r.sha256, r.mime), modell, maxBudgetUsd: MAX_BUDGET_JE_LAUF_USD });
+      } catch (e) {
+        ergebnis = { ok: false, code: 'SDK', nachricht: e instanceof Error ? e.message : String(e), kostenUsd: 0 };
+      }
+      if (generation !== this.generation) return;
+      // Ergebnis und Laufprotokoll zusammen: scheitert eines, bleibt keine halbe Übernahme.
+      const { geschrieben } = this.db.transaction(() => {
+        const u = this.uebernehme(r, ergebnis);
+        this.db.prepare('INSERT INTO belegeingang_lauf (zeitpunkt, sha256, modell, kosten_usd, ergebnis) VALUES (?, ?, ?, ?, ?)').run(new Date(this.o.jetzt()).toISOString(), r.sha256, modell, ergebnis.kostenUsd, u.status);
+        return u;
+      })();
+      if (geschrieben) this.o.nachAenderung?.();
     } catch (e) {
-      ergebnis = { ok: false, code: 'SDK', nachricht: e instanceof Error ? e.message : String(e), kostenUsd: 0 };
+      // Die Zeile soll nicht auf „wird gelesen“ hängen bleiben. Nach anhalten() gehört sie womöglich einem anderen Beleg.
+      if (generation !== this.generation) return;
+      try {
+        this.db.prepare(`UPDATE beleg_eingang SET status = 'fehler', hinweis = ? WHERE id = ? AND sha256 = ? AND status = 'wird_gelesen'`).run(e instanceof Error ? e.message : String(e), id, r.sha256);
+      } catch {
+        // Datenbank geschlossen: beimStart() räumt beim nächsten Start auf.
+      }
     }
-    if (generation !== this.generation) return;
-    const status = this.uebernehme(id, ergebnis);
-    this.db.prepare('INSERT INTO belegeingang_lauf (zeitpunkt, sha256, modell, kosten_usd, ergebnis) VALUES (?, ?, ?, ?, ?)').run(new Date(this.o.jetzt()).toISOString(), r.sha256, modell, ergebnis.kostenUsd, status);
   }
 
-  /** Trägt das Ergebnis ein, falls die Zeile noch da ist. Handwerte bleiben; Claude füllt dort nur leere Felder. */
-  private uebernehme(id: number, e: BelegLesenErgebnis): 'erkannt' | 'nicht_erkannt' | 'fehler' {
-    const r = this.db.prepare('SELECT * FROM beleg_eingang WHERE id = ?').get(id) as Row | undefined;
+  /**
+   * Trägt das Ergebnis ein, falls dieselbe Zeile (id und Prüfsumme) noch auf „wird gelesen“ steht.
+   * Handwerte bleiben; Claude füllt dort nur leere Felder.
+   */
+  private uebernehme(vorher: Row, e: BelegLesenErgebnis): { status: 'erkannt' | 'nicht_erkannt' | 'fehler'; geschrieben: boolean } {
+    const { id, sha256 } = vorher;
+    const r = this.db.prepare(`SELECT * FROM beleg_eingang WHERE id = ? AND sha256 = ? AND status = 'wird_gelesen'`).get(id, sha256) as Row | undefined;
     if (!e.ok) {
       if (e.code === FEHLER_ANMELDUNG_FEHLT) this.anmeldungFehltSeitLauf = true;
-      if (r) this.db.prepare(`UPDATE beleg_eingang SET status = 'fehler', hinweis = ? WHERE id = ?`).run(e.nachricht, id);
-      return 'fehler';
+      if (r) this.db.prepare(`UPDATE beleg_eingang SET status = 'fehler', hinweis = ? WHERE id = ? AND sha256 = ? AND status = 'wird_gelesen'`).run(e.nachricht, id, sha256);
+      return { status: 'fehler', geschrieben: !!r };
     }
     this.anmeldungFehltSeitLauf = false;
     const w = e.werte;
@@ -348,12 +369,12 @@ export class Belegeingang {
     // Fremdwährung: den Betrag nicht übernehmen, sonst passt er zufällig zu einer Euro-Buchung.
     const betrag = fremd ? (hand ? (r?.betrag_cent ?? null) : null) : neu(r?.betrag_cent ?? null, w.bruttoCent);
     const status = fremd ? 'nicht_erkannt' : datum !== null && betrag !== null ? 'erkannt' : 'nicht_erkannt';
-    if (!r) return status;
+    if (!r) return { status, geschrieben: false };
     const hinweis = fremd ? 'Fremdwährung' : status === 'erkannt' ? null : 'Claude hat Datum oder Betrag nicht gefunden';
     this.db
-      .prepare(`UPDATE beleg_eingang SET status = ?, hinweis = ?, datum = ?, betrag_cent = ?, steuer_cent = ?, aussteller = ?, rechnungsnummer = ?, erkannt_durch = ? WHERE id = ?`)
-      .run(status, hinweis, datum, betrag, fremd ? (hand ? r.steuer_cent : null) : neu(r.steuer_cent, w.steuerCent), neu(r.aussteller, w.aussteller), neu(r.rechnungsnummer, w.rechnungsnummer), hand ? 'hand' : 'claude', id);
-    return status;
+      .prepare(`UPDATE beleg_eingang SET status = ?, hinweis = ?, datum = ?, betrag_cent = ?, steuer_cent = ?, aussteller = ?, rechnungsnummer = ?, erkannt_durch = ? WHERE id = ? AND sha256 = ? AND status = 'wird_gelesen'`)
+      .run(status, hinweis, datum, betrag, fremd ? (hand ? r.steuer_cent : null) : neu(r.steuer_cent, w.steuerCent), neu(r.aussteller, w.aussteller), neu(r.rechnungsnummer, w.rechnungsnummer), hand ? 'hand' : 'claude', id, sha256);
+    return { status, geschrieben: true };
   }
 
   private mappe(r: Row, z: Zuordnung, doppelt: number | null, kostenUsd: number): BelegEingang {

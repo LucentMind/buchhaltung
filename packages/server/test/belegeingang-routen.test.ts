@@ -114,4 +114,26 @@ describe('API Belegeingang', () => {
     const res = await app.inject({ method: 'POST', url: '/api/bankimport/uebernehmen', payload: { profilId: p.id, zeilen: [], saldo: null } });
     expect(res.json()).toMatchObject({ gebucht: 0, belegeSicher: 0 });
   });
+
+  it('Bank-Import: scheitert die Zählung der sicheren Belege, bleibt die Antwort 200 mit 0', async () => {
+    const profil: BankimportProfilEingabe = {
+      name: 'Beispielbank', finanzkonto: '1200', trennzeichen: ';', kodierung: 'utf-8', kopfzeilenUeberspringen: 0,
+      spalteDatum: 'Buchungstag', spalteBetrag: 'Betrag', spalteText: 'Verwendungszweck', spalteEmpfaenger: 'Empfänger', spalteSender: null, spalteZweck: null, spalteSaldo: 'Saldo',
+      datumsformat: 'TT.MM.JJJJ', dezimaltrenner: ',',
+    };
+    const p = app.dienste.bankimport.profilErstellen(profil);
+    vi.spyOn(app.dienste.belegeingang, 'anzahlSicher').mockImplementation(() => { throw new Error('kaputt'); });
+    const res = await app.inject({ method: 'POST', url: '/api/bankimport/uebernehmen', payload: { profilId: p.id, zeilen: [], saldo: null } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ gebucht: 0, belegeSicher: 0 });
+  });
+
+  it('Änderungen im Eingang (Ordner, Claude-Ergebnis) gehen an die Datensicherung', async () => {
+    const merken = vi.spyOn(app.dienste.sicherung!, 'aenderungMerken');
+    const id = (await hochladen('foto.png', PNG)).json().eintrag.id as number;
+    merken.mockClear();
+    app.dienste.belegeingang.lesen(id);
+    await app.dienste.belegeingang.leerlauf();
+    expect(merken).toHaveBeenCalledTimes(1);
+  });
 });

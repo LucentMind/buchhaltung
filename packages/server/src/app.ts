@@ -103,11 +103,12 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const belegeingang = new Belegeingang({
     db: opt.db, belege: dienste.belege, buchungen, jahre, bankimport: dienste.bankimport, leser: opt.belegLeser ?? liesBeleg, jetzt: dienste.jetzt,
     agentAnmeldungFehlt: () => agent.status().anmeldequelle === 'fehlt',
+    nachAenderung: () => dienste.sicherung?.aenderungMerken(),
   });
   belegeingang.beimStart();
   dienste.belegeingang = belegeingang;
   if (opt.eingangUeberwachen && opt.datenOrdner) {
-    const stoppen = new Eingangsordner(join(opt.datenOrdner, 'eingang'), belegeingang, dienste.jetzt, () => dienste.sicherung?.wartung ?? false).starte();
+    const stoppen = new Eingangsordner(join(opt.datenOrdner, 'eingang'), belegeingang, dienste.jetzt, () => dienste.sicherung?.wartung ?? false, () => dienste.sicherung?.aenderungMerken()).starte();
     app.addHook('onClose', async () => stoppen());
   }
   app.decorate('dienste', dienste);

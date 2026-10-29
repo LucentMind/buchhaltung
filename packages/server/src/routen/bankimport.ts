@@ -33,7 +33,17 @@ export const bankimportRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
   });
 
   // belegeSicher: nach neuen Bankbuchungen passen wartende Belege oft sicher (Hinweis in der Oberfläche).
-  app.post('/bankimport/uebernehmen', { config: { sicherungAnlass: 'bankimport' } }, async (req) => ({ ...bankimport.uebernehmen(BankimportUebernehmenSchema.parse(req.body)), belegeSicher: dienste.belegeingang.anzahlSicher() }));
+  app.post('/bankimport/uebernehmen', { config: { sicherungAnlass: 'bankimport' } }, async (req) => {
+    const ergebnis = bankimport.uebernehmen(BankimportUebernehmenSchema.parse(req.body));
+    // Die Buchungen sind committet: der Hinweis darf die Antwort nicht mehr scheitern lassen.
+    let belegeSicher = 0;
+    try {
+      belegeSicher = dienste.belegeingang.anzahlSicher();
+    } catch {
+      // Hinweis entfällt
+    }
+    return { ...ergebnis, belegeSicher };
+  });
 
   app.get('/kontoauszug-saldo', async (req) => {
     const { konto, jahr } = z.object({ konto: KontoNummerSchema.optional(), jahr: JahrSchema.optional() }).parse(req.query);
