@@ -73,7 +73,7 @@ export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }
         </label>
         <label>Steuerschlüssel
           <select value={f.steuerschluessel} onChange={(e) => setze('steuerschluessel', e.target.value as SteuerschluesselCode)}>
-            {STEUERSCHLUESSEL.map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
+            {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
           </select>
         </label>
         <label className="voll">Import-Regex<input value={f.importRegex ?? ''} placeholder="z. B. bankgeb|entgelt" onChange={(e) => setze('importRegex', e.target.value)} /></label>

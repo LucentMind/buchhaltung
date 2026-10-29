@@ -272,7 +272,7 @@ export function BankImport() {
                     </td>
                     <td>
                       <select aria-label={`Steuer Zeile ${z.nr}`} value={a.steuerschluessel} onChange={(e) => setzeAuswahl(z.nr, { steuerschluessel: e.target.value as SteuerschluesselCode })}>
-                        {STEUERSCHLUESSEL.map((s) => <option key={s.code} value={s.code} title={s.bezeichnung}>{s.code}</option>)}
+                        {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code} title={s.bezeichnung}>{s.code}</option>)}
                       </select>
                     </td>
                     <td>{hinweisText(z)}</td>

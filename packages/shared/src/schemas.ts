@@ -65,7 +65,7 @@ export const ZeileSchema = z.object({
 });
 export type Zeile = z.infer<typeof ZeileSchema>;
 
-export const BelegMimeSchema = z.enum(['application/pdf', 'image/png', 'image/jpeg']);
+export const BelegMimeSchema = z.enum(['application/pdf', 'image/png', 'image/jpeg', 'application/xml']);
 export type BelegMime = z.infer<typeof BelegMimeSchema>;
 export const BelegInfoSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),

@@ -1,4 +1,4 @@
-export type SteuerschluesselCode = 'VST19' | 'VST7' | 'UST19' | 'UST7' | 'FREI' | 'KEIN' | 'RC19_EU' | 'RC19_DRITT' | 'IGE19';
+export type SteuerschluesselCode = 'VST19' | 'VST7' | 'UST19' | 'UST7' | 'UST19_NF' | 'UST7_NF' | 'FREI' | 'KEIN' | 'RC19_EU' | 'RC19_DRITT' | 'IGE19';
 
 export interface Steuerschluessel {
   code: SteuerschluesselCode;
@@ -11,6 +11,8 @@ export interface Steuerschluessel {
    * Der Betrag enthält dann keine Steuer; Vorsteuer und Umsatzsteuer werden zusätzlich in gleicher Höhe gebucht.
    */
   umsatzsteuerkonto?: string;
+  /** Nur für Rechnungsbuchungen bei Ist-Versteuerung; in Auswahllisten ausgeblendet. */
+  nurRechnung?: true;
 }
 
 export const STEUERSCHLUESSEL: Steuerschluessel[] = [
@@ -18,6 +20,8 @@ export const STEUERSCHLUESSEL: Steuerschluessel[] = [
   { code: 'VST7', bezeichnung: 'Vorsteuer 7 %', satzProzent: 7, steuerkonto: '1571' },
   { code: 'UST19', bezeichnung: 'Umsatzsteuer 19 %', satzProzent: 19, steuerkonto: '1776' },
   { code: 'UST7', bezeichnung: 'Umsatzsteuer 7 %', satzProzent: 7, steuerkonto: '1771' },
+  { code: 'UST19_NF', bezeichnung: 'Umsatzsteuer 19 % nicht fällig (Ist-Versteuerung)', satzProzent: 19, steuerkonto: '1766', nurRechnung: true },
+  { code: 'UST7_NF', bezeichnung: 'Umsatzsteuer 7 % nicht fällig (Ist-Versteuerung)', satzProzent: 7, steuerkonto: '1761', nurRechnung: true },
   { code: 'FREI', bezeichnung: 'Steuerfrei', satzProzent: 0, steuerkonto: null },
   { code: 'KEIN', bezeichnung: 'Ohne Steuer / nicht steuerbar', satzProzent: 0, steuerkonto: null },
   { code: 'RC19_EU', bezeichnung: 'Reverse Charge 19 % (Leistung aus EU-Land, § 13b Abs. 1)', satzProzent: 19, steuerkonto: '1577', umsatzsteuerkonto: '1787' },

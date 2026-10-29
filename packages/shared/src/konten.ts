@@ -61,6 +61,8 @@ export const SKR03_VORBELEGT: KontoVorlage[] = [
   k('1577', 'Abziehbare Vorsteuer nach § 13b UStG 19 %', 'steuer'),
   k('1600', 'Verbindlichkeiten aus Lieferungen und Leistungen', 'passiv'),
   k('1700', 'Sonstige Verbindlichkeiten', 'passiv'),
+  k('1761', 'Umsatzsteuer nicht fällig 7 %', 'steuer'),
+  k('1766', 'Umsatzsteuer nicht fällig 19 %', 'steuer'),
   k('1770', 'Umsatzsteuer (Altkonto, Import)', 'steuer'),
   k('1771', 'Umsatzsteuer 7 %', 'steuer'),
   k('1774', 'Umsatzsteuer aus innergemeinschaftlichem Erwerb 19 %', 'steuer'),
@@ -72,6 +74,8 @@ export const SKR03_VORBELEGT: KontoVorlage[] = [
   k('1790', 'Umsatzsteuer Vorjahr', 'steuer'),
   k('2200', 'Körperschaftsteuer', 'aufwand'),
   k('2208', 'Solidaritätszuschlag', 'aufwand'),
+  k('2401', 'Forderungsverluste 7 % USt (übliche Höhe)', 'aufwand'),
+  k('2406', 'Forderungsverluste 19 % USt (übliche Höhe)', 'aufwand'),
   k('4320', 'Gewerbesteuer', 'aufwand'),
   k('4360', 'Versicherungen', 'aufwand'),
   k('4380', 'Beiträge', 'aufwand'),
@@ -105,7 +109,8 @@ export function kontoTypVorschlag(nummer: string): KontoTyp {
   if (n >= 1000 && n <= 1569) return 'aktiv';
   if (n >= 1570 && n <= 1579) return 'steuer';
   if (n >= 1580 && n <= 1599) return 'aktiv';
-  if (n >= 1600 && n <= 1769) return 'passiv';
+  if (n >= 1760 && n <= 1769) return 'steuer';
+  if (n >= 1600 && n <= 1759) return 'passiv';
   if (n >= 1770 && n <= 1799) return 'steuer';
   if (n >= 1800 && n <= 1999) return 'passiv';
   if (n >= 2600 && n <= 2799) return 'ertrag';

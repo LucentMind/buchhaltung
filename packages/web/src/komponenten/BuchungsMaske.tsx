@@ -165,7 +165,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
             <label className="sp-2">{istSelbstberechnend(steuerschluesselNachCode(f.steuerschluessel)) ? 'Betrag netto' : 'Betrag brutto'}<input value={f.betrag} onChange={(e) => setze('betrag', e.target.value)} placeholder="z. B. 119,00" inputMode="decimal" required /></label>
             <label className="sp-2">Steuerschlüssel
               <select value={f.steuerschluessel} onChange={(e) => setze('steuerschluessel', e.target.value as SteuerschluesselCode)}>
-                {STEUERSCHLUESSEL.map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
+                {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
               </select>
             </label>
             <label className="sp-2">Finanzkonto

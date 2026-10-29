@@ -222,7 +222,15 @@ describe('Belege', () => {
     const dienst = new Belege(db, new Geschaeftsjahre(db), ordner);
     expect(dienst.pruefe(PDF)).toEqual({ sha256: sha(PDF), mime: 'application/pdf' });
     expect(existsSync(join(ordner, 'belege'))).toBe(false);
-    expect(() => dienst.pruefe(Buffer.from('hallo'))).toThrow(/Nur PDF, PNG und JPEG/);
+    expect(() => dienst.pruefe(Buffer.from('hallo'))).toThrow(/Nur PDF, PNG, JPEG und E-Rechnungs-XML/);
     expect(() => dienst.pruefe(Buffer.alloc(0))).toThrow(/leer/);
+  });
+});
+
+describe('erkenneMime XML', () => {
+  it('erkennt CII-XML, lehnt beliebiges XML ab', () => {
+    const cii = Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"></rsm:CrossIndustryInvoice>');
+    expect(erkenneMime(cii)).toBe('application/xml');
+    expect(erkenneMime(Buffer.from('<?xml version="1.0"?><html></html>'))).toBeNull();
   });
 });
