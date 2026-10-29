@@ -1,16 +1,11 @@
 import { EINHEITEN, formatEuro, parseBetrag, type Artikel, type EinheitCode, type Kunde, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
 import { useState } from 'react';
-import { ganzerMonat } from './rechnungHelfer';
+import { ganzerMonat, mengeAnzeige, mengeLesen } from './rechnungHelfer';
 import { ZahlFeld } from './ZahlFeld';
 
 type Position = RechnungEntwurf['positionen'][number];
 const leerePosition = (): Position => ({ artikelId: null, text: '', mengeMilli: 1000, einheit: 'C62', preisCent: 0, steuersatz: 19, befreiungsgrund: '', erloeskonto: '8400' });
 
-const mengeAnzeige = (milli: number) => (milli / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 });
-const mengeLesen = (text: string): number | null => {
-  const n = Number(text.trim().replace(/\./g, '').replace(',', '.'));
-  return text.trim() === '' || !Number.isFinite(n) ? null : Math.round(n * 1000);
-};
 const preisAnzeige = (cent: number) => (cent / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const preisLesen = (text: string): number | null => {
   try { return parseBetrag(text); } catch { return null; }
@@ -29,6 +24,7 @@ interface Props {
 export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau, onFestschreiben, onLoeschen }: Props) {
   const [e, setE] = useState<RechnungEntwurf>(start);
   const [fehler, setFehler] = useState<string | null>(null);
+  const [preisartGewechselt, setPreisartGewechselt] = useState(false);
   const setze = <K extends keyof RechnungEntwurf>(k: K, v: RechnungEntwurf[K]) => setE((x) => ({ ...x, [k]: v }));
   const setzePos = (i: number, p: Partial<Position>) => setE((x) => ({ ...x, positionen: x.positionen.map((q, j) => (j === i ? { ...q, ...p } : q)) }));
   const ausArtikel = (i: number, id: number) => {
@@ -61,9 +57,10 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
       <label className="voll">Betreff<input value={e.betreff} onChange={(ev) => setze('betreff', ev.target.value)} /></label>
       <label>Rechnungsdatum<input type="date" value={e.rechnungsdatum} onChange={(ev) => setze('rechnungsdatum', ev.target.value)} /></label>
       <label>Preise
-        <select value={e.preisart} onChange={(ev) => setze('preisart', ev.target.value as RechnungEntwurf['preisart'])}>
+        <select value={e.preisart} onChange={(ev) => { setze('preisart', ev.target.value as RechnungEntwurf['preisart']); if (e.positionen.length > 0) setPreisartGewechselt(true); }}>
           <option value="netto">netto</option><option value="brutto">brutto</option>
         </select>
+        {preisartGewechselt && <span className="leise">Die Preise der Positionen werden nicht umgerechnet.</span>}
       </label>
       <label>Leistung von<input type="date" value={e.leistungVon} onChange={(ev) => setze('leistungVon', ev.target.value)} /></label>
       <label>Leistung bis<input type="date" value={e.leistungBis ?? ''} onChange={(ev) => setze('leistungBis', ev.target.value || null)} /></label>

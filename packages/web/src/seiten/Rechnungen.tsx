@@ -5,6 +5,7 @@ import { ApiFehler } from '../api/client';
 import { BUCHUNGS_KEYS, useStammdaten } from '../api/hooks';
 import { RECHNUNGS_KEYS, rechnungenApi, useArtikel, useKunden, useRechnung, useRechnungen } from '../api/rechnungen';
 import { datumDe, heuteIso } from '../komponenten/anzeige';
+import { BestaetigenDialog } from '../komponenten/rechnung/BestaetigenDialog';
 import { FestschreibenDialog } from '../komponenten/rechnung/FestschreibenDialog';
 import { RechnungAnsicht } from '../komponenten/rechnung/RechnungAnsicht';
 import { RechnungEditor } from '../komponenten/rechnung/RechnungEditor';
@@ -31,6 +32,7 @@ export function Rechnungen() {
   const [filter, setFilter] = useState<Filter>('alle');
   const [offen, setOffen] = useState<number | 'neu' | null>(null);
   const [dialog, setDialog] = useState<RechnungBerechnung | null>(null);
+  const [loeschen, setLoeschen] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const { data: liste = [] } = useRechnungen(filter === 'alle' ? undefined : filter);
@@ -55,7 +57,7 @@ export function Rechnungen() {
       await aktualisieren();
     }
   };
-  const schliessen = () => { setOffen(null); setDialog(null); setFehler(null); };
+  const schliessen = () => { setOffen(null); setDialog(null); setLoeschen(false); setFehler(null); };
   const heute = heuteIso();
   const meldung = fehler && <p role="alert">{fehler}</p>;
 
@@ -98,12 +100,18 @@ export function Rechnungen() {
             onSpeichern={async (e) => { const r = await rechnungenApi.ersetzen(detail.id, e); await aktualisieren(); return r; }}
             onVorschau={() => window.open(`/api/rechnungen/${detail.id}/vorschau`, '_blank')}
             onFestschreiben={() => void aktion(async () => { setDialog(await rechnungenApi.berechnen(detail.id)); })}
-            onLoeschen={() => void aktion(async () => { await rechnungenApi.loeschen(detail.id); setOffen(null); })} />
+            onLoeschen={() => setLoeschen(true)} />
         )}
         {detail && detail.status !== 'entwurf' && (
           <RechnungAnsicht r={detail} kunde={kunden.find((k) => k.id === detail.kundeId)} firma={stammdaten?.firma ?? ''} heute={heute} onAktion={aktion} />
         )}
       </Schublade>
+      {loeschen && detail && (
+        <BestaetigenDialog titel="Entwurf löschen" bestaetigenText="Löschen" onAbbrechen={() => setLoeschen(false)}
+          onBestaetigen={() => { setLoeschen(false); void aktion(async () => { await rechnungenApi.loeschen(detail.id); setOffen(null); }); }}>
+          <p>Der Entwurf für {detail.kundeName} über {formatEuro(detail.bruttoCent)} wird gelöscht. Das lässt sich nicht rückgängig machen.</p>
+        </BestaetigenDialog>
+      )}
       {dialog && detail && (
         <FestschreibenDialog berechnung={dialog} laeuft={laeuft} onAbbrechen={() => setDialog(null)}
           onBestaetigen={() => { setLaeuft(true); void aktion(() => rechnungenApi.festschreiben(detail.id)).finally(() => { setLaeuft(false); setDialog(null); }); }} />

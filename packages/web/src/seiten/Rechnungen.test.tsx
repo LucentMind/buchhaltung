@@ -37,4 +37,21 @@ describe('Seite Rechnungen', () => {
     expect(screen.getByText('Registergericht fehlt (§ 35a GmbHG)')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Jetzt festschreiben' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('Entwurf löschen fragt nach und löscht erst nach Bestätigung', async () => {
+    const api = stubApi({
+      '/rechnungen/2': { ...kopf({ id: 2, nummer: null, status: 'entwurf', zahlstatus: 'entwurf' }), kaeuferreferenz: null, kopftext: '', fusstext: null, zahlungstext: null, positionen: [], steuer: [], zuordnungen: [], mahnungen: [], dateiSha256: null, sichtkopieSha256: null },
+      '/rechnungen': [kopf({ id: 2, nummer: null, status: 'entwurf', zahlstatus: 'entwurf' })],
+      '/kunden': [{ id: 1, nummer: 'K-00001', name: 'Kundenfirma GmbH', typ: 'unternehmen', format: 'zugferd', aktiv: true }],
+      '/artikel': [],
+    });
+    const geloescht = () => (api.mock.calls as unknown[][]).filter((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE').length;
+    render(huelle(<Rechnungen />, { pfad: '/rechnungen' }));
+    fireEvent.click(await screen.findByText('Entwurf'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Entwurf löschen' }));
+    expect(screen.getByText(/wird gelöscht/)).toBeTruthy();
+    expect(geloescht()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    await waitFor(() => expect(geloescht()).toBe(1));
+  });
 });

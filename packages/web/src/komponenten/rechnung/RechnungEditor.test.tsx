@@ -35,4 +35,14 @@ describe('RechnungEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Festschreiben …' }));
     await waitFor(() => expect(festschreiben).toHaveBeenCalledTimes(1));
   });
+
+  it('weist beim Wechsel der Preisart mit Positionen darauf hin, dass nicht umgerechnet wird', () => {
+    render(<RechnungEditor start={leererEntwurf(1, '2026-11-02')} kunden={kunden} artikel={artikel} onSpeichern={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Preise'), { target: { value: 'brutto' } });
+    expect(screen.queryByText(/nicht umgerechnet/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Preise'), { target: { value: 'netto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Position hinzufügen' }));
+    fireEvent.change(screen.getByLabelText('Preise'), { target: { value: 'brutto' } });
+    expect(screen.getByText(/nicht umgerechnet/)).toBeTruthy();
+  });
 });

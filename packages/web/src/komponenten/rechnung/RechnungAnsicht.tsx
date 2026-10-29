@@ -2,10 +2,13 @@ import { formatEuro, parseBetrag, type Kunde, type RechnungDetail, type Zuordnun
 import { useState } from 'react';
 import { rechnungenApi } from '../../api/rechnungen';
 import { datumDe } from '../anzeige';
+import { BestaetigenDialog } from './BestaetigenDialog';
 import { mailtoLink, ZAHLSTATUS_TEXT } from './rechnungHelfer';
 
 const ZUORDNUNG_TEXT: Record<ZuordnungArt, string> = { zahlung: 'Zahlung', zahlung_storno: 'Zahlung gelöst', ausbuchung: 'Ausbuchung', guthaben: 'Guthaben', verrechnung: 'Verrechnung' };
 type Finanzkonto = '1200' | '1000' | '1360';
+
+interface Rueckfrage { titel: string; text: string; folge: string; begruendung?: boolean; ausfuehren: (begruendung: string) => Promise<unknown> }
 
 interface Props {
   r: RechnungDetail;
@@ -18,6 +21,7 @@ interface Props {
 
 export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
   const [zahlung, setZahlung] = useState<{ datum: string; betrag: string; finanzkonto: Finanzkonto } | null>(null);
+  const [frage, setFrage] = useState<Rueckfrage | null>(null);
   const offenPositiv = r.offenCent > 0;
   const festgeschrieben = r.status === 'festgeschrieben';
   const buchen = () => {
@@ -45,13 +49,13 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
           <button type="button" className="sekundaer" onClick={() => void onAktion(() => rechnungenApi.korrektur(r.id))}>Rechnungskorrektur</button>
         )}
         {r.art === 'rechnung' && festgeschrieben && r.zuordnungen.length === 0 && (
-          <button type="button" className="sekundaer" onClick={() => void onAktion(() => rechnungenApi.storno(r.id))}>Stornieren</button>
+          <button type="button" className="sekundaer" onClick={() => setFrage({ titel: 'Rechnung stornieren', text: `Zur Rechnung ${r.nummer} über ${formatEuro(r.bruttoCent)} wird eine Stornorechnung erstellt und gebucht.`, folge: 'Das wird gebucht und lässt sich nicht rückgängig machen.', ausfuehren: () => rechnungenApi.storno(r.id) })}>Stornieren</button>
         )}
         {offenPositiv && (
-          <button type="button" className="sekundaer" onClick={() => void onAktion(() => rechnungenApi.ausbuchen(r.id, { art: 'rest', datum: heute, begruendung: '' }))}>Rest ausbuchen</button>
+          <button type="button" className="sekundaer" onClick={() => setFrage({ titel: 'Rest ausbuchen', text: `Der offene Rest der Rechnung ${r.nummer} von ${formatEuro(r.offenCent)} wird ausgebucht.`, folge: 'Das wird gebucht und lässt sich nicht rückgängig machen.', ausfuehren: () => rechnungenApi.ausbuchen(r.id, { art: 'rest', datum: heute, begruendung: '' }) })}>Rest ausbuchen</button>
         )}
         {offenPositiv && (
-          <button type="button" className="gefahr" onClick={() => { const g = window.prompt('Begründung für den Forderungsverlust'); if (g) void onAktion(() => rechnungenApi.ausbuchen(r.id, { art: 'verlust', datum: heute, begruendung: g })); }}>Als Forderungsverlust ausbuchen</button>
+          <button type="button" className="gefahr" onClick={() => setFrage({ titel: 'Als Forderungsverlust ausbuchen', text: `Die offene Forderung der Rechnung ${r.nummer} von ${formatEuro(r.offenCent)} wird als Forderungsverlust gebucht.`, folge: 'Das wird gebucht und lässt sich nicht rückgängig machen.', begruendung: true, ausfuehren: (g) => rechnungenApi.ausbuchen(r.id, { art: 'verlust', datum: heute, begruendung: g }) })}>Als Forderungsverlust ausbuchen</button>
         )}
       </div>
       {zahlung && (
@@ -74,12 +78,19 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
         {r.zuordnungen.map((z) => (
           <li key={z.id}>
             {datumDe(z.datum)} · {ZUORDNUNG_TEXT[z.art]} · {formatEuro(z.betragCent)}{z.belegnummer ? ` · Buchung ${z.belegnummer}` : ''}{' '}
-            {z.art === 'zahlung' && <button type="button" className="text" onClick={() => void onAktion(() => rechnungenApi.loesen(z.id))}>Zuordnung lösen</button>}
+            {z.art === 'zahlung' && <button type="button" className="text" onClick={() => setFrage({ titel: 'Zuordnung lösen', text: `Die Zahlung vom ${datumDe(z.datum)} über ${formatEuro(z.betragCent)} zur Rechnung ${r.nummer} wird gelöst.`, folge: 'Die Zahlung wird storniert.', ausfuehren: () => rechnungenApi.loesen(z.id) })}>Zuordnung lösen</button>}
           </li>
         ))}
         {r.mahnungen.map((m) => <li key={`m${m.id}`}>{datumDe(m.datum)} · Mahnstufe {m.stufe} · <a href={`/api/mahnungen/${m.id}/datei`} download>PDF</a></li>)}
         {r.zuordnungen.length === 0 && r.mahnungen.length === 0 && <li className="leise">Noch keine Zahlungen oder Mahnungen.</li>}
       </ul>
+      {frage && (
+        <BestaetigenDialog titel={frage.titel} begruendung={frage.begruendung} onAbbrechen={() => setFrage(null)}
+          onBestaetigen={(g) => { const f = frage; setFrage(null); void onAktion(() => f.ausfuehren(g)); }}>
+          <p>{frage.text}</p>
+          <p>{frage.folge}</p>
+        </BestaetigenDialog>
+      )}
     </div>
   );
 }
