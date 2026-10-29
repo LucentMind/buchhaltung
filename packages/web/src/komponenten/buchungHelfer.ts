@@ -21,3 +21,32 @@ export function istAbschlussbuchung(b: Buchung): boolean {
 export function buchungsBetrag(b: Buchung): number {
   return b.zeilen.filter((z) => z.seite === 'soll' && !z.erzeugtDurchSteuer).reduce((s, z) => s + z.betragCent, 0);
 }
+
+/** Felder, mit denen andere Seiten die Erfassung über `?neu=1&…` vorbelegen (z. B. „Zahlung buchen“ der Voranmeldung). */
+export interface BuchungVorbelegung { datum?: string; text?: string; betrag?: string; richtung?: 'ausgabe' | 'einnahme'; gegenkonto?: string }
+export const VORBELEGUNG_PARAMETER = ['datum', 'text', 'betrag', 'richtung', 'gegenkonto'] as const;
+
+export function vorbelegungAusUrl(p: URLSearchParams): BuchungVorbelegung | null {
+  const v: BuchungVorbelegung = {};
+  const datum = p.get('datum');
+  if (datum && /^\d{4}-\d{2}-\d{2}$/.test(datum)) v.datum = datum;
+  const text = p.get('text');
+  if (text) v.text = text.slice(0, 200);
+  const betrag = p.get('betrag');
+  if (betrag && /^\d+(,\d{1,2})?$/.test(betrag)) v.betrag = betrag;
+  const richtung = p.get('richtung');
+  if (richtung === 'ausgabe' || richtung === 'einnahme') v.richtung = richtung;
+  const gegenkonto = p.get('gegenkonto');
+  if (gegenkonto && /^\d{4}$/.test(gegenkonto)) v.gegenkonto = gegenkonto;
+  return Object.keys(v).length > 0 ? v : null;
+}
+
+export function vorbelegungsUrl(pfad: string, suche: string, v: BuchungVorbelegung): string {
+  const p = new URLSearchParams(suche);
+  p.set('neu', '1');
+  for (const k of VORBELEGUNG_PARAMETER) {
+    const w = v[k];
+    if (w) p.set(k, w);
+  }
+  return `${pfad}?${p.toString()}`;
+}

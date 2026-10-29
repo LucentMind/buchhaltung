@@ -1,7 +1,7 @@
 import { STEUERSCHLUESSEL, erzeugeZeilen, istSelbstberechnend, steuerschluesselNachCode, parseBetrag, type Buchung, type BuchungEingabe, type Konto, type SteuerschluesselCode, type Vorlage } from '@buchhaltung/shared';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { BuchungsVorschau } from './BuchungsVorschau';
-import { istEinfach } from './buchungHelfer';
+import { istEinfach, type BuchungVorbelegung } from './buchungHelfer';
 import { ZeilenEditor, entwurfZuZeilen, leereZeile, zeilenZuEntwurf, type ZeileEntwurf } from './ZeilenEditor';
 
 interface Props {
@@ -11,6 +11,8 @@ interface Props {
   vorlage?: Buchung;
   /** Buchungsvorlagen aus den Einstellungen (Spec 5.2). */
   vorlagen?: Vorlage[];
+  /** Startwerte einer neuen Buchung, z. B. aus `?neu=1&…`; beim Bearbeiten ohne Wirkung. */
+  vorbelegung?: BuchungVorbelegung | null;
   onSpeichern: (eingabe: BuchungEingabe) => Promise<Buchung | void>;
   /** Hängt einen Beleg an eine soeben gebuchte Buchung an (nur bei neuer Buchung). */
   onBelegAnhaengen?: (buchungId: number, datei: File) => Promise<void>;
@@ -41,8 +43,8 @@ function ausVorlage(v: Buchung | undefined, jahr: number) {
   };
 }
 
-export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], onSpeichern, onBelegAnhaengen, onAbbrechen, hinweis }: Props) {
-  const [f, setF] = useState(() => ausVorlage(vorlage, jahr));
+export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegung, onSpeichern, onBelegAnhaengen, onAbbrechen, hinweis }: Props) {
+  const [f, setF] = useState(() => ({ ...ausVorlage(vorlage, jahr), ...(vorlage ? {} : (vorbelegung ?? {})) }));
   const [manuell, setManuell] = useState(() => (vorlage ? !istEinfach(vorlage) : false));
   const [zeilen, setZeilen] = useState<ZeileEntwurf[]>(() => (vorlage ? zeilenZuEntwurf(vorlage.zeilen) : [leereZeile('soll'), leereZeile('haben')]));
   const [gewaehlteVorlage, setGewaehlteVorlage] = useState('');
@@ -172,7 +174,8 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], onSpeicher
             <label className="sp-4">Gegenkonto
               <select value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
                 <option value="">– wählen –</option>
-                {konten.filter((k) => k.typ !== 'steuer').map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
+                {/* Steuerkonten bucht die App selbst; nur ein vorbelegtes (z. B. 1780 bei „Zahlung buchen“) bleibt wählbar. */}
+                {konten.filter((k) => k.typ !== 'steuer' || (!vorlage && k.nummer === vorbelegung?.gegenkonto)).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
               </select>
             </label>
             <div className="voll split-vorschau" data-testid="split-vorschau">

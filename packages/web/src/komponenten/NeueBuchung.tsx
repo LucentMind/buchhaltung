@@ -7,11 +7,12 @@ import { BUCHUNGS_KEYS, useKonten, useVorlagen } from '../api/hooks';
 import { useJahr } from '../kontext/JahrKontext';
 import { useMitSperrpruefung } from '../kontext/SperrKontext';
 import { BuchungsMaske } from './BuchungsMaske';
+import type { BuchungVorbelegung } from './buchungHelfer';
 import { Icon } from './shell/Icon';
 import { Schublade } from './ui/Schublade';
 
 /** Erfassung einer neuen Buchung von jeder Seite aus; die Schublade bleibt nach dem Buchen für die nächste offen. */
-export function NeueBuchung({ offen, onSchliessen }: { offen: boolean; onSchliessen: () => void }) {
+export function NeueBuchung({ offen, onSchliessen, vorbelegung = null }: { offen: boolean; onSchliessen: () => void; vorbelegung?: BuchungVorbelegung | null }) {
   const { jahr } = useJahr();
   const { data: konten = [] } = useKonten(true);
   const { data: vorlagen = [] } = useVorlagen();
@@ -48,7 +49,7 @@ export function NeueBuchung({ offen, onSchliessen }: { offen: boolean; onSchlies
 
   return (
     <Schublade titel="Neue Buchung" offen={offen} onSchliessen={schliessen} breit>
-      <BuchungsMaske key={jahr} konten={konten} jahr={jahr} vorlagen={vorlagen} onSpeichern={speichern} onBelegAnhaengen={belegAnhaengen} onAbbrechen={schliessen} hinweis={hinweis} />
+      <BuchungsMaske key={`${jahr}-${JSON.stringify(vorbelegung)}`} konten={konten} jahr={jahr} vorlagen={vorlagen} vorbelegung={vorbelegung} onSpeichern={speichern} onBelegAnhaengen={belegAnhaengen} onAbbrechen={schliessen} hinweis={hinweis} />
     </Schublade>
   );
 }

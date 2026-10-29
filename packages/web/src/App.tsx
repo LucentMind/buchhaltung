@@ -4,6 +4,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useStammdaten } from './api/hooks';
 import { AgentKnopf } from './komponenten/agent/AgentKnopf';
 import { AgentLeiste } from './komponenten/agent/AgentLeiste';
+import { VORBELEGUNG_PARAMETER, vorbelegungAusUrl, type BuchungVorbelegung } from './komponenten/buchungHelfer';
 import { NeueBuchung } from './komponenten/NeueBuchung';
 import { Kopfleiste } from './komponenten/shell/Kopfleiste';
 import { useNavZaehler } from './komponenten/shell/navZaehler';
@@ -34,6 +35,7 @@ export function App() {
   const ort = useLocation();
   const navigate = useNavigate();
   const [neueBuchung, setNeueBuchung] = useState(false);
+  const [vorbelegung, setVorbelegung] = useState<BuchungVorbelegung | null>(null);
   const leiste = useRef<HTMLElement>(null);
   const menueKnopf = useRef<HTMLButtonElement>(null);
   const kopf = useRef<HTMLDivElement>(null);
@@ -52,12 +54,14 @@ export function App() {
     return () => window.removeEventListener('keydown', taste);
   }, [menueOffen]);
 
-  // ?neu=1 (Lesezeichen, Verweise) öffnet die Erfassung auf der aktuellen Seite; der Parameter wird danach entfernt.
+  // ?neu=1 (Lesezeichen, Verweise) öffnet die Erfassung auf der aktuellen Seite, optional vorbelegt; die Parameter werden danach entfernt.
   useEffect(() => {
     const p = new URLSearchParams(ort.search);
     if (p.get('neu') !== '1') return;
+    setVorbelegung(vorbelegungAusUrl(p));
     setNeueBuchung(true);
     p.delete('neu');
+    for (const k of VORBELEGUNG_PARAMETER) p.delete(k);
     const rest = p.toString();
     navigate({ pathname: ort.pathname, search: rest ? `?${rest}` : '' }, { replace: true });
   }, [ort.pathname, ort.search, navigate]);
@@ -71,6 +75,7 @@ export function App() {
       if (ziel?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       e.preventDefault();
+      setVorbelegung(null);
       setNeueBuchung(true);
     };
     window.addEventListener('keydown', taste);
@@ -95,7 +100,7 @@ export function App() {
       {menueOffen && <div className="app-abdeckung" aria-hidden="true" onClick={() => setMenueOffen(false)} />}
       <div className="app-haupt">
         <div ref={kopf} className="app-kopf">
-          <Kopfleiste onMenue={() => setMenueOffen(true)} onBuchung={() => setNeueBuchung(true)} menueOffen={menueOffen} menueRef={menueKnopf} suche={<Suche />} rechts={<AgentKnopf />} />
+          <Kopfleiste onMenue={() => setMenueOffen(true)} onBuchung={() => { setVorbelegung(null); setNeueBuchung(true); }} menueOffen={menueOffen} menueRef={menueKnopf} suche={<Suche />} rechts={<AgentKnopf />} />
         </div>
         <div className="app-koerper">
           <div className="app-rumpf">
@@ -120,7 +125,7 @@ export function App() {
           <AgentLeiste />
         </div>
       </div>
-      <NeueBuchung offen={neueBuchung} onSchliessen={() => setNeueBuchung(false)} />
+      <NeueBuchung offen={neueBuchung} onSchliessen={() => setNeueBuchung(false)} vorbelegung={vorbelegung} />
     </div>
   );
 }

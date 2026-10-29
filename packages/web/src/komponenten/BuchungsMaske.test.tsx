@@ -11,9 +11,18 @@ const konten: Konto[] = [
   { id: 2, nummer: '0027', name: 'EDV-Software', typ: 'aktiv', taxonomiePosition: null, aktiv: true },
   { id: 3, nummer: '4970', name: 'Nebenkosten des Geldverkehrs', typ: 'aufwand', taxonomiePosition: null, aktiv: true },
   { id: 4, nummer: '1360', name: 'Geldtransit', typ: 'aktiv', taxonomiePosition: null, aktiv: true },
+  { id: 5, nummer: '1780', name: 'Umsatzsteuer-Vorauszahlungen', typ: 'steuer', taxonomiePosition: null, aktiv: true },
 ];
 
 describe('BuchungsMaske', () => {
+  it('übernimmt eine Vorbelegung', () => {
+    render(<BuchungsMaske konten={konten} jahr={2026} vorbelegung={{ datum: '2026-04-09', text: 'USt-Vorauszahlung 03/2026', betrag: '19,00', richtung: 'ausgabe', gegenkonto: '1780' }} onSpeichern={async () => {}} />);
+    expect((screen.getByLabelText('Datum') as HTMLInputElement).value).toBe('2026-04-09');
+    expect((screen.getByLabelText('Text') as HTMLInputElement).value).toBe('USt-Vorauszahlung 03/2026');
+    expect((screen.getByLabelText('Betrag brutto') as HTMLInputElement).value).toBe('19,00');
+    expect((screen.getByLabelText('Gegenkonto') as HTMLSelectElement).value).toBe('1780');
+  });
+
   it('zeigt die Split-Vorschau mit Netto und Vorsteuer', () => {
     render(<BuchungsMaske konten={konten} jahr={2025} onSpeichern={async () => {}} />);
     fireEvent.change(screen.getByLabelText('Betrag brutto'), { target: { value: '143,51' } });

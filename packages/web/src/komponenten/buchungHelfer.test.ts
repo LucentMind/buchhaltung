@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Buchung } from '@buchhaltung/shared';
-import { buchungsBetrag, istAbschlussbuchung } from './buchungHelfer';
+import { buchungsBetrag, istAbschlussbuchung, vorbelegungAusUrl, vorbelegungsUrl } from './buchungHelfer';
 
 const buchung = (felder: Partial<Buchung>): Buchung => ({
   id: 1, jahr: 2025, datum: '2025-12-31', belegnummer: 'B-1', text: 'Test', herkunft: 'manuell', abschlussSchritt: null, stornoFuerId: null, notiz: null,
@@ -41,5 +41,19 @@ describe('buchungsBetrag', () => {
       ],
     } satisfies Buchung;
     expect(buchungsBetrag(b)).toBe(21_390);
+  });
+});
+
+describe('Vorbelegung aus der URL', () => {
+  it('liest nur gültige Werte', () => {
+    expect(vorbelegungAusUrl(new URLSearchParams('neu=1&datum=2026-04-09&text=USt-Vorauszahlung%2003%2F2026&betrag=19,00&richtung=ausgabe&gegenkonto=1780'))).toEqual({
+      datum: '2026-04-09', text: 'USt-Vorauszahlung 03/2026', betrag: '19,00', richtung: 'ausgabe', gegenkonto: '1780',
+    });
+    expect(vorbelegungAusUrl(new URLSearchParams('neu=1&datum=gestern&betrag=abc&richtung=quer&gegenkonto=17'))).toBeNull();
+  });
+
+  it('baut den Verweis und behält die übrigen Parameter der Seite', () => {
+    expect(vorbelegungsUrl('/voranmeldung', '?zeitraum=03', { text: 'USt-Vorauszahlung 03/2026', betrag: '19,00', gegenkonto: '1780' }))
+      .toBe('/voranmeldung?zeitraum=03&neu=1&text=USt-Vorauszahlung+03%2F2026&betrag=19%2C00&gegenkonto=1780');
   });
 });
