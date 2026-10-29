@@ -434,8 +434,10 @@ export class Datensicherung {
       try {
         await this.einspielen(einspielen, v.neu, v.manifest.datenbankDatei, join(v.ordner, 'alt'));
       } catch (fehler) {
+        // Der Ordner bleibt liegen (kann noch Daten enthalten), die Vorbereitung gilt aber als verbraucht: neu vorbereiten.
+        this.vorbereitungen.delete(id);
         try {
-          const rueck = join(v.ordner, 'rueckfall');
+          const rueck = join(v.ordner, `rueckfall-${randomBytes(4).toString('hex')}`);
           const m = await entpacke(join(this.opt.datenOrdner, ...sicher.split('/')), join(rueck, 'neu'));
           await this.einspielen(einspielen, join(rueck, 'neu'), m.datenbankDatei, join(rueck, 'alt'));
         } catch (fehler2) {

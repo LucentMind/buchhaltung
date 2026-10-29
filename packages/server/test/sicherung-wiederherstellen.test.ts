@@ -80,6 +80,26 @@ describe('Wiederherstellen', () => {
     expect(s.wartung).toBe(false);
   });
 
+  it('verbraucht die Vorbereitung bei Fehlschlag, ohne den Ordner zu löschen', async () => {
+    const s = dienst(u);
+    const echt = s.einspielen;
+    let erster = true;
+    s.einspielen = async (k: Einspielen, neu: string, dbDatei: string, alt: string) => {
+      if (erster) {
+        erster = false;
+        throw new Error('kaputt');
+      }
+      return echt(k, neu, dbDatei, alt);
+    };
+    const v = await s.vorbereitenAusZiel(archiv);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toThrow('der vorherige Stand ist wieder eingespielt');
+    expect(s.wartung).toBe(false);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN', status: 404 });
+    expect(s.wartung).toBe(false);
+    expect(existsSync(join(u.datenOrdner, '.wiederherstellung', v.id))).toBe(true);
+    expect(anzahlBuchungen(u.db)).toBe(2);
+  });
+
   it('bleibt im Wartungsmodus, wenn auch der Rückfall scheitert', async () => {
     const s = dienst(u);
     s.einspielen = async () => { throw new Error('kaputt'); };
