@@ -32,6 +32,33 @@ describe('Rechnungskorrektur', () => {
     await ctx.app.inject({ method: 'PUT', url: `/api/rechnungen/${k.id}`, payload: { kundeId: 1, rechnungsdatum: '2026-11-05', leistungVon: '2026-10-01', preisart: 'netto', positionen: pos } });
     expect((await post(`/api/rechnungen/${k.id}/festschreiben`)).statusCode).toBe(400);
   });
+
+  const korrigiere = async (rid: number, positionen: object[]) => {
+    const k = (await post(`/api/rechnungen/${rid}/korrektur`)).json();
+    const res = await ctx.app.inject({ method: 'PUT', url: `/api/rechnungen/${k.id}`, payload: { kundeId: 1, rechnungsdatum: '2026-11-05', leistungVon: '2026-10-01', preisart: 'netto', positionen } });
+    expect(res.statusCode, res.body).toBe(200);
+    return k.id as number;
+  };
+  const pos = (preisCent: number, steuersatz: 7 | 19) => ({ text: 'Nachlass', mengeMilli: 1000, preisCent, steuersatz, erloeskonto: steuersatz === 7 ? '8300' : '8400' });
+
+  it('lehnt einen Steuersatz ab, den die Ursprungsrechnung nicht hat (auch nach Teilzahlung)', async () => {
+    const r = await festeRechnung();
+    expect((await post(`/api/rechnungen/${r.id}/zahlungen`, { art: 'erfassen', finanzkonto: '1200', datum: '2026-11-10', betragCent: 50_000 })).statusCode).toBe(201);
+    const kid = await korrigiere(r.id, [pos(10_000, 7)]);
+    const b = (await post(`/api/rechnungen/${kid}/berechnen`)).json();
+    expect(b.befunde).toContainEqual(expect.objectContaining({ feld: 'summe', text: 'Die Rechnung R-00012 enthält keine Positionen mit 7 % – eine Korrektur kann nur vorhandene Steuersätze mindern' }));
+    expect((await post(`/api/rechnungen/${kid}/festschreiben`)).statusCode).toBe(400);
+  });
+
+  it('lehnt je Satz mehr ab, als nach früheren Korrekturen noch korrigierbar ist', async () => {
+    const r = await festeRechnung();
+    expect((await post(`/api/rechnungen/${(await korrigiere(r.id, [pos(100_000, 19)]))}/festschreiben`)).statusCode).toBe(200);
+    const zuViel = await korrigiere(r.id, [pos(30_001, 19)]);
+    const b = (await post(`/api/rechnungen/${zuViel}/berechnen`)).json();
+    expect(b.befunde).toContainEqual(expect.objectContaining({ feld: 'summe', text: 'Die Korrektur übersteigt bei 19 % den noch korrigierbaren Nettobetrag der Rechnung R-00012 (300,00 €)' }));
+    const passt = await korrigiere(r.id, [pos(30_000, 19)]);
+    expect((await post(`/api/rechnungen/${passt}/festschreiben`)).statusCode).toBe(200);
+  });
 });
 
 describe('Storno', () => {

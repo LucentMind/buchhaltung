@@ -97,6 +97,15 @@ export class Rechnungen {
       const ursprung = holeRow(this.db, row.bezug_id);
       const bisher = (this.db.prepare(`SELECT COALESCE(SUM(brutto_cent), 0) AS s FROM rechnung WHERE art = 'korrektur' AND bezug_id = ? AND status = 'festgeschrieben' AND id <> ?`).get(ursprung.id, id) as { s: number }).s;
       if (s.bruttoCent > ursprung.brutto_cent - bisher) befunde.push({ feld: 'summe', text: `Die Korrektur übersteigt den noch korrigierbaren Betrag der Rechnung ${ursprung.nummer}`, ziel: 'rechnung' });
+      // Je Satz: sonst bliebe die Steuer eines fremden oder schon ausgeschöpften Satzes unerklärt
+      const rest = new Map(steuerZeilen(this.db, ursprung).map((z) => [z.satz, z.nettoCent]));
+      const frueher = this.db.prepare(`SELECT * FROM rechnung WHERE art = 'korrektur' AND bezug_id = ? AND status = 'festgeschrieben' AND id <> ?`).all(ursprung.id, id) as RechnungRow[];
+      for (const k of frueher) for (const z of steuerZeilen(this.db, k)) rest.set(z.satz, (rest.get(z.satz) ?? 0) - z.nettoCent);
+      for (const z of s.steuer) {
+        const frei = rest.get(z.satz);
+        if (frei === undefined) befunde.push({ feld: 'summe', text: `Die Rechnung ${ursprung.nummer} enthält keine Positionen mit ${z.satz} % – eine Korrektur kann nur vorhandene Steuersätze mindern`, ziel: 'rechnung' });
+        else if (z.nettoCent > frei) befunde.push({ feld: 'summe', text: `Die Korrektur übersteigt bei ${z.satz} % den noch korrigierbaren Nettobetrag der Rechnung ${ursprung.nummer} (${formatEuro(Math.max(frei, 0))})`, ziel: 'rechnung' });
+      }
     }
     return { ...s, befunde, naechsteNummer: vorschauNummer(this.db, 'rechnung', jahr) };
   }
