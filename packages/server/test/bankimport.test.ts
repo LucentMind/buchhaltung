@@ -12,7 +12,7 @@ import { Bankimport, dekodiere, erkenneCsv, leseKontoauszugSalden, letzterKontoa
 import { Buchungen } from '../src/dienste/buchungen';
 import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
 import { leseKlaerung } from '../src/dienste/klaerung';
-import { ValidierungsFehler } from '../src/fehler';
+import { KonfliktFehler, ValidierungsFehler } from '../src/fehler';
 import { testDb } from './helfer';
 
 const CSV =
@@ -59,7 +59,7 @@ describe('Bankimport', () => {
     const p = bankimport.profilErstellen(profilEingabe);
     expect(p).toMatchObject({ id: 1, name: 'Beispielbank', trennzeichen: ';', spalteEmpfaenger: 'Empfänger' });
     expect(bankimport.profile()).toHaveLength(1);
-    expect(() => bankimport.profilErstellen(profilEingabe)).toThrow(/bereits/);
+    expect(() => bankimport.profilErstellen(profilEingabe)).toThrow(KonfliktFehler);
     expect(bankimport.profilAendern(p.id, { ...profilEingabe, name: 'Beispielbank Giro' }).name).toBe('Beispielbank Giro');
     bankimport.profilLoeschen(p.id);
     expect(bankimport.profile()).toEqual([]);

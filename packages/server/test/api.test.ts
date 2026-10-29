@@ -142,7 +142,8 @@ describe('API Konten, Auswertungen, Dashboard', () => {
     const neu = await app.inject({ method: 'POST', url: '/api/konten', payload: { nummer: '4200', name: 'Raumkosten', typ: 'aufwand' } });
     expect(neu.statusCode).toBe(201);
     const doppelt = await app.inject({ method: 'POST', url: '/api/konten', payload: { nummer: '4200', name: 'Raumkosten', typ: 'aufwand' } });
-    expect(doppelt.statusCode).toBe(400);
+    expect(doppelt.statusCode).toBe(409);
+    expect(doppelt.json().fehler.code).toBe('KONFLIKT');
     const geaendert = await app.inject({ method: 'PUT', url: '/api/konten/4200', payload: { nummer: '4200', name: 'Miete', typ: 'aufwand', aktiv: false } });
     expect(geaendert.json()).toMatchObject({ name: 'Miete', aktiv: false });
     const aktive = await app.inject({ method: 'GET', url: '/api/konten?aktiv=1' });

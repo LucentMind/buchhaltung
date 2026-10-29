@@ -15,7 +15,7 @@ import {
   type Trennzeichen,
 } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
-import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import { entgeltAusText, gegenparteiSchluessel, kurztext, landVorschlag, textTeile, zusammenziehen } from './bankimportText';
 import type { Buchungen } from './buchungen';
 import { schreibeKlaerung } from './klaerung';
@@ -406,7 +406,7 @@ export class Bankimport {
 
   private pruefeNameFrei(name: string, ausserId: number | null): void {
     const t = this.db.prepare('SELECT id FROM bankimport_profil WHERE name = ?').get(name) as { id: number } | undefined;
-    if (t && t.id !== ausserId) throw new ValidierungsFehler(`Profil „${name}“ existiert bereits`);
+    if (t && t.id !== ausserId) throw new KonfliktFehler(`Profil „${name}“ existiert bereits`);
   }
 }
 

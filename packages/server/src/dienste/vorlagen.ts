@@ -1,6 +1,6 @@
 import type { Vorlage, VorlageEingabe } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
-import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 
 interface Row {
   id: number;
@@ -56,7 +56,7 @@ function ids(db: Db, e: VorlageEingabe): { gegen: number; finanz: number; schlue
 
 function pruefeNameFrei(db: Db, name: string, ausserId: number | null): void {
   const t = db.prepare('SELECT id FROM vorlage WHERE name = ?').get(name) as { id: number } | undefined;
-  if (t && t.id !== ausserId) throw new ValidierungsFehler(`Vorlage „${name}“ existiert bereits`);
+  if (t && t.id !== ausserId) throw new KonfliktFehler(`Vorlage „${name}“ existiert bereits`);
 }
 
 export function erstelleVorlage(db: Db, e: VorlageEingabe): Vorlage {

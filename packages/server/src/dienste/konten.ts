@@ -9,7 +9,7 @@ import {
   type KontoEingabe,
 } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
-import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 
 interface KontoRow {
   id: number;
@@ -45,7 +45,7 @@ export function leseKonten(db: Db, nurAktive = false): Konto[] {
 }
 
 export function kontoAnlegen(db: Db, e: KontoEingabe): Konto {
-  if (hole(db, e.nummer)) throw new ValidierungsFehler(`Konto ${e.nummer} existiert bereits`);
+  if (hole(db, e.nummer)) throw new KonfliktFehler(`Konto ${e.nummer} existiert bereits`);
   db.prepare('INSERT INTO konto (nummer, name, typ, taxonomie_position, aktiv) VALUES (?, ?, ?, ?, ?)').run(e.nummer, e.name, e.typ, e.taxonomiePosition, e.aktiv ? 1 : 0);
   return mapKonto(hole(db, e.nummer)!);
 }

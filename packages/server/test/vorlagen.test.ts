@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { aendereVorlage, erstelleVorlage, holeVorlage, leseVorlagen, loescheVorlage, vorlageVorschlag } from '../src/dienste/vorlagen';
-import { ValidierungsFehler } from '../src/fehler';
+import { KonfliktFehler, ValidierungsFehler } from '../src/fehler';
 import { testDb } from './helfer';
 
 describe('Vorlagen', () => {
@@ -17,7 +17,7 @@ describe('Vorlagen', () => {
     const db = testDb();
     const v = erstelleVorlage(db, { name: 'Versicherung', textMuster: 'Haftpflicht', gegenkonto: '4360', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'versicherung' });
     expect(v).toMatchObject({ id: 7, name: 'Versicherung', gegenkontoName: 'Versicherungen' });
-    expect(() => erstelleVorlage(db, { ...v, name: 'Bankgebühren' })).toThrow(/bereits/);
+    expect(() => erstelleVorlage(db, { ...v, name: 'Bankgebühren' })).toThrow(KonfliktFehler);
     expect(() => erstelleVorlage(db, { ...v, name: 'x', gegenkonto: '9999' })).toThrow(ValidierungsFehler);
     expect(aendereVorlage(db, v.id, { ...v, textMuster: 'Betriebshaftpflicht' }).textMuster).toBe('Betriebshaftpflicht');
     loescheVorlage(db, v.id);

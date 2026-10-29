@@ -59,12 +59,13 @@ export function parseCsv(text: string, trennzeichen: Trennzeichen): string[][] {
     } else if (c === trennzeichen) {
       zeile.push(feld);
       feld = '';
-    } else if (c === '\n') {
+    } else if (c === '\n' || c === '\r') {
       zeile.push(feld);
       zeilen.push(zeile);
       zeile = [];
       feld = '';
-    } else if (c !== '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+    } else {
       feld += c;
     }
   }
@@ -89,7 +90,9 @@ export function parseCsvBetrag(eingabe: string, dezimaltrenner: Dezimaltrenner):
   if (!muster.test(s)) throw new Error(`Ungültiger Betrag: ${eingabe}`);
   const normal = dezimaltrenner === ',' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   // `+ 0` normalisiert -0 (z. B. bei „-0,00“) zu 0.
-  return Math.round(Number(normal) * 100) * (negativ ? -1 : 1) + 0;
+  const cent = Math.round(Number(normal) * 100) * (negativ ? -1 : 1) + 0;
+  if (!Number.isSafeInteger(cent)) throw new Error(`Betrag zu groß: ${eingabe}`);
+  return cent;
 }
 
 export function parseCsvDatum(eingabe: string, format: Datumsformat): string {

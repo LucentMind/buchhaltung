@@ -307,7 +307,7 @@ export class Abschluss {
     const bj = this.buchungsJahr(jahr, schritt);
     if (!optionen.sperreUmgehen) this.jahre.pruefeSchreibzugriff(bj);
     return this.db.transaction(() => {
-      for (const b of this.vorhandene(jahr, schritt)) this.buchungen.loeschenAbschlussbuchung(b.id);
+      for (const b of this.vorhandene(jahr, schritt)) this.buchungen.loeschenAbschlussbuchung(b.id, optionen);
       return soll.map((s) =>
         this.buchungen.erstellen({ art: 'manuell', datum: s.datum, text: s.text, zeilen: s.zeilen, ...(s.notiz ? { notiz: s.notiz } : {}) }, herkunft, schritt, optionen),
       );

@@ -39,3 +39,10 @@ export class AbschlussbuchungFehler extends AppFehler {
     this.name = 'AbschlussbuchungFehler';
   }
 }
+
+export class KonfliktFehler extends AppFehler {
+  constructor(nachricht: string) {
+    super('KONFLIKT', nachricht, 409);
+    this.name = 'KonfliktFehler';
+  }
+}

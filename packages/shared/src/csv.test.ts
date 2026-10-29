@@ -63,3 +63,12 @@ describe('parseCsvDatum', () => {
     expect(() => parseCsvDatum('2025-02-28', 'TT.MM.JJJJ')).toThrow(/Ungültiges Datum/);
   });
 });
+
+describe('CSV Randfälle', () => {
+  it('einzelnes \r trennt Zeilen; zu große Beträge werfen', () => {
+    expect(parseCsv('a;b\r1;2\r', ';')).toEqual([['a', 'b'], ['1', '2']]);
+    expect(parseCsv('a;b\r\n1;2\r\n', ';')).toEqual([['a', 'b'], ['1', '2']]);
+    expect(parseCsv('a;"x\ry"\r', ';')).toEqual([['a', 'x\ry']]);
+    expect(() => parseCsvBetrag('99999999999999999,00', ',')).toThrow(/zu groß/);
+  });
+});

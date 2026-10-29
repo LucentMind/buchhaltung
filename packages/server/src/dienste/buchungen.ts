@@ -161,13 +161,17 @@ export class Buchungen {
     this.loeschenIntern(vorher, begruendung);
   }
 
-  /** Löscht eine Abschlussbuchung; nur der Abschlussablauf ruft das beim Ersetzen eines Schritts auf. Die Jahressperre gilt weiter. */
-  loeschenAbschlussbuchung(id: number): void {
-    this.loeschenIntern(this.hole(id));
+  /** Löscht eine Abschlussbuchung; nur der Abschlussablauf ruft das beim Ersetzen eines Schritts auf. sperreUmgehen nur für die Ergebnisübernahme. */
+  loeschenAbschlussbuchung(id: number, optionen: ErstellOptionen = {}): void {
+    const vorher = this.hole(id);
+    if (vorher.herkunft !== 'abschluss' && !istAbschlussSchritt(vorher.abschlussSchritt)) {
+      throw new ValidierungsFehler(`Buchung ${vorher.belegnummer} ist keine Abschlussbuchung`);
+    }
+    this.loeschenIntern(vorher, undefined, optionen.sperreUmgehen);
   }
 
-  private loeschenIntern(vorher: Buchung, begruendung?: string): void {
-    const gj = this.jahre.pruefeSchreibzugriff(vorher.jahr);
+  private loeschenIntern(vorher: Buchung, begruendung?: string, sperreUmgehen = false): void {
+    const gj = sperreUmgehen ? this.jahre.sicherstellen(vorher.jahr) : this.jahre.pruefeSchreibzugriff(vorher.jahr);
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM buchung WHERE id = ?').run(vorher.id);
       if (gj.status !== 'offen' || begruendung) {
