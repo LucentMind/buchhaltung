@@ -4,6 +4,9 @@ import type { AnhangInfo } from './port';
 export const SEITEN: Record<string, string> = {
   '/': 'Dashboard',
   '/buchen': 'Buchen',
+  '/rechnungen': 'Rechnungen',
+  '/offene-posten': 'Offene Posten',
+  '/kunden-artikel': 'Kunden & Artikel',
   '/bank-import': 'Bank-Import',
   '/konten': 'Konten',
   '/anlagen': 'Anlagen',

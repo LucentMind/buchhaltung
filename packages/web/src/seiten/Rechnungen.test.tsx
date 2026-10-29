@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { RechnungKopf } from '@buchhaltung/shared';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { huelle, stubApi } from '../test/attrappen';
 import { Rechnungen } from './Rechnungen';
@@ -53,5 +53,30 @@ describe('Seite Rechnungen', () => {
     expect(geloescht()).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
     await waitFor(() => expect(geloescht()).toBe(1));
+  });
+
+  it('erfasst einen Altposten aus der Schublade und bucht erst nach Bestätigung', async () => {
+    const api = stubApi({
+      '/rechnungen/altposten': { ...kopf({ id: 5, art: 'altposten', nummer: 'R-00007' }), kaeuferreferenz: null, kopftext: '', fusstext: null, zahlungstext: null, positionen: [], steuer: [], zuordnungen: [], mahnungen: [], dateiSha256: null, sichtkopieSha256: null },
+      '/rechnungen/5': { ...kopf({ id: 5, art: 'altposten', nummer: 'R-00007' }), kaeuferreferenz: null, kopftext: '', fusstext: null, zahlungstext: null, positionen: [], steuer: [], zuordnungen: [], mahnungen: [], dateiSha256: null, sichtkopieSha256: null },
+      '/rechnungen': [],
+      '/kunden': [{ id: 1, nummer: 'K-00001', name: 'Kundenfirma GmbH', typ: 'unternehmen', format: 'zugferd', aktiv: true }],
+      '/artikel': [],
+    });
+    const gepostet = () => (api.mock.calls as unknown[][]).filter((c) => c[0] === '/api/rechnungen/altposten' && (c[1] as RequestInit | undefined)?.method === 'POST').length;
+    render(huelle(<Rechnungen />, { pfad: '/rechnungen' }));
+    const knopf = (await screen.findByRole('button', { name: 'Altposten erfassen' })) as HTMLButtonElement;
+    await waitFor(() => expect(knopf.disabled).toBe(false));
+    fireEvent.click(knopf);
+    const dialog = await screen.findByRole('dialog', { name: 'Altposten erfassen' });
+    fireEvent.change(within(dialog).getByLabelText('Rechnungsnummer'), { target: { value: 'R-00007' } });
+    fireEvent.change(within(dialog).getByLabelText('Rechnungsdatum'), { target: { value: '2025-12-15' } });
+    fireEvent.change(within(dialog).getByLabelText('Leistung von'), { target: { value: '2025-12-01' } });
+    fireEvent.change(within(dialog).getByLabelText('Fällig am'), { target: { value: '2025-12-29' } });
+    fireEvent.change(within(dialog).getByLabelText('Netto 19 %'), { target: { value: '100' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Altposten speichern' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buchen' }));
+    await waitFor(() => expect(gepostet()).toBe(1));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Altposten erfassen' })).toBeNull());
   });
 });

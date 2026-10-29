@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
 export interface Kontostand { konto: string; name: string; saldoCent: number }
-export interface Dashboard { jahr: number; kontostaende: Kontostand[]; ergebnisCent: number; jahre: Geschaeftsjahr[]; offeneKlaerungen: number; belegeImEingang: number; pruefungen: { fehler: number; hinweise: number }; abschlussFehler: number; ergebnisuebernahmeJahre: number[] }
+export interface Dashboard { jahr: number; kontostaende: Kontostand[]; ergebnisCent: number; jahre: Geschaeftsjahr[]; offeneKlaerungen: number; belegeImEingang: number; ueberfaelligeRechnungen: { anzahl: number; summeCent: number }; pruefungen: { fehler: number; hinweise: number }; abschlussFehler: number; ergebnisuebernahmeJahre: number[] }
 export interface SaldenlisteZeile { konto: string; name: string; typ: Konto['typ']; ebCent: number; sollCent: number; habenCent: number; saldoCent: number }
 export interface KontenblattZeile { buchungId: number; datum: string; belegnummer: string; text: string; sollCent: number; habenCent: number; laufendCent: number }
 export interface Kontenblatt { konto: string; name: string; typ: Konto['typ']; ebCent: number; zeilen: KontenblattZeile[]; schlussCent: number }

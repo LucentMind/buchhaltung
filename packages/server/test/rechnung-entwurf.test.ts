@@ -42,4 +42,20 @@ describe('Entwürfe', () => {
     expect((await ctx.app.inject({ method: 'GET', url: '/api/rechnungen?status=entwurf' })).json()).toHaveLength(1);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/rechnungen?status=offen' })).json()).toHaveLength(0);
   });
+
+  it('Buchungsbezug für das Journal', async () => {
+    const r = await entwurf(ctx.app);
+    const f = (await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${r.id}/festschreiben` })).json();
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/rechnungen/buchungsbezug?jahr=2026' })).json()).toEqual([{ buchungId: f.buchungId, rechnungId: f.id, nummer: 'R-00012' }]);
+  });
+
+  it('Buchungsbezug enthält auch Zahlungsbuchungen und filtert nach Jahr', async () => {
+    const r = await entwurf(ctx.app);
+    const f = (await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${r.id}/festschreiben` })).json();
+    await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${f.id}/zahlungen`, payload: { art: 'erfassen', finanzkonto: '1200', datum: '2026-11-10', betragCent: f.bruttoCent } });
+    const bezug = (await ctx.app.inject({ method: 'GET', url: '/api/rechnungen/buchungsbezug?jahr=2026' })).json();
+    expect(bezug).toHaveLength(2);
+    expect(bezug.every((x: { rechnungId: number; nummer: string }) => x.rechnungId === f.id && x.nummer === 'R-00012')).toBe(true);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/rechnungen/buchungsbezug?jahr=2025' })).json()).toEqual([]);
+  });
 });

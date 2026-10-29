@@ -6,6 +6,7 @@ import { api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useAnpassungsvorschlag, useEinstellungen, useGeschaeftsjahre, useKonten, useStammdaten, useVorlagen } from '../api/hooks';
 import { AssistentEinstellungen } from '../komponenten/agent/AssistentEinstellungen';
 import { BelegeingangEinstellungen } from '../komponenten/belegeingang/BelegeingangEinstellungen';
+import { RechnungEinstellungKarte } from '../komponenten/rechnung/RechnungEinstellungKarte';
 import { Datensicherung } from '../komponenten/sicherung/Datensicherung';
 import { datumDe } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
@@ -18,7 +19,7 @@ import { VorlagenVerwaltung } from '../komponenten/VorlagenVerwaltung';
 import { useJahr } from '../kontext/JahrKontext';
 import { useMitSperrpruefung } from '../kontext/SperrKontext';
 
-const BEREICHE = [['firma', 'Firma und Steuern'], ['ebilanz', 'E-Bilanz-Zuordnung'], ['vorlagen', 'Vorlagen'], ['assistent', 'Assistent'], ['belegeingang', 'Belegeingang'], ['sicherung', 'Datensicherung'], ['import', 'Import und Migration']] as const;
+const BEREICHE = [['firma', 'Firma und Steuern'], ['rechnungen', 'Rechnungen'], ['ebilanz', 'E-Bilanz-Zuordnung'], ['vorlagen', 'Vorlagen'], ['assistent', 'Assistent'], ['belegeingang', 'Belegeingang'], ['sicherung', 'Datensicherung'], ['import', 'Import und Migration']] as const;
 type Bereich = (typeof BEREICHE)[number][0];
 const istBereich = (w: string | null): w is Bereich => BEREICHE.some(([b]) => b === w);
 
@@ -115,6 +116,12 @@ export function Einstellungen() {
             <section className="karte">
               <div className="karte-kopf"><h2>Firma, Register und Steuerparameter</h2></div>
               {stammdaten && steuerParameter ? <StammdatenFormular stammdaten={stammdaten} einstellungen={steuerParameter} onSpeichern={stammdatenSpeichern} /> : <p>Lade …</p>}
+            </section>
+          )}
+          {bereich === 'rechnungen' && (
+            <section className="karte">
+              <div className="karte-kopf"><h2>Rechnungen</h2></div>
+              <RechnungEinstellungKarte />
             </section>
           )}
           {bereich === 'ebilanz' && <TaxonomieZuordnung jahr={jahr} />}

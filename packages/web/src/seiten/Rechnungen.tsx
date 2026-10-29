@@ -1,10 +1,11 @@
-import { formatEuro, type RechnungBerechnung, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
+import { formatEuro, type AltpostenEingabe, type RechnungBerechnung, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiFehler } from '../api/client';
 import { BUCHUNGS_KEYS, useStammdaten } from '../api/hooks';
 import { RECHNUNGS_KEYS, rechnungenApi, useArtikel, useKunden, useRechnung, useRechnungen } from '../api/rechnungen';
 import { datumDe, heuteIso } from '../komponenten/anzeige';
+import { AltpostenFormular } from '../komponenten/rechnung/AltpostenFormular';
 import { BestaetigenDialog } from '../komponenten/rechnung/BestaetigenDialog';
 import { FestschreibenDialog } from '../komponenten/rechnung/FestschreibenDialog';
 import { RechnungAnsicht } from '../komponenten/rechnung/RechnungAnsicht';
@@ -34,6 +35,7 @@ export function Rechnungen() {
   const [dialog, setDialog] = useState<RechnungBerechnung | null>(null);
   const [loeschen, setLoeschen] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
+  const [altposten, setAltposten] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const { data: liste = [] } = useRechnungen(filter === 'alle' ? undefined : filter);
   const { data: kunden = [] } = useKunden();
@@ -57,6 +59,21 @@ export function Rechnungen() {
       await aktualisieren();
     }
   };
+  /** Altposten anlegen: bei gesperrtem Jahr mit Entsperr-Dialog; andere Fehler zeigt das Formular. */
+  const altpostenSpeichern = async (e: AltpostenEingabe) => {
+    let r: RechnungDetail;
+    try {
+      r = await mitSperrpruefung(() => rechnungenApi.altposten(e));
+    } catch (err) {
+      if (err instanceof ApiFehler && (err.code === 'JAHR_GESPERRT' || err.code === 'DIALOG_OFFEN')) return;
+      throw err;
+    } finally {
+      await aktualisieren();
+    }
+    setAltposten(false);
+    setFehler(null);
+    setOffen(r.id);
+  };
   const schliessen = () => { setOffen(null); setDialog(null); setLoeschen(false); setFehler(null); };
   const heute = heuteIso();
   const meldung = fehler && <p role="alert">{fehler}</p>;
@@ -64,6 +81,7 @@ export function Rechnungen() {
   return (
     <section className="seite-stapel">
       <Seitenkopf bereich="Laufend" titel="Rechnungen">
+        <button type="button" className="sekundaer" disabled={kunden.length === 0} onClick={() => setAltposten(true)}>Altposten erfassen</button>
         <button type="button" disabled={kunden.length === 0} onClick={() => { setFehler(null); setOffen('neu'); }}>Neue Rechnung</button>
       </Seitenkopf>
       {kunden.length === 0 && <p className="meldung">Zuerst unter „Kunden &amp; Artikel“ einen Kunden anlegen.</p>}
@@ -105,6 +123,9 @@ export function Rechnungen() {
         {detail && detail.status !== 'entwurf' && (
           <RechnungAnsicht r={detail} kunde={kunden.find((k) => k.id === detail.kundeId)} firma={stammdaten?.firma ?? ''} heute={heute} onAktion={aktion} />
         )}
+      </Schublade>
+      <Schublade titel="Altposten erfassen" offen={altposten} onSchliessen={() => setAltposten(false)}>
+        <AltpostenFormular kunden={kunden} onSpeichern={altpostenSpeichern} onAbbrechen={() => setAltposten(false)} />
       </Schublade>
       {loeschen && detail && (
         <BestaetigenDialog titel="Entwurf löschen" bestaetigenText="Löschen" onAbbrechen={() => setLoeschen(false)}

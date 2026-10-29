@@ -1,5 +1,5 @@
 export const SEITEN_ROUTEN: Record<string, string> = {
-  Dashboard: '/', Buchen: '/buchen', 'Bank-Import': '/bank-import', Konten: '/konten', Anlagen: '/anlagen', Auswertungen: '/auswertungen',
+  Dashboard: '/', Buchen: '/buchen', Rechnungen: '/rechnungen', 'Offene Posten': '/offene-posten', 'Kunden & Artikel': '/kunden-artikel', 'Bank-Import': '/bank-import', Konten: '/konten', Anlagen: '/anlagen', Auswertungen: '/auswertungen',
   Abschluss: '/abschluss', Exporte: '/exporte', ELSTER: '/elster', Protokoll: '/protokoll', Einstellungen: '/einstellungen',
 };
 

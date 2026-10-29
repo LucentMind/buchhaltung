@@ -1,4 +1,4 @@
-import { formatEuro, letzterTagImMonat, type RechnungEntwurf, type Zahlstatus } from '@buchhaltung/shared';
+import { formatEuro, letzterTagImMonat, parseBetrag, type RechnungEntwurf, type Zahlstatus } from '@buchhaltung/shared';
 import { datumDe } from '../anzeige';
 
 export const ZAHLSTATUS_TEXT: Record<Zahlstatus, string> = { entwurf: 'Entwurf', offen: 'offen', teilbezahlt: 'teilweise bezahlt', bezahlt: 'bezahlt', ausgebucht: 'ausgebucht', storniert: 'storniert' };
@@ -40,3 +40,10 @@ export function mengeLesen(eingabe: string): number | null {
   else return null;
   return Math.round(Number(zahl) * 1000);
 }
+
+export const preisAnzeige = (cent: number): string => (cent / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Liest einen Betrag in Cent; nicht lesbare Eingaben ergeben null (für `ZahlFeld`). */
+export const preisLesen = (text: string): number | null => {
+  try { return parseBetrag(text); } catch { return null; }
+};

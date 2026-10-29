@@ -5,7 +5,7 @@ import type {
 import { useQuery } from '@tanstack/react-query';
 import { api, apiUpload } from './client';
 
-export const RECHNUNGS_KEYS = ['rechnungen', 'rechnung', 'kunden', 'artikel', 'rechnung-einstellungen', 'offene-posten'] as const;
+export const RECHNUNGS_KEYS = ['rechnungen', 'rechnung', 'kunden', 'artikel', 'rechnung-einstellungen', 'offene-posten', 'rechnungsbezug'] as const;
 
 export interface MahnVorschlag { stufe: 1 | 2 | 3; datum: string; frist: string; text: string; offenCent: number; warnung: string | null }
 
@@ -39,6 +39,7 @@ export const rechnungenApi = {
   letzteNummer: (kreis: 'rechnung' | 'kunde', letzte: number) => api<void>('/rechnung-einstellungen/letzte-nummer', { method: 'PUT', json: { kreis, letzte } }),
   logoHochladen: (datei: File) => { const f = new FormData(); f.append('datei', datei); return apiUpload<void>('/rechnung-einstellungen/logo', f, 'PUT'); },
   logoEntfernen: () => api<void>('/rechnung-einstellungen/logo', { method: 'DELETE' }),
+  buchungsbezug: (jahr: number) => api<{ buchungId: number; rechnungId: number; nummer: string }[]>(`/rechnungen/buchungsbezug?jahr=${jahr}`),
   offenePosten: (stichtag?: string, nurUeberfaellig = false) => api<OffenerPosten[]>(`/offene-posten?${new URLSearchParams({ ...(stichtag ? { stichtag } : {}), ...(nurUeberfaellig ? { ueberfaellig: '1' } : {}) })}`),
 };
 
@@ -48,3 +49,4 @@ export const useKunden = () => useQuery({ queryKey: ['kunden'], queryFn: rechnun
 export const useArtikel = () => useQuery({ queryKey: ['artikel'], queryFn: rechnungenApi.artikel });
 export const useRechnungEinstellungen = () => useQuery({ queryKey: ['rechnung-einstellungen'], queryFn: rechnungenApi.einstellungen });
 export const useOffenePosten = (stichtag?: string, nurUeberfaellig = false) => useQuery({ queryKey: ['offene-posten', stichtag ?? 'heute', nurUeberfaellig], queryFn: () => rechnungenApi.offenePosten(stichtag, nurUeberfaellig) });
+export const useRechnungsbezug = (jahr: number) => useQuery({ queryKey: ['rechnungsbezug', jahr], queryFn: () => rechnungenApi.buchungsbezug(jahr) });

@@ -1,15 +1,10 @@
-import { EINHEITEN, formatEuro, parseBetrag, type Artikel, type EinheitCode, type Kunde, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
+import { EINHEITEN, formatEuro, type Artikel, type EinheitCode, type Kunde, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
 import { useState } from 'react';
-import { ganzerMonat, mengeAnzeige, mengeLesen } from './rechnungHelfer';
+import { ganzerMonat, mengeAnzeige, mengeLesen, preisAnzeige, preisLesen } from './rechnungHelfer';
 import { ZahlFeld } from './ZahlFeld';
 
 type Position = RechnungEntwurf['positionen'][number];
 const leerePosition = (): Position => ({ artikelId: null, text: '', mengeMilli: 1000, einheit: 'C62', preisCent: 0, steuersatz: 19, befreiungsgrund: '', erloeskonto: '8400' });
-
-const preisAnzeige = (cent: number) => (cent / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const preisLesen = (text: string): number | null => {
-  try { return parseBetrag(text); } catch { return null; }
-};
 
 interface Props {
   start: RechnungEntwurf;
