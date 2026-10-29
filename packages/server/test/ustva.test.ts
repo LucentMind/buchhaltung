@@ -88,4 +88,13 @@ describe('Zeitraum', () => {
     expect(h.warnungen).toContain('Sondervorauszahlung gebucht 100,00 € (Konto 1781), festgesetzt 123,00 €');
     expect(ustvaHilfe(db, 2026, '11').kennzahlen['39']).toBeUndefined();
   });
+
+  it('warnt im Dezember auch, wenn die Sondervorauszahlung gebucht, aber nicht eingetragen ist', () => {
+    schreibeUstvaEinstellung(db, 2026, { zeitraum: 'monat', dauerfrist: true, svzCent: null }, JETZT);
+    expect(ustvaHilfe(db, 2026, '12').warnungen.filter((w) => w.includes('Sondervorauszahlung'))).toEqual([]);
+    buchungen.erstellen({ art: 'einfach', vorlageId: null, datum: '2026-02-10', text: 'SVZ', richtung: 'ausgabe', bruttoCent: 10_000, finanzkonto: '1200', gegenkonto: '1781', steuerschluessel: 'KEIN' });
+    const h = ustvaHilfe(db, 2026, '12');
+    expect(h.kennzahlen['39']).toBeUndefined();
+    expect(h.warnungen).toContain('Sondervorauszahlung gebucht 100,00 € (Konto 1781), festgesetzt nicht eingetragen');
+  });
 });

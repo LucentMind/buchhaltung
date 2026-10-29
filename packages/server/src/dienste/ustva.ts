@@ -68,9 +68,10 @@ export function ustvaHilfe(db: Db, jahr: number, zeitraum: UstvaZeitraum): Ustva
   // Kz 39 nur in der Dezember-Voranmeldung (bei vierteljährlicher Abgabe gibt es keine Sondervorauszahlung).
   const abzug = zeitraum === '12' ? svzWirksam(e) : 0;
   const h = ausfuellhilfeUstva(jahr, zeitraum, ustWerte(db, von, bis), abzug);
-  if (abzug > 0) {
+  // Auch ohne eingetragene Sondervorauszahlung warnen, wenn auf 1781 gebucht wurde (Kz 39 bliebe sonst leer).
+  if (zeitraum === '12' && e.zeitraum === 'monat' && e.dauerfrist) {
     const gebucht = -habenBewegung(db, '1781', jahr);
-    if (gebucht !== abzug) h.warnungen.push(`Sondervorauszahlung gebucht ${formatEuro(gebucht)} (Konto 1781), festgesetzt ${formatEuro(abzug)}`);
+    if (gebucht !== abzug) h.warnungen.push(`Sondervorauszahlung gebucht ${formatEuro(gebucht)} (Konto 1781), festgesetzt ${abzug > 0 ? formatEuro(abzug) : 'nicht eingetragen'}`);
   }
   return h;
 }

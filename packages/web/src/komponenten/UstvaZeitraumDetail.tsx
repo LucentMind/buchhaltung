@@ -27,6 +27,7 @@ export function UstvaZeitraumDetail({ jahr, zeitraum }: { jahr: number; zeitraum
   if (error || !d) return <p><StatusText ton="fehler">Voranmeldung konnte nicht geladen werden{error instanceof Error ? `: ${error.message}` : ''}.</StatusText></p>;
   const s = USTVA_STATUS[d.status];
   const letzte = d.abgaben.at(-1);
+  const zahlung = zahlungVorbelegung(jahr, zeitraum, d.abgaben, d.hilfe.kz83Cent, heuteIso());
 
   const ausfuehren = async (aktion: () => Promise<unknown>) => {
     setFehler(null);
@@ -99,7 +100,7 @@ export function UstvaZeitraumDetail({ jahr, zeitraum }: { jahr: number; zeitraum
 
       <div className="aktionen ustva-aktionen">
         <a className="knopf sekundaer" href={`/api/exporte/ustva/${jahr}/${zeitraum}`} download>PDF</a>
-        {d.hilfe.kz83Cent !== 0 && <Link className="knopf sekundaer" to={vorbelegungsUrl(ort.pathname, ort.search, zahlungVorbelegung(jahr, zeitraum, d.hilfe.kz83Cent, heuteIso()))}>Zahlung buchen</Link>}
+        {zahlung && <Link className="knopf sekundaer" to={vorbelegungsUrl(ort.pathname, ort.search, zahlung)}>Zahlung buchen</Link>}
         {letzte && <button type="button" className="sekundaer" onClick={zuruecknehmen}>Markierung zurücknehmen</button>}
         {!markieren && <button type="button" disabled={d.status === 'laufend'} onClick={() => setMarkieren(true)}>{letzte ? 'Berichtigung übermittelt' : 'Als übermittelt markieren'}</button>}
       </div>

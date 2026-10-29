@@ -68,6 +68,26 @@ describe('Voranmeldung', () => {
     expect(screen.getByRole('link', { name: 'Zahlung buchen' }).getAttribute('href')).toContain('gegenkonto=');
   });
 
+  it('Zahlung buchen nach Übermittlung: Betrag der übermittelten Version, nicht der aktuelle Kz 83', async () => {
+    zeige({ '/ustva/2026': uebersicht(), '/ustva/2026/41': detail });
+    const href = (await screen.findByRole('link', { name: 'Zahlung buchen' })).getAttribute('href')!;
+    const p = new URLSearchParams(href.split('?')[1]);
+    expect(p.get('betrag')).toBe('19,00');
+    expect(p.get('text')).toBe('USt-Vorauszahlung Q1/2026');
+  });
+
+  it('Zahlung buchen nach Berichtigung: Differenz als USt-Berichtigung, ohne Differenz kein Knopf', async () => {
+    const v2 = { ...detail.abgaben[0], version: 2, kennzahlen: { '81': 20_000, '83': 3_800 }, kz83Cent: 3_800 };
+    zeige({ '/ustva/2026': uebersicht(), '/ustva/2026/41': { ...detail, status: 'uebermittelt', abgaben: [detail.abgaben[0], v2], abweichungen: [] } });
+    const p = new URLSearchParams((await screen.findByRole('link', { name: 'Zahlung buchen' })).getAttribute('href')!.split('?')[1]);
+    expect(p.get('betrag')).toBe('19,00');
+    expect(p.get('text')).toBe('USt-Berichtigung Q1/2026');
+    cleanup();
+    zeige({ '/ustva/2026': uebersicht(), '/ustva/2026/41': { ...detail, status: 'uebermittelt', abgaben: [{ ...detail.abgaben[0], kz83Cent: 3_800 }, v2], abweichungen: [] } });
+    await screen.findByText('Mein ELSTER › Umsatzsteuer-Voranmeldung 2026');
+    expect(screen.queryByRole('link', { name: 'Zahlung buchen' })).toBeNull();
+  });
+
   it('nicht eingerichtet: Einstellung mit Vorgabe speichern', async () => {
     const fetch = zeige({ '/ustva/2026': uebersicht({ einstellung: null, zeitraeume: [], abgleich: null }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Speichern' }));
