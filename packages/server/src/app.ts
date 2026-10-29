@@ -27,6 +27,7 @@ import { geschaeftsjahreRouten } from './routen/geschaeftsjahre';
 import { kontenRouten } from './routen/konten';
 import { migrationRouten } from './routen/migration';
 import { sonstigeRouten } from './routen/sonstiges';
+import { ustvaRouten } from './routen/ustva';
 import { vorlagenRouten } from './routen/vorlagen';
 
 export interface Dienste {
@@ -141,6 +142,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   app.register(stammdatenRouten, { prefix: '/api', dienste });
   app.register(belegeRouten, { prefix: '/api', dienste });
   app.register(exporteRouten, { prefix: '/api', dienste });
+  app.register(ustvaRouten, { prefix: '/api', dienste });
   app.register(agentRouten, { prefix: '/api', dienste });
 
   if (opt.webDist && existsSync(opt.webDist)) {

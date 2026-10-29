@@ -1,4 +1,4 @@
-import { JAHRESERGEBNIS_KONTO, VORTRAG_SAMMELZEILE, elsterSeiten, type AusfuellFeld, type Ausfuellhilfe, type Cent, type GliederungPosten, formatEuro } from '@buchhaltung/shared';
+import { JAHRESERGEBNIS_KONTO, VORTRAG_SAMMELZEILE, elsterSeiten, type AusfuellFeld, type Ausfuellhilfe, type Cent, type GliederungPosten, type UstvaHilfe, formatEuro, zeitraumKurz } from '@buchhaltung/shared';
 import type { Dienste } from '../app';
 import { bilanz, guv } from '../dienste/auswertungen';
 import { leseProtokoll } from '../dienste/protokoll';
@@ -48,20 +48,31 @@ const ELSTER_TITEL: Record<Ausfuellhilfe['art'], string> = { ust: 'Umsatzsteuere
 
 const ELSTER_AKTION: Record<AusfuellFeld['aktion'], string> = { eintragen: 'eintragen', pruefen: 'vergleichen', info: 'nicht in ELSTER' };
 
+const zeileText = (f: AusfuellFeld) => (f.zeile === null ? '–' : f.geprueft ? f.zeile : `${f.zeile} (ungeprüft)`);
+const kennzahlText = (f: AusfuellFeld) => `${f.kennzahl ?? '–'}${f.geprueft ? '' : ' (ungeprüft)'}`;
+
+/** Je Seite in Mein ELSTER eine Tabelle; erste Spalte Zeile (Erklärungen) oder Kennzahl (Voranmeldung). */
+function anleitung(h: Pick<Ausfuellhilfe, 'felder' | 'einstieg' | 'warnungen' | 'hinweis'>, erste: { titel: string; wert: (f: AusfuellFeld) => string }): Tabelle[] {
+  const seiten = elsterSeiten(h.felder);
+  return seiten.map((g, i) => ({
+    titel: g.seite ? `${g.formular} › ${g.seite}` : 'Nicht in ELSTER (setzt das Finanzamt fest)',
+    spalten: [t(erste.titel), t('Bezeichnung'), t('Wert'), t('Aktion'), t('Herleitung')],
+    zeilen: g.felder.map((f) => ({ zellen: [erste.wert(f), f.bezeichnung, f.copy, ELSTER_AKTION[f.aktion], f.herleitung] })),
+    ...(i === 0 ? { vortext: [h.einstieg, ...h.warnungen].join('\n') } : {}),
+    ...(i === seiten.length - 1 ? { hinweis: h.hinweis } : {}),
+  }));
+}
+
 /** Ausfüllhilfe als Anleitung für Mein ELSTER: je Seite eine Tabelle in der Reihenfolge der Navigation; ungeprüfte Zeilen sind markiert. */
 export function elsterAuswertung(h: Ausfuellhilfe): Auswertung {
-  const titel = `Ausfüllhilfe ${ELSTER_TITEL[h.art]} ${h.jahr}`;
-  const zeile = (f: AusfuellFeld) => (f.zeile === null ? '–' : f.geprueft ? f.zeile : `${f.zeile} (ungeprüft)`);
-  const seiten = elsterSeiten(h.felder);
+  return { titel: `Ausfüllhilfe ${ELSTER_TITEL[h.art]} ${h.jahr}`, jahr: h.jahr, dateiname: `elster-${h.art}-${h.jahr}`, querformat: true, tabellen: anleitung(h, { titel: 'Zeile', wert: zeileText }) };
+}
+
+/** Ausfüllhilfe der Umsatzsteuer-Voranmeldung eines Zeitraums; erste Spalte ist die Kennzahl. */
+export function ustvaAuswertung(h: UstvaHilfe): Auswertung {
   return {
-    titel, jahr: h.jahr, dateiname: `elster-${h.art}-${h.jahr}`, querformat: true,
-    tabellen: seiten.map((g, i) => ({
-      titel: g.seite ? `${g.formular} › ${g.seite}` : 'Nicht in ELSTER (setzt das Finanzamt fest)',
-      spalten: [t('Zeile'), t('Bezeichnung'), t('Wert'), t('Aktion'), t('Herleitung')],
-      zeilen: g.felder.map((f) => ({ zellen: [zeile(f), f.bezeichnung, f.copy, ELSTER_AKTION[f.aktion], f.herleitung] })),
-      ...(i === 0 ? { vortext: [h.einstieg, ...h.warnungen].join('\n') } : {}),
-      ...(i === seiten.length - 1 ? { hinweis: h.hinweis } : {}),
-    })),
+    titel: `Ausfüllhilfe Umsatzsteuer-Voranmeldung ${zeitraumKurz(h.jahr, h.zeitraum)}`, jahr: h.jahr, dateiname: `ustva-${h.jahr}-${h.zeitraum}`, querformat: true,
+    tabellen: anleitung(h, { titel: 'Kz', wert: kennzahlText }),
   };
 }
 

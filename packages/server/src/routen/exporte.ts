@@ -7,12 +7,14 @@ import type { Dienste } from '../app';
 import { kontensaldenDateien, pruefeEbilanz } from '../dienste/ebilanz';
 import { ausfuellhilfe } from '../dienste/elster';
 import { leseStammdaten } from '../dienste/stammdaten';
+import { ustvaHilfe } from '../dienste/ustva';
 import { csvAusAuswertung } from '../export/csv';
 import { pdfAusAuswertung } from '../export/pdf';
-import { AUSWERTUNGS_ARTEN, auswertung, elsterAuswertung } from '../export/tabellen';
+import { AUSWERTUNGS_ARTEN, auswertung, elsterAuswertung, ustvaAuswertung } from '../export/tabellen';
 import { DateiExport, exportOrdner } from '../export/uebertragung';
 import { ValidierungsFehler } from '../fehler';
 import { JahrSchema } from './schemas';
+import { UstvaParams } from './ustva';
 
 const AuswertungParams = z.object({ art: z.enum(AUSWERTUNGS_ARTEN), format: z.enum(['csv', 'pdf']) });
 const AuswertungQuery = z.object({ jahr: JahrSchema, konto: KontoNummerSchema.optional() });
@@ -55,6 +57,16 @@ export const exporteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, 
   app.get('/exporte/elster/:art/:jahr', async (req, reply) => {
     const { art, jahr } = ElsterParams.parse(req.params);
     const a = elsterAuswertung(ausfuellhilfe(dienste, art, jahr));
+    const pdf = await pdfAusAuswertung(a, leseStammdaten(dienste.db).firma, jetzt());
+    reply.header('content-type', 'application/pdf');
+    reply.header('content-disposition', `attachment; filename="${a.dateiname}.pdf"`);
+    return reply.send(pdf);
+  });
+
+  app.get('/exporte/ustva/:jahr/:zeitraum', async (req, reply) => {
+    const { jahr, zeitraum } = UstvaParams.parse(req.params);
+    dienste.jahre.holeOderFehler(jahr);
+    const a = ustvaAuswertung(ustvaHilfe(dienste.db, jahr, zeitraum));
     const pdf = await pdfAusAuswertung(a, leseStammdaten(dienste.db).firma, jetzt());
     reply.header('content-type', 'application/pdf');
     reply.header('content-disposition', `attachment; filename="${a.dateiname}.pdf"`);
