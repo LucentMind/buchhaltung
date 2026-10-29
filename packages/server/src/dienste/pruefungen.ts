@@ -1,4 +1,4 @@
-import { SAMMELKONTO_ERGEBNIS, UST_VERRECHNUNG_KONTEN, afaPlan, formatEuro, jahrVon } from '@buchhaltung/shared';
+import { SAMMELKONTO_ERGEBNIS, UST_VERRECHNUNG_KONTEN, afaPlan, formatEuro, jahrVon, zeitraumKurz } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { Anlagen } from './anlagen';
 import { bilanz, guv } from './auswertungen';
@@ -6,6 +6,7 @@ import { letzterKontoauszugSaldo } from './bankimport';
 import { Geschaeftsjahre } from './geschaeftsjahre';
 import { zaehleOffeneKlaerungen } from './klaerung';
 import { saldoBis } from './salden';
+import { abweichendeZeitraeume } from './ustva';
 
 export type Schweregrad = 'fehler' | 'hinweis';
 
@@ -185,5 +186,8 @@ export function pruefungen(db: Db, jahr: number, schritte: SchrittStatusInfo[] =
     }
   }
 
+  for (const a of abweichendeZeitraeume(db, jahr)) {
+    hinweise.push({ code: 'USTVA_ABWEICHUNG', grad: 'hinweis', text: `Voranmeldung ${zeitraumKurz(jahr, a.zeitraum)} weicht von den Büchern ab (Kz ${a.abweichungen.map((x) => x.kennzahl).join(', ')}); berichtigte Voranmeldung prüfen` });
+  }
   return [...fehler, ...hinweise];
 }
