@@ -15,3 +15,4 @@ export * from './firma';
 export * from './elster/index';
 export * from './fristen';
 export * from './agent';
+export * from './sicherung';
