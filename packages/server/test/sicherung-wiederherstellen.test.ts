@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,6 +98,55 @@ describe('Wiederherstellen', () => {
     expect(s.wartung).toBe(false);
     expect(existsSync(join(u.datenOrdner, '.wiederherstellung', v.id))).toBe(true);
     expect(anzahlBuchungen(u.db)).toBe(2);
+  });
+
+  it('meldet Erfolg, auch wenn das Aufräumen des Vorbereitungsordners scheitert', async () => {
+    const s = dienst(u);
+    s.ordnerLoeschen = () => { throw new Error('EBUSY'); };
+    const v = await s.vorbereitenAusZiel(archiv);
+    const status = await s.ausfuehren(v.id, '28.10.2026');
+    expect(status.wiederherstellungen).toHaveLength(1);
+    expect(status.pruefung).toBeNull();
+    expect(anzahlBuchungen(u.db)).toBe(1);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN', status: 404 });
+    expect(s.wartung).toBe(false);
+  });
+
+  it('weist verwerfen und sichern während der Wiederherstellung mit 503 ab', async () => {
+    const s = dienst(u);
+    const echt = s.einspielen;
+    let frei!: () => void;
+    const warte = new Promise<void>((r) => { frei = r; });
+    let drin!: () => void;
+    const istDrin = new Promise<void>((r) => { drin = r; });
+    s.einspielen = async (k: Einspielen, neu: string, dbDatei: string, alt: string) => {
+      drin();
+      await warte;
+      return echt(k, neu, dbDatei, alt);
+    };
+    const v = await s.vorbereitenAusZiel(archiv);
+    const lauf = s.ausfuehren(v.id, '28.10.2026');
+    await istDrin;
+    expect(s.wartung).toBe(true);
+    expect(() => s.verwerfen(v.id)).toThrow(expect.objectContaining({ code: 'WARTUNG', status: 503 }));
+    await expect(s.sichern()).rejects.toMatchObject({ code: 'WARTUNG', status: 503 });
+    await expect(s.sicherheitssicherung('vor_import_ersetzen')).rejects.toMatchObject({ code: 'WARTUNG', status: 503 });
+    frei();
+    await lauf;
+    expect(s.wartung).toBe(false);
+  });
+
+  it('ändert nichts, wenn die Sicherheitssicherung scheitert', async () => {
+    const s = dienst(u);
+    const einspielen = vi.fn();
+    s.einspielen = einspielen;
+    rmSync(join(u.datenOrdner, 'sicherungen'), { recursive: true, force: true });
+    writeFileSync(join(u.datenOrdner, 'sicherungen'), 'blockiert');
+    const v = await s.vorbereitenAusZiel(archiv);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'SICHERHEITSSICHERUNG' });
+    expect(einspielen).not.toHaveBeenCalled();
+    expect(anzahlBuchungen(u.db)).toBe(2);
+    expect(s.wartung).toBe(false);
   });
 
   it('bleibt im Wartungsmodus, wenn auch der Rückfall scheitert', async () => {

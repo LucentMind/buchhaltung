@@ -56,6 +56,14 @@ function schreibbar(pfad: string): boolean {
   }
 }
 
+const wartungFehler = (): AppFehler => new AppFehler('WARTUNG', 'Wiederherstellung läuft, bitte kurz warten', 503);
+
+/** Texte der nicht rückgängig gemachten Schritte eines gescheiterten Einspielens (sie sagen, wo Daten liegen). */
+function rueckgaengigTexte(e: unknown): string {
+  const liste = (e as { rueckgaengigFehler?: Array<{ text: string }> }).rueckgaengigFehler;
+  return liste?.length ? ` [${liste.map((r) => r.text).join('; ')}]` : '';
+}
+
 function alsAppFehler(e: unknown): AppFehler {
   if (e instanceof AppFehler) return e;
   const code = (e as NodeJS.ErrnoException).code;
@@ -84,6 +92,8 @@ export class Datensicherung {
   private readonly vorbereitungen = new Map<string, Vorbereitung>();
   /** Einspielen einer entpackten Sicherung; in Tests ersetzbar. */
   einspielen: typeof spieleEin = spieleEin;
+  /** Entfernt den Vorbereitungsordner nach Erfolg; best-effort, in Tests ersetzbar. */
+  ordnerLoeschen: (pfad: string) => void = (pfad) => rmSync(pfad, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
   constructor(protected readonly opt: DatensicherungOptionen) {
     this.datei = leseStatusDatei(opt.datenOrdner, opt.jetzt());
@@ -182,6 +192,7 @@ export class Datensicherung {
 
   /** Knopf „Jetzt sichern“: läuft auch ohne Änderung; während eines Laufs startet er danach. */
   sichern(anlass: SicherungAnlass = 'manuell'): Promise<SicherungLauf> {
+    if (this.wartungAn) return Promise.reject(wartungFehler());
     return this.inKette(() => this.laufe(anlass));
   }
 
@@ -253,6 +264,7 @@ export class Datensicherung {
 
   /** Vor riskanten Schritten; liefert den Pfad relativ zum Datenordner. Scheitert sie, darf der Schritt nicht laufen. */
   sicherheitssicherung(anlass: SicherheitsAnlass): Promise<string> {
+    if (this.wartungAn) return Promise.reject(wartungFehler());
     return this.inKette(async () => {
       try {
         return await this.sicherheitssicherungJetzt(anlass);
@@ -373,7 +385,7 @@ export class Datensicherung {
   }
 
   private async vorbereiten(id: string, zip: string, quelle: string): Promise<WiederherstellungVorschau> {
-    if (this.wartungAn) throw new AppFehler('WARTUNG', 'Wiederherstellung läuft, bitte kurz warten', 503);
+    if (this.wartungAn) throw wartungFehler();
     const ordner = join(this.opt.datenOrdner, '.wiederherstellung', id);
     const neu = join(ordner, 'neu');
     try {
@@ -407,6 +419,7 @@ export class Datensicherung {
   }
 
   verwerfen(id: string): void {
+    if (this.wartungAn) throw wartungFehler();
     const v = this.vorbereitungen.get(id);
     if (!v) throw new NichtGefundenFehler(`Wiederherstellung ${id}`);
     rmSync(v.ordner, { recursive: true, force: true });
@@ -423,14 +436,19 @@ export class Datensicherung {
     if (v.vorschau.sperrgrund || !this.opt.dbPfad) throw new AppFehler('WIEDERHERSTELLUNG_GESPERRT', v.vorschau.sperrgrund ?? 'Wiederherstellen ist gesperrt', 409);
     const erwartet = bestaetigungFuer(v.vorschau.erstelltDatum);
     if (bestaetigung.trim() !== erwartet) throw new AppFehler('BESTAETIGUNG', `Zur Bestätigung das Datum der Sicherung (${erwartet}) eintippen`, 400);
-    if (this.wartungAn) throw new AppFehler('WARTUNG', 'Wiederherstellung läuft, bitte kurz warten', 503);
+    if (this.wartungAn) throw wartungFehler();
     const einspielen = { db: this.opt.db, datenOrdner: this.opt.datenOrdner, dbPfad: this.opt.dbPfad };
     this.wartungAn = true;
     let wartungHalten = false;
     try {
       await this.kette;
       this.opt.beendeAssistent();
-      const sicher = await this.sicherheitssicherungJetzt('vor_wiederherstellung');
+      let sicher: string;
+      try {
+        sicher = await this.sicherheitssicherungJetzt('vor_wiederherstellung');
+      } catch (e) {
+        throw new AppFehler('SICHERHEITSSICHERUNG', `Sicherheitssicherung fehlgeschlagen (${(e as Error).message}); es wurde nichts geändert`, 500);
+      }
       try {
         await this.einspielen(einspielen, v.neu, v.manifest.datenbankDatei, join(v.ordner, 'alt'));
       } catch (fehler) {
@@ -442,15 +460,15 @@ export class Datensicherung {
           await this.einspielen(einspielen, join(rueck, 'neu'), m.datenbankDatei, join(rueck, 'alt'));
         } catch (fehler2) {
           wartungHalten = true;
-          const nachricht = `Wiederherstellung und Rückfall fehlgeschlagen (${(fehler2 as Error).message}). Server stoppen und nach README „Notweg“ aus ${sicher} wiederherstellen.`;
+          const nachricht = `Wiederherstellung fehlgeschlagen (${(fehler as Error).message}${rueckgaengigTexte(fehler)}) und Rückfall fehlgeschlagen (${(fehler2 as Error).message}${rueckgaengigTexte(fehler2)}). Daten ggf. in .wiederherstellung/${id}. Server stoppen und nach README „Notweg“ aus ${sicher} wiederherstellen.`;
           this.datei = { ...this.datei, letzterFehler: { zeitpunkt: this.iso(), anlass: 'vor_wiederherstellung', nachricht } };
           this.speichernSofort();
           throw new AppFehler('WIEDERHERSTELLUNG_FEHLGESCHLAGEN', nachricht, 500);
         }
         throw new AppFehler('WIEDERHERSTELLUNG_FEHLGESCHLAGEN', `Wiederherstellung fehlgeschlagen (${(fehler as Error).message}); der vorherige Stand ist wieder eingespielt.`, 500);
       }
-      rmSync(v.ordner, { recursive: true, force: true });
       this.vorbereitungen.delete(id);
+      this.pruefung = null;
       const jetzt = this.iso();
       this.datei = {
         ...this.datei,
@@ -458,6 +476,11 @@ export class Datensicherung {
         wiederherstellungen: [...this.datei.wiederherstellungen, { zeitpunkt: jetzt, quelle: v.vorschau.quelle, quelleErstellt: v.vorschau.erstellt, sicherheitssicherung: sicher }],
       };
       this.speichernSofort();
+      try {
+        this.ordnerLoeschen(v.ordner);
+      } catch {
+        // aufraeumen() beim nächsten Start
+      }
     } finally {
       if (!wartungHalten) this.wartungAn = false;
     }
