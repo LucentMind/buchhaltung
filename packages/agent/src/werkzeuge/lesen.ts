@@ -1,5 +1,5 @@
 import { tool } from '@anthropic-ai/claude-agent-sdk';
-import { erzeugeZeilen, summeSeite, type BuchungEingabe, type BuchungVorschau, type ZeileEingabe } from '@buchhaltung/shared';
+import { erzeugeZeilen, summeSeite, USTVA_ZEITRAEUME, type BuchungEingabe, type BuchungVorschau, type ZeileEingabe } from '@buchhaltung/shared';
 import { z } from 'zod';
 import { PortFehler, type BuchhaltungsPort } from '../port';
 import { ausfuehren } from './ergebnis';
@@ -61,6 +61,10 @@ export function leseTools(port: BuchhaltungsPort) {
     tool('afa_plan', 'AfA-Plan einer Anlage je Jahr bis einschließlich bisJahr.', { anlageId: z.number().int(), bisJahr: JahrZ }, async ({ anlageId, bisJahr }) => ausfuehren('afa_plan', () => port.afaPlan(anlageId, bisJahr)), NUR_LESEN),
     tool('klaerung_liste', 'Klärungsliste (ungeklärte Zeilen aus Bank-Import und Migration) mit Vorschlägen.', { status: z.enum(['offen', 'erledigt']).default('offen') }, async ({ status }) => ausfuehren('klaerung_liste', () => port.klaerungen(status)), NUR_LESEN),
     tool('fristen', 'Steuer- und Offenlegungsfristen eines Jahres mit Fälligkeit und Erledigt-Status.', { jahr: JahrZ }, async ({ jahr }) => ausfuehren('fristen', () => port.fristen(jahr)), NUR_LESEN),
+    tool('ustva', 'Umsatzsteuer-Voranmeldung: ohne zeitraum die Jahresübersicht (Einstellung, Zeiträume mit Status und Kz 83, Abgleich mit Jahreswerten und Konten 1780/1781/1790); mit zeitraum (01–12 Monate, 41–44 Quartale) die Kennzahlen mit Herleitung, Übermittlungen und Abweichungen. Markieren und Einstellungen macht nur der Benutzer.', {
+      jahr: JahrZ,
+      zeitraum: z.enum(USTVA_ZEITRAEUME).optional(),
+    }, async ({ jahr, zeitraum }) => ausfuehren('ustva', () => port.ustva(jahr, zeitraum)), NUR_LESEN),
     tool('protokoll', 'Änderungsprotokoll (Änderungen in gesperrten Jahren, Entsperrungen, Abschlüsse, Aktionen des Assistenten).', { jahr: JahrZ.optional(), limit: z.number().int().min(1).max(200).default(50) }, async ({ jahr, limit }) => ausfuehren('protokoll', () => port.protokoll(jahr, limit)), NUR_LESEN),
     tool('einstellungen_lesen', 'Steuerparameter: Hebesatz, steuerliche Verlustvorträge, Standjahr.', {}, async () => ausfuehren('einstellungen_lesen', () => port.einstellungen()), NUR_LESEN),
     tool('stammdaten_lesen', 'Stammdaten der Gesellschaft (Firma, Anschrift, Register, Steuernummer, USt-IdNr., Geschäftsführung).', {}, async () => ausfuehren('stammdaten_lesen', () => port.stammdaten()), NUR_LESEN),

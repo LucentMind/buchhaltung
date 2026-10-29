@@ -16,6 +16,8 @@ import { kontoAendern, kontoAnlegen, leseKonten } from '../dienste/konten';
 import { leseProtokoll } from '../dienste/protokoll';
 import { jahresergebnis, kontenblatt, kontostaende, saldenliste } from '../dienste/salden';
 import { leseStammdaten, schreibeStammdaten } from '../dienste/stammdaten';
+import { ustvaDetail } from '../dienste/ustva';
+import { ustvaJahresuebersicht } from '../dienste/ustvaJahr';
 import { aendereVorlage, erstelleVorlage, holeVorlage, leseVorlagen, loescheVorlage } from '../dienste/vorlagen';
 import { AppFehler } from '../fehler';
 import { betroffeneJahre } from '../migration/ergebnisuebernahme';
@@ -96,6 +98,10 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     afaPlan: (id, bis) => uebersetze(() => dienste.anlagen.plan(id, bis)),
     klaerungen: (status) => uebersetze(() => leseKlaerung(db, status)),
     fristen: (jahr) => uebersetze(() => fristenUebersicht(db, heute()).filter((f) => f.jahr === jahr)),
+    ustva: (jahr, zeitraum) => uebersetze(() => {
+      dienste.jahre.holeOderFehler(jahr);
+      return zeitraum ? ustvaDetail(db, jahr, zeitraum, heute()) : ustvaJahresuebersicht(db, jahr, heute());
+    }),
     protokoll: (jahr, limit) => uebersetze(() => leseProtokoll(db, jahr).slice(0, limit)),
     einstellungen: () => uebersetze(() => leseEinstellungen(db)),
     stammdaten: () => uebersetze(() => leseStammdaten(db)),

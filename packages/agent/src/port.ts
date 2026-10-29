@@ -1,6 +1,6 @@
 import type {
   AbschlussSchritt, AfaJahr, Anlage, AnlageEingabe, BelegInfo, Buchung, BuchungEingabe, Einstellungen, FristArt, Geschaeftsjahr, Konto,
-  KontoEingabe, RueckstellungEingabe, Stammdaten, Vorlage, VorlageEingabe,
+  KontoEingabe, RueckstellungEingabe, Stammdaten, UstvaZeitraum, Vorlage, VorlageEingabe,
 } from '@buchhaltung/shared';
 
 /** Fachlicher Fehler aus der Buchhaltung; der Server bildet AppFehler und Zod-Fehler darauf ab. */
@@ -65,6 +65,8 @@ export interface BuchhaltungsPort {
   afaPlan(anlageId: number, bisJahr: number): AfaJahr[];
   klaerungen(status: 'offen' | 'erledigt'): unknown;
   fristen(jahr: number): unknown;
+  /** Voranmeldung: ohne Zeitraum die Jahresübersicht, mit Zeitraum Kennzahlen, Übermittlungen und Abweichungen. */
+  ustva(jahr: number, zeitraum?: UstvaZeitraum): unknown;
   protokoll(jahr: number | undefined, limit: number): unknown;
   einstellungen(): Einstellungen;
   stammdaten(): Stammdaten;

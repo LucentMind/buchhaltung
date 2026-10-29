@@ -108,6 +108,7 @@ describe('Port-Adapter', () => {
     expect(port.anlagen()).toEqual([]);
     expect(port.klaerungen('offen')).toEqual([]);
     expect(Array.isArray(port.fristen(2026))).toBe(true);
+    expect(port.ustva(2026)).toMatchObject({ jahr: 2026, einstellung: null });
     expect(Array.isArray(port.protokoll(undefined, 10))).toBe(true);
     expect(port.einstellungen()).toHaveProperty('hebesatzProzent');
     expect(port.stammdaten()).toHaveProperty('firma');

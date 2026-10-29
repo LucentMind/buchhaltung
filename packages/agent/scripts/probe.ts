@@ -61,7 +61,7 @@ const port: BuchhaltungsPort = {
   saldenliste: () => [{ konto: '1200', name: 'Bank', ebCent: 0, sollCent: 500000, habenCent: -123456, saldoCent: 376544 }],
   kontenblatt: () => ({ zeilen: [] }), buchungenSuchen: () => [], buchung: nichtImplementiert, belegnummerVorschlag: () => '2026-10-001',
   dashboard: () => ({ jahr: 2026 }), pruefungen: () => [], abschlussStatus: () => ({ jahr: 2026 }), auswertung: () => ({}), vorlagen: () => [], anlagen: () => [], afaPlan: () => [],
-  klaerungen: () => [], fristen: () => [], protokoll: () => [],
+  klaerungen: () => [], fristen: () => [], ustva: () => ({}), protokoll: () => [],
   einstellungen: () => ({ hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }),
   stammdaten: nichtImplementiert,
   anhaenge: () => [{ id: 1, dateiname: 'probe.pdf', mime: 'application/pdf', groesseBytes: pdf.length, pfad: pdfPfad, belegSha256: null }],

@@ -49,6 +49,7 @@ export class FakePort implements BuchhaltungsPort {
   afaPlan(anlageId: number, bisJahr: number) { return this.merke('afaPlan', [anlageId, bisJahr], []); }
   klaerungen(status: 'offen' | 'erledigt') { return this.merke('klaerungen', [status], []); }
   fristen(jahr: number) { return this.merke('fristen', [jahr], []); }
+  ustva(jahr: number, zeitraum?: string) { return this.merke('ustva', [jahr, zeitraum], {}); }
   protokoll(jahr: number | undefined, limit: number) { return this.merke('protokoll', [jahr, limit], []); }
   einstellungen() { return this.merke('einstellungen', [], { hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }); }
   stammdaten() { return this.merke('stammdaten', [], { firma: 'Muster GmbH', rechtsform: 'GmbH' as const, strasse: '', hausnummer: '', plz: '', ort: '', registergericht: '', handelsregisternummer: '', bundesland: 'BY' as const, steuernummer: '', finanzamt: '', ustId: '', wirtschaftsId: '', geschaeftsfuehrer: '', gesellschafter: '', steuerlicheBeratung: false, angabenUnterBilanz: '' }); }

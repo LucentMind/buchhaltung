@@ -78,6 +78,13 @@ describe('lesende Tools', () => {
     expect(JSON.parse(text(r))).toEqual({ code: 'NICHT_GEFUNDEN', nachricht: 'Konto 9999 nicht gefunden' });
   });
 
+  it('ustva reicht Jahr und Zeitraum an den Port', async () => {
+    const port = new FakePort();
+    await hole(leseTools(port), 'ustva').handler({ jahr: 2026, zeitraum: '03' }, {});
+    await hole(leseTools(port), 'ustva').handler({ jahr: 2026 }, {});
+    expect(port.aufrufe).toEqual([{ methode: 'ustva', args: [2026, '03'] }, { methode: 'ustva', args: [2026, undefined] }]);
+  });
+
   it('buchungVorschau ist auch direkt aufrufbar', () => {
     const v = buchungVorschau(new FakePort(), { art: 'einfach', datum: '2026-03-12', text: 'Gebühr', richtung: 'ausgabe', bruttoCent: 3490, finanzkonto: '1200', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: null });
     expect(v.zeilen).toHaveLength(2);

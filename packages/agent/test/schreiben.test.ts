@@ -81,14 +81,14 @@ describe('schreibende Tools', () => {
 });
 
 describe('Werkzeugserver', () => {
-  it('heißt buchhaltung, markiert alle Schreib-Tools always_ask und kennt 42 Tools', () => {
+  it('heißt buchhaltung, markiert alle Schreib-Tools always_ask und kennt 43 Tools', () => {
     const server = erstelleWerkzeugServer(new FakePort());
     expect(server.type).toBe('sdk');
     expect(server.name).toBe('buchhaltung');
     expect(server.tools?.map((t) => t.name).sort()).toEqual([...SCHREIB_TOOLS].sort());
     for (const t of server.tools ?? []) expect(t.permission_policy).toBe('always_ask');
     expect(ALLOWED_TOOLS).toEqual(LESE_TOOLS.map((t) => `mcp__buchhaltung__${t}`));
-    expect(LESE_TOOLS.length + SCHREIB_TOOLS.length).toBe(42);
+    expect(LESE_TOOLS.length + SCHREIB_TOOLS.length).toBe(43);
   });
 
   it('allowedTools enthält nur lesende Tools: kein Schreib-Tool, kein Platzhalter, kein bloßes Read', () => {

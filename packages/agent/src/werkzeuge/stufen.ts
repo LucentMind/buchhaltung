@@ -5,7 +5,7 @@ const PRAEFIX = `mcp__${MCP_SERVER_NAME}__`;
 
 export const LESE_TOOLS = [
   'geschaeftsjahre', 'konten_liste', 'saldenliste', 'kontenblatt', 'buchungen_suchen', 'buchung_lesen', 'belegnummer_vorschlag', 'buchung_vorschau',
-  'dashboard', 'pruefungen', 'abschluss_status', 'auswertung', 'vorlagen_liste', 'anlagen_liste', 'afa_plan', 'klaerung_liste', 'fristen', 'protokoll',
+  'dashboard', 'pruefungen', 'abschluss_status', 'auswertung', 'vorlagen_liste', 'anlagen_liste', 'afa_plan', 'klaerung_liste', 'fristen', 'ustva', 'protokoll',
   'einstellungen_lesen', 'stammdaten_lesen', 'anhaenge_liste',
 ] as const;
 
