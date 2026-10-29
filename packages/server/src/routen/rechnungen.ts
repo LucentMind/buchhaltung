@@ -72,6 +72,10 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     dienste.rechnungen.entwurfLoeschen(IdParam.parse(req.params).id);
     return reply.status(204).send();
   });
+  app.get('/rechnungen/:id/vorschau', async (req, reply) => {
+    const pdf = await dienste.rechnungen.vorschau(IdParam.parse(req.params).id);
+    return reply.header('content-type', 'application/pdf').header('content-disposition', 'inline; filename="vorschau.pdf"').send(pdf);
+  });
   app.post('/rechnungen/:id/berechnen', async (req) => dienste.rechnungen.berechne(IdParam.parse(req.params).id));
 
   done();
