@@ -56,7 +56,7 @@ describe('Eingangsordner', () => {
     lege(ordner, 'notiz.txt', Buffer.from('hallo'), 120_000);
     expect(await waechter.durchlauf(true)).toEqual({ uebernommen: 0, doppelt: 0, abgelehnt: 1 });
     expect(readdirSync(join(ordner, 'abgelehnt')).sort()).toEqual(['notiz.txt', 'notiz.txt.txt']);
-    expect(readFileSync(join(ordner, 'abgelehnt', 'notiz.txt.txt'), 'utf8')).toContain('Nur PDF, PNG und JPEG');
+    expect(readFileSync(join(ordner, 'abgelehnt', 'notiz.txt.txt'), 'utf8')).toContain('Nur PDF, PNG, JPEG und E-Rechnungs-XML');
   });
 
   it('Duplikate werden gelöscht, Teil-Downloads und versteckte Dateien übersprungen', async () => {

@@ -1,4 +1,4 @@
-import { STEUERSCHLUESSEL_CODES, formatEuro, parseBetrag, type FreigabeAntwort, type FreigabeErgebnis } from '@buchhaltung/shared';
+import { STEUERSCHLUESSEL_CODES, steuerschluesselNachCode, formatEuro, parseBetrag, type FreigabeAntwort, type FreigabeErgebnis } from '@buchhaltung/shared';
 import { useState } from 'react';
 import { datumDe } from '../anzeige';
 import { Icon, type IconName } from '../shell/Icon';
@@ -90,7 +90,7 @@ function BuchungBearbeiten({ eingabe, gesperrt, onFertig, onAbbruch }: { eingabe
           <label>Richtung<select value={f.richtung} onChange={(e) => setF({ ...f, richtung: e.target.value as Einfach['richtung'] })}><option value="ausgabe">Ausgabe</option><option value="einnahme">Einnahme</option></select></label>
           <label>Finanzkonto<input value={f.finanzkonto} onChange={(e) => setF({ ...f, finanzkonto: e.target.value })} /></label>
           <label>Gegenkonto<input value={f.gegenkonto} onChange={(e) => setF({ ...f, gegenkonto: e.target.value })} /></label>
-          <label>Steuerschlüssel<select value={f.steuerschluessel} onChange={(e) => setF({ ...f, steuerschluessel: e.target.value })}>{STEUERSCHLUESSEL_CODES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label>Steuerschlüssel<select value={f.steuerschluessel} onChange={(e) => setF({ ...f, steuerschluessel: e.target.value })}>{STEUERSCHLUESSEL_CODES.filter((c) => !steuerschluesselNachCode(c).nurRechnung).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
           <label>Entgelt (€)<input value={f.entgelt} onChange={(e) => setF({ ...f, entgelt: e.target.value })} /></label>
         </>
       ) : (

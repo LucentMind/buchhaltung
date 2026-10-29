@@ -49,7 +49,7 @@ export function pruefeBelegdateien(db: Db, belegOrdner: string, art: PruefArt): 
     let reste = 0;
     for (const datei of readdirSync(belegOrdner).sort()) {
       if (datei.includes('.tmp-')) reste++;
-      else if (/^[0-9a-f]{64}\.(pdf|png|jpg)$/.test(datei) && !bekannt.has(datei)) {
+      else if (/^[0-9a-f]{64}\.(pdf|png|jpg|xml)$/.test(datei) && !bekannt.has(datei)) {
         befunde.push({ code: 'BELEGDATEI_VERWAIST', schwere: 'hinweis', text: `Belegdatei ${datei} gehört zu keiner Buchung`, sha256: datei.slice(0, 64) });
       }
     }

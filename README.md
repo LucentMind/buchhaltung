@@ -198,6 +198,18 @@ Kennzahl; nach einer berichtigten Voranmeldung erneut markieren. Sind alle Zeitr
 Jahreserklärung das Vorauszahlungssoll aus den Voranmeldungen. Die Kennzahlen sind „ungeprüft“, bis sie in Mein
 ELSTER gesehen und in `packages/shared/src/elster/JJJJ.ts` bestätigt wurden.
 
+## Rechnungen und offene Posten
+
+1. Stammdaten vollständig ausfüllen (Registergericht, HRB, Geschäftsführer, Steuernummer oder USt-IdNr.) und unter „Versteuerung“ Ist oder Soll wählen.
+2. Einstellungen → Rechnungen: Bankverbindung, Kontakt, Logo, Zahlungsziel. Beim Umstieg von Papierkram „Letzte vergebene Nummer“ auf 11 setzen; die nächste Rechnung heißt R-00012.
+3. Kunden & Artikel: Kunden anlegen (Bestandskunden mit ihrer bisherigen Nummer, z. B. K-00001), Format je Kunde: ZUGFeRD, XRechnung (mit Leitweg-ID) oder PDF.
+4. Rechnungen: Entwurf, Vorschau, Festschreiben. Festgeschriebene Rechnungen sind unveränderlich; Korrektur oder Storno erzeugen eine eigene Rechnung.
+5. Zahlungen kommen über den Bank-Import (Vorschlag „Zahlung zu R-…“) oder „Zahlung erfassen“. Offene, alte Rechnungen aus Papierkram als Altposten erfassen.
+
+Einschränkung: Steuerfreie Positionen (0 %) werden noch nicht unterstützt – Rechnungen, Artikel und Altposten mit 0 % lassen sich nicht festschreiben bzw. anlegen, weil steuerfreie Inlandsumsätze in der USt-Voranmeldung noch nicht abgebildet sind.
+
+Ab 2027 (Vorjahresumsatz über 800.000 €) bzw. 2028 müssen Rechnungen an Unternehmen im Inland E-Rechnungen sein. `pnpm pruefe:erechnung` prüft Beispielrechnungen mit KoSIT-Validator und veraPDF, wenn beide unter `tools/` liegen.
+
 ## Assistent
 
 Rechts in jeder Seite lässt sich mit „Assistent“ (oder Alt+A) eine Chat-Leiste öffnen. Der Assistent läuft auf dem

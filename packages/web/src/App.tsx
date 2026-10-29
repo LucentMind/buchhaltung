@@ -23,7 +23,10 @@ import { Einstellungen } from './seiten/Einstellungen';
 import { Elster } from './seiten/Elster';
 import { Exporte } from './seiten/Exporte';
 import { Konten } from './seiten/Konten';
+import { KundenArtikel } from './seiten/KundenArtikel';
+import { OffenePosten } from './seiten/OffenePosten';
 import { Protokoll } from './seiten/Protokoll';
+import { Rechnungen } from './seiten/Rechnungen';
 import { Voranmeldung } from './seiten/Voranmeldung';
 
 export function App() {
@@ -120,6 +123,9 @@ export function App() {
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/buchen" element={<Buchen />} />
+                  <Route path="/rechnungen" element={<Rechnungen />} />
+                  <Route path="/offene-posten" element={<OffenePosten />} />
+                  <Route path="/kunden-artikel" element={<KundenArtikel />} />
                   <Route path="/belegeingang" element={<Belegeingang />} />
                   <Route path="/bank-import" element={<BankImport />} />
                   <Route path="/voranmeldung" element={<Voranmeldung />} />

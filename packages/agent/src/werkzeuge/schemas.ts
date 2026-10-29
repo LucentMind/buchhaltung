@@ -1,4 +1,4 @@
-import { ABSCHLUSS_SCHRITTE, FRIST_ARTEN, STEUERSCHLUESSEL_CODES, istGueltigesIsoDatum, BUNDESLAENDER } from '@buchhaltung/shared';
+import { ABSCHLUSS_SCHRITTE, FRIST_ARTEN, STEUERSCHLUESSEL_CODES, istGueltigesIsoDatum, BUNDESLAENDER, type SteuerschluesselCode } from '@buchhaltung/shared';
 import { z } from 'zod';
 
 // Zod-4-Spiegel der Zod-3-Eingabeschemas aus `@buchhaltung/shared`. Die maßgebliche Validierung
@@ -7,7 +7,7 @@ import { z } from 'zod';
 export const KontoZ = z.string().regex(/^\d{4}$/).describe('Vierstellige SKR03-Kontonummer mit führender Null, z. B. "1200" (Bank) oder "0490".');
 export const DatumZ = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(istGueltigesIsoDatum, 'Ungültiges Datum').describe('Datum als JJJJ-MM-TT, z. B. "2026-03-12".');
 export const CentZ = z.number().int().describe('Betrag in Cent als ganze Zahl: 59,99 € = 5999.');
-export const SteuerschluesselZ = z.enum(STEUERSCHLUESSEL_CODES).describe('VST19, VST7 (Vorsteuer), UST19, UST7 (Umsatzsteuer), FREI, KEIN, RC19_EU, RC19_DRITT (Reverse Charge § 13b), IGE19 (innergemeinschaftlicher Erwerb).');
+export const SteuerschluesselZ = z.enum(STEUERSCHLUESSEL_CODES.filter((c) => c !== 'UST19_NF' && c !== 'UST7_NF') as [SteuerschluesselCode, ...SteuerschluesselCode[]]).describe('VST19, VST7 (Vorsteuer), UST19, UST7 (Umsatzsteuer), FREI, KEIN, RC19_EU, RC19_DRITT (Reverse Charge § 13b), IGE19 (innergemeinschaftlicher Erwerb).');
 export const JahrZ = z.number().int().min(2000).max(2100).describe('Geschäftsjahr = Kalenderjahr, z. B. 2026.');
 export const AbschlussSchrittZ = z.enum(ABSCHLUSS_SCHRITTE);
 export const FristArtZ = z.enum(FRIST_ARTEN);
@@ -120,21 +120,22 @@ export const EinstellungenZ = {
 export const StammdatenZ = {
   eingabe: z.object({
     firma: z.string().min(1).max(200),
-    rechtsform: z.literal('GmbH').default('GmbH'),
-    strasse: z.string().max(200).default(''),
-    hausnummer: z.string().max(20).default(''),
-    plz: z.string().max(5).regex(/^(\d{5})?$/, 'Postleitzahl hat fünf Ziffern').default(''),
-    ort: z.string().max(100).default(''),
-    registergericht: z.string().max(100).default(''),
-    handelsregisternummer: z.string().max(50).default(''),
-    bundesland: z.enum(BUNDESLAENDER).describe('Bundesland des Finanzamts; immer mitsenden'),
-    steuernummer: z.string().max(20).default(''), // Form je Land prüft StammdatenSchema beim Schreiben
-    finanzamt: z.string().max(100).default(''),
-    ustId: z.string().max(11).regex(/^(DE\d{9})?$/, 'USt-IdNr. in der Form DE123456789').default(''),
-    wirtschaftsId: z.string().max(20).regex(/^(DE\d{9}-\d{5})?$/, 'W-IdNr. in der Form DE123456789-00001').default(''),
-    geschaeftsfuehrer: z.string().max(200).default(''),
-    gesellschafter: z.string().max(500).default(''),
-    steuerlicheBeratung: z.boolean().default(false),
-    angabenUnterBilanz: z.string().max(2000).default(''),
-  }),
+    rechtsform: z.literal('GmbH'),
+    strasse: z.string().max(200),
+    hausnummer: z.string().max(20),
+    plz: z.string().max(5).regex(/^(\d{5})?$/, 'Postleitzahl hat fünf Ziffern'),
+    ort: z.string().max(100),
+    registergericht: z.string().max(100),
+    handelsregisternummer: z.string().max(50),
+    bundesland: z.enum(BUNDESLAENDER).describe('Bundesland des Finanzamts'),
+    steuernummer: z.string().max(20), // Form je Land prüft StammdatenSchema beim Schreiben
+    finanzamt: z.string().max(100),
+    ustId: z.string().max(11).regex(/^(DE\d{9})?$/, 'USt-IdNr. in der Form DE123456789'),
+    wirtschaftsId: z.string().max(20).regex(/^(DE\d{9}-\d{5})?$/, 'W-IdNr. in der Form DE123456789-00001'),
+    geschaeftsfuehrer: z.string().max(200),
+    gesellschafter: z.string().max(500),
+    steuerlicheBeratung: z.boolean(),
+    angabenUnterBilanz: z.string().max(2000),
+    versteuerung: z.enum(['ist', 'soll']).describe('Ist-Versteuerung oder Soll-Versteuerung; Wechsel nur zum Jahreswechsel'),
+  }).partial(),
 };

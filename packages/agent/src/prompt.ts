@@ -4,6 +4,9 @@ import type { AnhangInfo } from './port';
 export const SEITEN: Record<string, string> = {
   '/': 'Dashboard',
   '/buchen': 'Buchen',
+  '/rechnungen': 'Rechnungen',
+  '/offene-posten': 'Offene Posten',
+  '/kunden-artikel': 'Kunden & Artikel',
   '/bank-import': 'Bank-Import',
   '/konten': 'Konten',
   '/anlagen': 'Anlagen',
@@ -33,6 +36,7 @@ const REGELN = `Du arbeitest in einer lokalen Buchhaltungssoftware und hast Werk
 - Belegnummern haben das Format JJJJ-MM-NNN und werden automatisch vergeben, wenn du keine angibst. Geschäftsjahr = Kalenderjahr.
 - Abschlussbuchungen (AfA, USt-Verrechnung, Rückstellung, Ergebnis, Verwendung) entstehen nur über abschluss_schritt_erzeugen; sie lassen sich nicht manuell ändern oder löschen.
 - Steuervorauszahlungen bucht der Benutzer unterjährig als Aufwand (2200 KSt, 2208 SolZ, 4320 GewSt an Bank). Die Steuerrückstellung zum 31.12. bucht nur die Differenz zur berechneten Jahressteuer; ein Überhang wird Forderung auf 1549 bzw. 1540. Nachzahlungen und Erstattungen für Vorjahre gehören auf 2203/2204 (KSt), 2209/2210 (SolZ) und 2281 (GewSt), nicht auf 2200/2208/4320, sonst zählen sie als Vorauszahlung des laufenden Jahres.
+- Rechnungen: du kannst Entwürfe anlegen und ändern; festschreiben, Zahlungen, Storno und Mahnungen macht der Benutzer selbst. Mengen stehen in Tausendsteln (1 Stück = 1000), Preise in Cent.
 - Für einfache Geschäftsvorfälle (ein Sachkonto gegen Bank oder Kasse) nutzt du art "einfach"; "manuell" nur bei mehr als zwei Sachkonten oder Umbuchungen ohne Finanzkonto.
 
 ## Arbeitsweise

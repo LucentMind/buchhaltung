@@ -35,8 +35,8 @@ export async function api<T>(pfad: string, init: RequestInit & { json?: unknown 
 }
 
 /** Multipart-Upload ohne JSON-Header. */
-export async function apiUpload<T>(pfad: string, formular: FormData): Promise<T> {
-  const res = await fetch(`/api${pfad}`, { method: 'POST', body: formular });
+export async function apiUpload<T>(pfad: string, formular: FormData, methode: 'POST' | 'PUT' = 'POST'): Promise<T> {
+  const res = await fetch(`/api${pfad}`, { method: methode, body: formular });
   let body: unknown;
   try {
     body = await res.json();

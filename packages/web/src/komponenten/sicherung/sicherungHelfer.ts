@@ -8,6 +8,7 @@ export const ANLASS_TEXT: Record<SicherungAnlass, string> = {
   bankimport: 'nach Bank-Import',
   vor_wiederherstellung: 'vor Wiederherstellung',
   vor_import_ersetzen: 'vor Import mit Ersetzen',
+  rechnung: 'nach Rechnung festgeschrieben',
 };
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

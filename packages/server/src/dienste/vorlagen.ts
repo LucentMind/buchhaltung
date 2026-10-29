@@ -1,4 +1,4 @@
-import type { Vorlage, VorlageEingabe } from '@buchhaltung/shared';
+import { steuerschluesselNachCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 
@@ -51,6 +51,7 @@ function ids(db: Db, e: VorlageEingabe): { gegen: number; finanz: number; schlue
   if (!gegen) throw new ValidierungsFehler(`Gegenkonto ${e.gegenkonto} existiert nicht oder ist inaktiv`);
   if (!finanz) throw new ValidierungsFehler(`Finanzkonto ${e.finanzkonto} existiert nicht oder ist inaktiv`);
   if (!schluessel) throw new ValidierungsFehler(`Steuerschlüssel ${e.steuerschluessel} unbekannt`);
+  if (steuerschluesselNachCode(e.steuerschluessel).nurRechnung) throw new ValidierungsFehler(`Steuerschlüssel ${e.steuerschluessel} ist Rechnungen vorbehalten (Ist-Versteuerung)`);
   return { gegen: gegen.id, finanz: finanz.id, schluessel: schluessel.id };
 }
 

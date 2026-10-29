@@ -52,7 +52,12 @@ export class FakePort implements BuchhaltungsPort {
   ustva(jahr: number, zeitraum?: string) { return this.merke('ustva', [jahr, zeitraum], {}); }
   protokoll(jahr: number | undefined, limit: number) { return this.merke('protokoll', [jahr, limit], []); }
   einstellungen() { return this.merke('einstellungen', [], { hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }); }
-  stammdaten() { return this.merke('stammdaten', [], { firma: 'Muster GmbH', rechtsform: 'GmbH' as const, strasse: '', hausnummer: '', plz: '', ort: '', registergericht: '', handelsregisternummer: '', bundesland: 'BY' as const, steuernummer: '', finanzamt: '', ustId: '', wirtschaftsId: '', geschaeftsfuehrer: '', gesellschafter: '', steuerlicheBeratung: false, angabenUnterBilanz: '' }); }
+  stammdaten() { return this.merke('stammdaten', [], { firma: 'Muster GmbH', rechtsform: 'GmbH' as const, strasse: '', hausnummer: '', plz: '', ort: '', registergericht: '', handelsregisternummer: '', bundesland: 'BY' as const, steuernummer: '', finanzamt: '', ustId: '', wirtschaftsId: '', geschaeftsfuehrer: '', gesellschafter: '', steuerlicheBeratung: false, angabenUnterBilanz: '', versteuerung: 'ist' as const }); }
+  rechnungen(filter: object) { return this.merke('rechnungen', [filter], []); }
+  rechnung(id: number) { return this.merke('rechnung', [id], { id, status: 'entwurf', positionen: [] }); }
+  offenePosten(stichtag?: string) { return this.merke('offenePosten', [stichtag], []); }
+  kunden() { return this.merke('kunden', [], []); }
+  artikel() { return this.merke('artikel', [], []); }
   anhaenge() { return this.merke('anhaenge', [], [{ id: 4, dateiname: 'rechnung.pdf', mime: 'application/pdf' as const, groesseBytes: 1234, pfad: 'C:/daten/agent/arbeitsordner/1/4.pdf', belegSha256: null }]); }
   buchungErstellen(eingabe: unknown) { return this.merke('buchungErstellen', [eingabe], BUCHUNG); }
   buchungAendern(id: number, eingabe: unknown) { return this.merke('buchungAendern', [id, eingabe], BUCHUNG); }
@@ -75,4 +80,7 @@ export class FakePort implements BuchhaltungsPort {
   fristErledigt(jahr: number, art: string, erledigtAm: string | null, notiz: string) { return this.merke('fristErledigt', [jahr, art, erledigtAm, notiz], undefined); }
   einstellungenSchreiben(eingabe: unknown) { return this.merke('einstellungenSchreiben', [eingabe], this.einstellungen()); }
   stammdatenSchreiben(eingabe: unknown) { return this.merke('stammdatenSchreiben', [eingabe], this.stammdaten()); }
+  rechnungEntwurfAnlegen(eingabe: unknown) { return this.merke('rechnungEntwurfAnlegen', [eingabe], { id: 1, status: 'entwurf' }); }
+  rechnungEntwurfAendern(id: number, eingabe: unknown) { return this.merke('rechnungEntwurfAendern', [id, eingabe], { id, status: 'entwurf' }); }
+  kundeAnlegen(eingabe: unknown) { return this.merke('kundeAnlegen', [eingabe], { id: 1 }); }
 }

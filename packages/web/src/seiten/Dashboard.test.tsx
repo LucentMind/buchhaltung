@@ -28,7 +28,7 @@ const beispielSoftware: Buchung = {
 
 function stubs(extra: Record<string, unknown> = {}) {
   stubApi({
-    '/dashboard': { jahr: 2026, kontostaende: [{ konto: '1200', name: 'Bank', saldoCent: 479_215 }, { konto: '1000', name: 'Kasse', saldoCent: 1_462_318 }], ergebnisCent: 72_585, jahre: [gj(2025, 'abgeschlossen'), gj(2026, 'offen')], offeneKlaerungen: 0, pruefungen: { fehler: 0, hinweise: 2 }, abschlussFehler: 1, ergebnisuebernahmeJahre: [] },
+    '/dashboard': { jahr: 2026, kontostaende: [{ konto: '1200', name: 'Bank', saldoCent: 479_215 }, { konto: '1000', name: 'Kasse', saldoCent: 1_462_318 }], ergebnisCent: 72_585, jahre: [gj(2025, 'abgeschlossen'), gj(2026, 'offen')], offeneKlaerungen: 0, ueberfaelligeRechnungen: { anzahl: 0, summeCent: 0 }, pruefungen: { fehler: 0, hinweise: 2 }, abschlussFehler: 1, ergebnisuebernahmeJahre: [] },
     '/fristen': [
       { jahr: 2025, art: 'kst', name: 'Körperschaftsteuererklärung', faelligAm: '2026-07-31', erledigtAm: null, notiz: '', ueberfaellig: true, hinweis: null },
       { jahr: 2025, art: 'offenlegung', name: 'Offenlegung (Unternehmensregister)', faelligAm: '2026-12-31', erledigtAm: null, notiz: '', ueberfaellig: false, hinweis: null },
@@ -70,6 +70,14 @@ describe('Übersicht', () => {
     expect(screen.getByText('89 Tage überfällig').closest('.tabelle-rahmen')).not.toBeNull();
     expect(screen.getByRole('img', { name: /Abschluss 2026: 3 von 8/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'USt-Verrechnung' })).toBeTruthy();
+  });
+
+  it('meldet überfällige Rechnungen unter „Zu erledigen“ mit Link auf die offenen Posten', async () => {
+    stubs({ '/dashboard': { jahr: 2026, kontostaende: [], ergebnisCent: 0, jahre: [gj(2026, 'offen')], offeneKlaerungen: 0, ueberfaelligeRechnungen: { anzahl: 2, summeCent: 305_000 }, pruefungen: { fehler: 0, hinweise: 0 }, abschlussFehler: 0, ergebnisuebernahmeJahre: [] } });
+    render(huelle(<Dashboard />, { jahr: 2026 }));
+    expect(await screen.findByText('2 Rechnungen überfällig')).toBeTruthy();
+    expect(screen.getByText(/3\.050,00 €/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Zu den offenen Posten' }).getAttribute('href')).toBe('/offene-posten?ueberfaellig=1');
   });
 
   it('zeigt den Sicherungshinweis mit Knopf', async () => {

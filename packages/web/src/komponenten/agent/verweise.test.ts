@@ -9,4 +9,8 @@ describe('verweiseZuLinks', () => {
   it('lässt unbekannte Seiten und fertige Links in Ruhe', () => {
     expect(verweiseZuLinks('[Seite Nirgendwo] und [Buchung 5](/x)')).toBe('[Seite Nirgendwo] und [Buchung 5](/x)');
   });
+  it('verlinkt die Rechnungsseiten', () => {
+    expect(verweiseZuLinks('[Seite Rechnungen], [Seite Offene Posten] und [Seite Kunden & Artikel]'))
+      .toBe('[Seite Rechnungen](/rechnungen), [Seite Offene Posten](/offene-posten) und [Seite Kunden & Artikel](/kunden-artikel)');
+  });
 });

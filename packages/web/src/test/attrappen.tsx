@@ -9,7 +9,7 @@ import { SperrProvider } from '../kontext/SperrKontext';
 
 /** fetch-Attrappe: der längste passende Pfadanfang (ohne /api) bestimmt die Antwort; unbekannte Pfade liefern 404. */
 export function stubApi(antworten: Record<string, unknown>) {
-  const f = vi.fn(async (url: string) => {
+  const f = vi.fn(async (url: string, _init?: RequestInit) => {
     const pfad = url.replace(/^\/api/, '');
     const schluessel = Object.keys(antworten).filter((k) => pfad.startsWith(k)).sort((a, b) => b.length - a.length)[0];
     if (schluessel === undefined) return new Response(JSON.stringify({ fehler: { code: 'NICHT_GEFUNDEN', nachricht: `kein Stub für ${pfad}` } }), { status: 404 });

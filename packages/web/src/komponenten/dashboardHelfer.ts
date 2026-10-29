@@ -42,8 +42,8 @@ const jeDatum = (fristen: FristEintrag[]) => {
   return [...karte].sort(([a], [b]) => a.localeCompare(b));
 };
 
-/** Überfällige Fristen (je Fälligkeitstag), Prüffehler, fehlende Ergebnisübernahme, Belege im Eingang, Buchungen ohne Beleg. */
-export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute, belegeImEingang = 0 }: { fristen: FristEintrag[]; pruefungen: Pruefung[]; uebernahmeJahre: number[]; heute: string; belegeImEingang?: number }): Aufgabe[] {
+/** Überfällige Fristen (je Fälligkeitstag), Prüffehler, fehlende Ergebnisübernahme, Belege im Eingang, überfällige Rechnungen, Buchungen ohne Beleg. */
+export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute, belegeImEingang = 0, ueberfaellig }: { fristen: FristEintrag[]; pruefungen: Pruefung[]; uebernahmeJahre: number[]; heute: string; belegeImEingang?: number; ueberfaellig?: { anzahl: number; summeCent: number } }): Aufgabe[] {
   const aufgaben: Aufgabe[] = [];
   for (const [datum, liste] of jeDatum(fristen.filter((f) => !f.erledigtAm && f.faelligAm < heute))) {
     aufgaben.push({ schluessel: `frist-${datum}`, ton: 'fehler', marke: 'überfällig', text: `${liste.map((f) => `${f.name} ${f.jahr}`).join(', ')}, fällig ${datumDe(datum)}`, nebentext: `seit ${-tageZwischen(heute, datum)} Tagen`, ziel: '/exporte', zielText: 'Zu den Fristen' });
@@ -59,6 +59,9 @@ export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute, beleg
   }
   if (belegeImEingang > 0) {
     aufgaben.push({ schluessel: 'eingang', ton: 'warnung', marke: 'Eingang', text: belegeImEingang === 1 ? '1 Beleg im Eingang' : `${belegeImEingang} Belege im Eingang`, ziel: '/belegeingang', zielText: 'Belege zuordnen' });
+  }
+  if (ueberfaellig && ueberfaellig.anzahl > 0) {
+    aufgaben.push({ schluessel: 'rechnungen', ton: 'warnung', marke: 'Rechnungen', text: ueberfaellig.anzahl === 1 ? '1 Rechnung überfällig' : `${ueberfaellig.anzahl} Rechnungen überfällig`, nebentext: formatEuro(ueberfaellig.summeCent), ziel: '/offene-posten?ueberfaellig=1', zielText: 'Zu den offenen Posten' });
   }
   const ohneBeleg = pruefungen.filter((p) => p.code === 'BELEG_FEHLT').length;
   if (ohneBeleg > 0) {

@@ -1,11 +1,15 @@
 import { SCHRITT_NAMEN, formatEuro, istAbschlussSchritt, type Buchung } from '@buchhaltung/shared';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { datumKurz, HERKUNFT_NAMEN, STEUER_KURZ } from './anzeige';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { buchungsBetrag, istAbschlussbuchung, istEinfach } from './buchungHelfer';
 import { fehltBeleg, nachMonat, type Monatsgruppe } from './journalFilter';
 import { Icon } from './shell/Icon';
 import { Chip } from './ui/Chip';
+
+/** `nummer` null: Buchung gehört nur zu einem Kundenguthaben. */
+export interface Rechnungsbezug { buchungId: number; rechnungId: number | null; nummer: string | null }
 
 export { istEinfach };
 
@@ -25,9 +29,12 @@ interface Props {
   /** Diese Buchung wird in ihrer Aufklappzeile bearbeitet; dort steht dann `renderBearbeitung` statt der Details. */
   bearbeitetId?: number | null;
   renderBearbeitung?: (b: Buchung) => ReactNode;
+  /** Buchungen, die zu einer Rechnung gehören: verlinkt und nur über die Seite Rechnungen änderbar. */
+  rechnungsbezug?: Rechnungsbezug[];
 }
 
 const ABSCHLUSS_HINWEIS = 'Abschlussbuchung: wird über den Abschlussablauf ersetzt';
+const RECHNUNG_HINWEIS = 'Änderungen über die Seite Rechnungen';
 
 /** Erstes Konto der Seite; weitere zeigt „+n“ mit Liste als Tooltip, ein Klick klappt die Buchung mit allen Zeilen auf. */
 function kontoZelle(b: Buchung, seite: 'soll' | 'haben', aufklappen: () => void) {
@@ -57,7 +64,7 @@ function Geldfluss({ g }: { g: Monatsgruppe }) {
   );
 }
 
-export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbeiten, onStorno, onLoeschen, renderBelege, markiertId = null, neuesteZuerst = true, bearbeitetId = null, renderBearbeitung }: Props) {
+export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbeiten, onStorno, onLoeschen, renderBelege, markiertId = null, neuesteZuerst = true, bearbeitetId = null, renderBearbeitung, rechnungsbezug = [] }: Props) {
   const [offen, setOffen] = useState<number | null>(markiertId);
   useEffect(() => {
     if (markiertId === null) return;
@@ -87,6 +94,9 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
             {g.buchungen.map((b) => {
               const storniert = alle.some((x) => x.stornoFuerId === b.id);
               const abschluss = istAbschlussbuchung(b);
+              const bezug = rechnungsbezug.find((x) => x.buchungId === b.id && x.nummer !== null) ?? rechnungsbezug.find((x) => x.buchungId === b.id);
+              const fest = abschluss || bezug !== undefined;
+              const festHinweis = abschluss ? ABSCHLUSS_HINWEIS : RECHNUNG_HINWEIS;
               const steuer = b.zeilen.find((z) => z.steuerschluessel && z.steuerschluessel !== 'KEIN')?.steuerschluessel;
               const inBearbeitung = bearbeitetId === b.id && renderBearbeitung !== undefined;
               const aufgeklappt = offen === b.id || inBearbeitung;
@@ -105,6 +115,7 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                           {abschluss && <Chip>Abschluss</Chip>}
                           {b.stornoFuerId !== null && <Chip>Storno zu {alle.find((x) => x.id === b.stornoFuerId)?.belegnummer ?? `#${b.stornoFuerId}`}</Chip>}
                           {storniert && <Chip>storniert</Chip>}
+                          {bezug && <Link to="/rechnungen">{bezug.nummer ? `Rechnung ${bezug.nummer}` : 'Kundenguthaben'}</Link>}
                         </span>
                       </div>
                     </td>
@@ -118,16 +129,16 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                     <td>
                       {/* Zeilenaktionen als Symbole; sichtbar beim Überfahren, mit Tastaturfokus oder an aufgeklappten Zeilen. */}
                       <div className="zeilen-aktionen">
-                        <button type="button" className="icon" aria-label={`Bearbeiten ${b.belegnummer}`} disabled={abschluss} onClick={() => onBearbeiten(b)}
-                          title={abschluss ? ABSCHLUSS_HINWEIS : gesperrt ? 'Bearbeiten (Jahr abgeschlossen – öffnet Warn-Dialog)' : istEinfach(b) ? 'Bearbeiten' : 'Bearbeiten (mehrzeilig)'}>
+                        <button type="button" className="icon" aria-label={`Bearbeiten ${b.belegnummer}`} disabled={fest} onClick={() => onBearbeiten(b)}
+                          title={fest ? festHinweis : gesperrt ? 'Bearbeiten (Jahr abgeschlossen – öffnet Warn-Dialog)' : istEinfach(b) ? 'Bearbeiten' : 'Bearbeiten (mehrzeilig)'}>
                           <Icon name="buchen" groesse={16} />
                         </button>
-                        <button type="button" className="icon" aria-label={`Stornieren ${b.belegnummer}`} disabled={storniert || abschluss} onClick={() => onStorno(b)}
-                          title={abschluss ? ABSCHLUSS_HINWEIS : storniert ? 'Bereits storniert' : 'Stornieren'}>
+                        <button type="button" className="icon" aria-label={`Stornieren ${b.belegnummer}`} disabled={storniert || fest} onClick={() => onStorno(b)}
+                          title={fest ? festHinweis : storniert ? 'Bereits storniert' : 'Stornieren'}>
                           <Icon name="storno" groesse={16} />
                         </button>
-                        <button type="button" className="icon gefahr-icon" aria-label={`Löschen ${b.belegnummer}`} disabled={abschluss} onClick={() => onLoeschen(b)}
-                          title={abschluss ? ABSCHLUSS_HINWEIS : 'Löschen …'}>
+                        <button type="button" className="icon gefahr-icon" aria-label={`Löschen ${b.belegnummer}`} disabled={fest} onClick={() => onLoeschen(b)}
+                          title={fest ? festHinweis : 'Löschen …'}>
                           <Icon name="loeschen" groesse={16} />
                         </button>
                       </div>
@@ -148,11 +159,11 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                               {renderBelege && !abschluss && renderBelege(b)}
                               {!abschluss && (
                                 <div className="aktionen detail-aktionen">
-                                  <button type="button" className="sekundaer" onClick={() => onBearbeiten(b)} title={gesperrt ? 'Jahr abgeschlossen – Speichern öffnet einen Warn-Dialog' : undefined}>
+                                  <button type="button" className="sekundaer" disabled={bezug !== undefined} onClick={() => onBearbeiten(b)} title={bezug ? RECHNUNG_HINWEIS : gesperrt ? 'Jahr abgeschlossen – Speichern öffnet einen Warn-Dialog' : undefined}>
                                     <Icon name={gesperrt ? 'schloss' : 'buchen'} groesse={16} /> Bearbeiten
                                   </button>
                                   {!storniert && b.stornoFuerId === null && (
-                                    <button type="button" className="text" onClick={() => onStorno(b)}><Icon name="storno" groesse={16} /> Stornieren</button>
+                                    <button type="button" className="text" disabled={bezug !== undefined} title={bezug ? RECHNUNG_HINWEIS : undefined} onClick={() => onStorno(b)}><Icon name="storno" groesse={16} /> Stornieren</button>
                                   )}
                                 </div>
                               )}

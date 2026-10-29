@@ -9,7 +9,7 @@ afterEach(cleanup);
 const stammdaten: Stammdaten = {
   firma: 'Muster GmbH', rechtsform: 'GmbH', strasse: '', hausnummer: '', plz: '', ort: 'München', registergericht: 'Amtsgericht München',
   handelsregisternummer: 'HRB 123456', bundesland: 'BY', steuernummer: '181/815/08155', finanzamt: 'München', ustId: '', wirtschaftsId: '', geschaeftsfuehrer: '',
-  gesellschafter: '', steuerlicheBeratung: false, angabenUnterBilanz: 'Keine.',
+  gesellschafter: '', steuerlicheBeratung: false, angabenUnterBilanz: 'Keine.', versteuerung: 'ist',
 };
 const einstellungen: Einstellungen = { hebesatzProzent: 490, verlustvortragKstCent: 123_456, verlustvortragGewstCent: 123_456, verlustvortragStandJahr: 2024 };
 
@@ -45,5 +45,17 @@ describe('StammdatenFormular', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stammdaten speichern' }));
     await waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
     expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ bundesland: 'NW', steuernummer: '133/8150/8159' });
+  });
+
+  it('bietet die Versteuerungsart an und sendet die Auswahl', async () => {
+    const onSpeichern = vi.fn().mockResolvedValue(undefined);
+    render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={onSpeichern} />);
+    const feld = screen.getByLabelText('Versteuerung') as HTMLSelectElement;
+    expect(feld.value).toBe('ist');
+    expect(screen.getByText(/Wechsel nur zum Jahreswechsel/)).toBeTruthy();
+    fireEvent.change(feld, { target: { value: 'soll' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stammdaten speichern' }));
+    await waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ versteuerung: 'soll' });
   });
 });

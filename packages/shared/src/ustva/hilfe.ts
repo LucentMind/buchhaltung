@@ -22,8 +22,8 @@ function eintraege(w: UstWerte, svzAbzugCent: Cent): { liste: FeldEintrag[]; kz8
   return {
     kz83Cent,
     liste: [
-      ['ustva.umsatz19', w.umsatz19Cent, `Netto-Zeilen mit Steuerschlüssel UST19; ${kontrolle(w.umsatz19Cent, 19, w.ust19GebuchtCent)}`, true],
-      ['ustva.umsatz7', w.umsatz7Cent, `Netto-Zeilen mit Steuerschlüssel UST7; ${kontrolle(w.umsatz7Cent, 7, w.ust7GebuchtCent)}`, false],
+      ['ustva.umsatz19', w.umsatz19Cent, `Netto-Zeilen mit Steuerschlüssel UST19; bei Ist-Versteuerung zusätzlich die Nettoanteile der im Zeitraum eingegangenen Zahlungen auf Rechnungen; ${kontrolle(w.umsatz19Cent, 19, w.ust19GebuchtCent)}`, true],
+      ['ustva.umsatz7', w.umsatz7Cent, `Netto-Zeilen mit Steuerschlüssel UST7; bei Ist-Versteuerung zusätzlich die Nettoanteile der im Zeitraum eingegangenen Zahlungen auf Rechnungen; ${kontrolle(w.umsatz7Cent, 7, w.ust7GebuchtCent)}`, false],
       ['ustva.igLieferung', w.freiCent, 'Netto-Zeilen mit Steuerschlüssel FREI', false],
       ['ustva.igErwerb19', w.igErwerbCent, `Netto-Zeilen mit Steuerschlüssel IGE19; ${kontrolle(w.igErwerbCent, 19, w.igErwerbSteuerCent)}`, false],
       ['ustva.rcEu', w.rcEuCent, 'Netto-Zeilen mit Steuerschlüssel RC19_EU (§ 13b Abs. 1 UStG)', false],

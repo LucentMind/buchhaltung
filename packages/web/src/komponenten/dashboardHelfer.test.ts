@@ -48,6 +48,13 @@ describe('dashboardHelfer', () => {
     ]);
   });
 
+  it('meldet überfällige Rechnungen mit Summe und Link auf die gefilterten offenen Posten', () => {
+    const a = zuErledigen({ fristen: [], pruefungen: [], uebernahmeJahre: [], heute: '2026-10-28', ueberfaellig: { anzahl: 2, summeCent: 305_000 } });
+    expect(a.map((x) => [x.ton, x.marke, x.text, x.nebentext, x.ziel, x.zielText])).toEqual([['warnung', 'Rechnungen', '2 Rechnungen überfällig', '3.050,00 €', '/offene-posten?ueberfaellig=1', 'Zu den offenen Posten']]);
+    expect(zuErledigen({ fristen: [], pruefungen: [], uebernahmeJahre: [], heute: '2026-10-28', ueberfaellig: { anzahl: 1, summeCent: 100 } })[0]!.text).toBe('1 Rechnung überfällig');
+    expect(zuErledigen({ fristen: [], pruefungen: [], uebernahmeJahre: [], heute: '2026-10-28', ueberfaellig: { anzahl: 0, summeCent: 0 } })).toEqual([]);
+  });
+
   it('fasst offene Fristen je Datum für die Zeitleiste zusammen', () => {
     const p = fristPunkte([frist({}), frist({ art: 'gewst', name: 'Gewerbesteuererklärung' }), frist({ art: 'offenlegung', name: 'Offenlegung', faelligAm: '2026-12-31', ueberfaellig: false })], '2026-10-28');
     expect(p).toEqual([

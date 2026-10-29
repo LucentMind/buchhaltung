@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
 export interface Kontostand { konto: string; name: string; saldoCent: number }
-export interface Dashboard { jahr: number; kontostaende: Kontostand[]; ergebnisCent: number; jahre: Geschaeftsjahr[]; offeneKlaerungen: number; belegeImEingang: number; pruefungen: { fehler: number; hinweise: number }; abschlussFehler: number; ergebnisuebernahmeJahre: number[] }
+export interface Dashboard { jahr: number; kontostaende: Kontostand[]; ergebnisCent: number; jahre: Geschaeftsjahr[]; offeneKlaerungen: number; belegeImEingang: number; ueberfaelligeRechnungen: { anzahl: number; summeCent: number }; pruefungen: { fehler: number; hinweise: number }; abschlussFehler: number; ergebnisuebernahmeJahre: number[] }
 export interface SaldenlisteZeile { konto: string; name: string; typ: Konto['typ']; ebCent: number; sollCent: number; habenCent: number; saldoCent: number }
 export interface KontenblattZeile { buchungId: number; datum: string; belegnummer: string; text: string; sollCent: number; habenCent: number; laufendCent: number }
 export interface Kontenblatt { konto: string; name: string; typ: Konto['typ']; ebCent: number; zeilen: KontenblattZeile[]; schlussCent: number }
@@ -62,7 +62,7 @@ export const useSkr03Suche = (suche: string) =>
 export const BUCHUNGS_KEYS = ['buchungen', 'saldenliste', 'kontenblatt', 'dashboard', 'protokoll', 'geschaeftsjahre', 'anpassungsvorschlag', 'bilanz', 'guv', 'ust', 'anlagenspiegel', 'abschluss', 'pruefungen', 'ergebnisuebernahme', 'kontoauszug-saldo', 'klaerung', 'ebilanz', 'elster', 'fristen', 'ustva', 'belegeingang'] as const;
 
 export interface CsvErkennung { trennzeichen: ';' | ',' | '\t'; kodierung: 'utf-8' | 'windows-1252'; kopfzeilenUeberspringen: number; kopfzeile: string[]; zeilen: string[][]; zeilenGesamt: number }
-export interface VorschauZeile { nr: number; datum: string | null; betragCent: number | null; text: string; saldoCent: number | null; gegenpartei: string; entgeltCent: number; notiz: string; vorschlag: { quelle: 'vorlage' | 'historie' | 'land'; vorlageId: number | null; name: string; gegenkonto: string | null; steuerschluessel: SteuerschluesselCode } | null; duplikat: boolean; moeglichesDuplikat: string | null; fehler: string | null }
+export interface VorschauZeile { nr: number; datum: string | null; betragCent: number | null; text: string; saldoCent: number | null; gegenpartei: string; entgeltCent: number; notiz: string; vorschlag: { quelle: 'vorlage' | 'historie' | 'land' | 'rechnung' | 'kunde'; vorlageId: number | null; name: string; gegenkonto: string | null; steuerschluessel: SteuerschluesselCode; rechnung?: { stufe: 'sicher' | 'wahrscheinlich'; kundeId: number; teile: { rechnungId: number; nummer: string; betragCent: number }[]; gruende: string[] }; kundeId?: number } | null; duplikat: boolean; moeglichesDuplikat: string | null; fehler: string | null }
 export interface UebernahmeErgebnis { gebucht: number; klaerung: number; uebersprungen: number; saldoGespeichert: boolean; belegeSicher: number }
 export interface KontoauszugSaldo { id: number; konto: string; datum: string; saldoCent: number }
 export const useBankimportProfile = () => useQuery({ queryKey: ['bankimport-profile'], queryFn: () => api<BankimportProfil[]>('/bankimport/profile') });

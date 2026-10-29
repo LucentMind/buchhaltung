@@ -44,7 +44,14 @@ describe('Belegeingang aufnehmen und auflisten', () => {
 
   it('lehnt falsche Typen ab und nimmt nichts auf', async () => {
     t = aufbauEingang();
-    await expect(t.eingang.aufnehmen('x.txt', Buffer.from('hallo'))).rejects.toThrow(/Nur PDF, PNG und JPEG/);
+    await expect(t.eingang.aufnehmen('x.txt', Buffer.from('hallo'))).rejects.toThrow(/Nur PDF, PNG, JPEG und E-Rechnungs-XML/);
+    expect(t.eingang.anzahl()).toBe(0);
+  });
+
+  it('lehnt E-Rechnungs-XML ab, der Belegeingang kennt nur PDF und Bilder', async () => {
+    t = aufbauEingang();
+    const xml = Buffer.from('<?xml version="1.0"?><rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"></rsm:CrossIndustryInvoice>');
+    await expect(t.eingang.aufnehmen('r.xml', xml)).rejects.toThrow(/Im Belegeingang sind nur PDF, PNG und JPEG erlaubt/);
     expect(t.eingang.anzahl()).toBe(0);
   });
 

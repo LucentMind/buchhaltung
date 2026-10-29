@@ -64,6 +64,8 @@ export const STEUER_KURZ: Record<SteuerschluesselCode, string> = {
   VST7: 'VSt 7 %',
   UST19: 'USt 19 %',
   UST7: 'USt 7 %',
+  UST19_NF: 'USt 19 % nicht fällig',
+  UST7_NF: 'USt 7 % nicht fällig',
   FREI: 'steuerfrei',
   KEIN: 'ohne Steuer',
   RC19_EU: '§ 13b EU',

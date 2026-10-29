@@ -15,6 +15,9 @@ export function vorbelegung(vorschau: VorschauZeile[]): ZeilenAuswahl[] {
     if (z.fehler !== null || z.duplikat) return { nr: z.nr, aktion: 'ueberspringen', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null };
     // Gleicher Tag und Betrag wie eine vorhandene Buchung anderer Herkunft: der Benutzer entscheidet in der Klärung.
     if (z.moeglichesDuplikat) return { nr: z.nr, aktion: 'klaerung', gegenkonto: z.vorschlag?.gegenkonto ?? '', steuerschluessel: z.vorschlag?.steuerschluessel ?? 'KEIN', vorlageId: z.vorschlag?.vorlageId ?? null };
+    if (z.vorschlag?.rechnung && z.vorschlag.rechnung.stufe !== 'sicher') return { nr: z.nr, aktion: 'klaerung', gegenkonto: '1400', steuerschluessel: 'KEIN', vorlageId: null };
+    // Kunde mit offenen Rechnungen ohne Rechnungstreffer: nicht als Erlös buchen, sondern in der Klärung zuordnen.
+    if (z.vorschlag?.quelle === 'kunde') return { nr: z.nr, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null };
     if (z.vorschlag?.gegenkonto) return { nr: z.nr, aktion: 'buchen', gegenkonto: z.vorschlag.gegenkonto, steuerschluessel: z.vorschlag.steuerschluessel, vorlageId: z.vorschlag.vorlageId };
     return { nr: z.nr, aktion: 'klaerung', gegenkonto: '', steuerschluessel: z.vorschlag?.steuerschluessel ?? 'KEIN', vorlageId: null };
   });
@@ -27,7 +30,7 @@ export function hinweisText(z: VorschauZeile): string {
   const teile: string[] = [];
   if (z.vorschlag) {
     if (z.vorschlag.quelle === 'vorlage') teile.push(`Vorlage ${z.vorschlag.name}`);
-    else if (z.vorschlag.quelle === 'historie') teile.push(z.vorschlag.name);
+    else if (z.vorschlag.quelle === 'historie' || z.vorschlag.quelle === 'rechnung' || z.vorschlag.quelle === 'kunde') teile.push(z.vorschlag.name);
     else teile.push(`${z.vorschlag.name}: ${z.vorschlag.steuerschluessel}`);
   }
   if (z.entgeltCent > 0) teile.push(`davon Entgelt ${formatEuro(z.entgeltCent)} → ${ENTGELT_KONTO}`);
@@ -35,11 +38,12 @@ export function hinweisText(z: VorschauZeile): string {
   return teile.join(' · ');
 }
 
-/** „Zeilen mit Konto buchen“: Klärungszeilen mit Gegenkonto werden gebucht, außer mögliche Duplikate; die bleiben in der Klärung. */
+/** „Zeilen mit Konto buchen“: Klärungszeilen mit Gegenkonto werden gebucht, außer mögliche Duplikate und Zahlungen von Kunden mit offenen Rechnungen; die bleiben in der Klärung. */
 export function klaerungenMitKontoBuchen(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[]): ZeilenAuswahl[] {
   return auswahl.map((a) => {
     if (a.aktion !== 'klaerung' || !a.gegenkonto) return a;
-    if (vorschau.find((z) => z.nr === a.nr)?.moeglichesDuplikat) return a;
+    const z = vorschau.find((x) => x.nr === a.nr);
+    if (z?.moeglichesDuplikat || z?.vorschlag?.rechnung?.stufe === 'wahrscheinlich' || z?.vorschlag?.quelle === 'kunde') return a;
     return { ...a, aktion: 'buchen' };
   });
 }
@@ -52,6 +56,9 @@ export function zuUebernahme(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[]
     if (!a) continue;
     zeilen.push({
       datum: z.datum, betragCent: z.betragCent, text: z.text, gegenkonto: a.gegenkonto || null, steuerschluessel: a.steuerschluessel, vorlageId: a.vorlageId, aktion: a.aktion,
+      ...(z.vorschlag?.rechnung && a.aktion === 'buchen' && a.gegenkonto === '1400'
+        ? { kundeId: z.vorschlag.rechnung.kundeId, rechnungen: z.vorschlag.rechnung.teile.map((t) => ({ rechnungId: t.rechnungId, betragCent: t.betragCent })) }
+        : {}),
       entgeltCent: z.entgeltCent, ...(z.notiz ? { notiz: z.notiz } : {}),
     });
   }

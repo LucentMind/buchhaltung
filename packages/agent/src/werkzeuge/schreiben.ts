@@ -47,6 +47,6 @@ export function schreibTools(port: BuchhaltungsPort) {
         return { jahr, art, erledigtAm: datum };
       }), SCHREIBT),
     tool('einstellungen_schreiben', 'Setzt Hebesatz und steuerliche Verlustvorträge.', EinstellungenZ, async ({ eingabe }) => ausfuehren('einstellungen_schreiben', () => port.einstellungenSchreiben(eingabe as Einstellungen)), SCHREIBT),
-    tool('stammdaten_schreiben', 'Ändert die Stammdaten der Gesellschaft.', StammdatenZ, async ({ eingabe }) => ausfuehren('stammdaten_schreiben', () => port.stammdatenSchreiben(eingabe as Stammdaten)), SCHREIBT),
+    tool('stammdaten_schreiben', 'Ändert einzelne Felder der Stammdaten; nicht übergebene Felder bleiben unverändert.', StammdatenZ, async ({ eingabe }) => ausfuehren('stammdaten_schreiben', () => port.stammdatenSchreiben(eingabe as Partial<Stammdaten>)), SCHREIBT),
   ];
 }

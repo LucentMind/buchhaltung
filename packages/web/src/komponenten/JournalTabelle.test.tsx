@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Buchung } from '@buchhaltung/shared';
+import { MemoryRouter } from 'react-router-dom';
 import { JournalTabelle } from './JournalTabelle';
 
 afterEach(cleanup);
@@ -84,5 +85,33 @@ describe('JournalTabelle', () => {
     render(<JournalTabelle buchungen={[buchung({ id: 4, text: 'Andere Buchung' }), b]} gesperrt={false} onBearbeiten={() => {}} onStorno={() => {}} onLoeschen={() => {}} markiertId={b.id} />);
     expect(screen.getByText(b.text).closest('tr')?.className).toContain('markiert');
     expect(screen.getByText('Andere Buchung').closest('tr')?.className).not.toContain('markiert');
+  });
+
+  it('verweist bei Rechnungsbuchungen auf die Seite Rechnungen und sperrt die Änderungen', () => {
+    const buchungen = [buchung({ id: 1 }), buchung({ id: 2, belegnummer: 'R-1', text: 'Kundenfirma GmbH · R-00012' })];
+    render(
+      <MemoryRouter>
+        <JournalTabelle buchungen={buchungen} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} rechnungsbezug={[{ buchungId: 2, rechnungId: 9, nummer: 'R-00012' }]} />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole('link', { name: 'Rechnung R-00012' });
+    expect(link.getAttribute('href')).toBe('/rechnungen');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(aktionen('R-1').map((k) => [k.disabled, k.title])).toEqual([[true, 'Änderungen über die Seite Rechnungen'], [true, 'Änderungen über die Seite Rechnungen'], [true, 'Änderungen über die Seite Rechnungen']]);
+    expect(aktionen('B-1').map((k) => k.disabled)).toEqual([false, false, false]);
+    fireEvent.click(screen.getByRole('button', { name: 'Kundenfirma GmbH · R-00012' }));
+    const detail = screen.getByText('Herkunft: manuell', { exact: false }).closest('.detail')!;
+    expect((within(detail as HTMLElement).getByRole('button', { name: /Bearbeiten/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(detail as HTMLElement).getByRole('button', { name: /Stornieren/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('zeigt Buchungen nur mit Guthabenbezug als Kundenguthaben und sperrt sie ebenfalls', () => {
+    render(
+      <MemoryRouter>
+        <JournalTabelle buchungen={[buchung({ id: 2, belegnummer: 'G-1', text: 'Erstattung Kundenfirma' })]} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} rechnungsbezug={[{ buchungId: 2, rechnungId: null, nummer: null }]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Kundenguthaben' }).getAttribute('href')).toBe('/rechnungen');
+    expect(aktionen('G-1').map((k) => k.disabled)).toEqual([true, true, true]);
   });
 });

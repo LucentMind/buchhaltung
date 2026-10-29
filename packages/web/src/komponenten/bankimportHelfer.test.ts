@@ -100,18 +100,49 @@ describe('Vorschläge ohne Konto, Entgelt, Notiz und Hinweise', () => {
   });
 });
 
+describe('Rechnungsvorschlag', () => {
+  const mitRechnung = (stufe: 'sicher' | 'wahrscheinlich'): VorschauZeile => ({
+    nr: 1, datum: '2026-11-10', betragCent: 154_700, text: 'KUNDENFIRMA R-00012', saldoCent: null, gegenpartei: 'KUNDENFIRMA', entgeltCent: 0, notiz: '', duplikat: false, moeglichesDuplikat: null, fehler: null,
+    vorschlag: { quelle: 'rechnung', vorlageId: null, name: 'Zahlung zu R-00012', gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: { stufe, kundeId: 1, teile: [{ rechnungId: 7, nummer: 'R-00012', betragCent: 154_700 }], gruende: [] } },
+  });
+
+  it('sicherer Rechnungsvorschlag wird gebucht und trägt Kunde und Rechnungen', () => {
+    const v = [mitRechnung('sicher')];
+    const a = vorbelegung(v);
+    expect(a[0]).toMatchObject({ aktion: 'buchen', gegenkonto: '1400' });
+    expect(zuUebernahme(v, a, 1, false).zeilen[0]).toMatchObject({ kundeId: 1, rechnungen: [{ rechnungId: 7, betragCent: 154_700 }] });
+  });
+
+  it('wahrscheinlicher Rechnungsvorschlag wartet auf Bestätigung', () => {
+    const v = [mitRechnung('wahrscheinlich')];
+    const a = vorbelegung(v);
+    expect(a[0]).toMatchObject({ aktion: 'klaerung', gegenkonto: '1400' });
+    expect(zuUebernahme(v, a, 1, false).zeilen[0]).not.toHaveProperty('rechnungen');
+  });
+
+  it('Kunde mit offenen Rechnungen ohne Treffer: Klärung mit Hinweis, „Zeilen mit Konto buchen“ bucht nicht', () => {
+    const z = zeile({ nr: 1, datum: '2026-11-20', betragCent: 50_000, text: 'KUNDENFIRMA GMBH Teilzahlung', vorschlag: { quelle: 'kunde', vorlageId: null, name: 'Kunde mit offenen Rechnungen – Zahlung zuordnen', gegenkonto: null, steuerschluessel: 'KEIN', kundeId: 1 } });
+    const a = vorbelegung([z]);
+    expect(a).toEqual([{ nr: 1, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null }]);
+    expect(hinweisText(z)).toBe('Kunde mit offenen Rechnungen – Zahlung zuordnen');
+    expect(klaerungenMitKontoBuchen([z], [{ ...a[0]!, gegenkonto: '8400' }])[0]!.aktion).toBe('klaerung');
+  });
+});
+
 describe('klaerungenMitKontoBuchen', () => {
   it('schaltet Klärungszeilen mit Konto auf buchen, lässt mögliche Duplikate in der Klärung', () => {
     const v = [
       zeile({ nr: 1, vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' } }),
       zeile({ nr: 2, moeglichesDuplikat: '2025-02-003', vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' } }),
       zeile({ nr: 3 }),
+      zeile({ nr: 4, vorschlag: { quelle: 'rechnung', vorlageId: null, name: 'Zahlung zu R-00012', gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: { stufe: 'wahrscheinlich', kundeId: 1, teile: [{ rechnungId: 7, nummer: 'R-00012', betragCent: 100 }], gruende: [] } } }),
     ];
     const auswahl: ZeilenAuswahl[] = [
       { nr: 1, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 },
       { nr: 2, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 },
       { nr: 3, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null },
+      { nr: 4, aktion: 'klaerung', gegenkonto: '1400', steuerschluessel: 'KEIN', vorlageId: null },
     ];
-    expect(klaerungenMitKontoBuchen(v, auswahl).map((a) => a.aktion)).toEqual(['buchen', 'klaerung', 'klaerung']);
+    expect(klaerungenMitKontoBuchen(v, auswahl).map((a) => a.aktion)).toEqual(['buchen', 'klaerung', 'klaerung', 'klaerung']);
   });
 });

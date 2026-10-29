@@ -9,6 +9,9 @@ import { ZodError } from 'zod';
 import type { Dienste } from '../app';
 import { naechsteBelegnummer } from '../dienste/belegnummer';
 import { bilanz, guv, ustUebersicht } from '../dienste/auswertungen';
+import { leseArtikelListe } from '../dienste/rechnung/artikel';
+import { kundeAnlegen, leseKunden } from '../dienste/rechnung/kunden';
+import { offenePosten } from '../dienste/rechnung/offenePosten';
 import { leseEinstellungen, schreibeEinstellungen } from '../dienste/einstellungen';
 import { fristenUebersicht, setzeFristStatus } from '../dienste/fristen';
 import { erledigeKlaerung, leseKlaerung, zaehleOffeneKlaerungen } from '../dienste/klaerung';
@@ -106,6 +109,11 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     protokoll: (jahr, limit) => uebersetze(() => leseProtokoll(db, jahr).slice(0, limit)),
     einstellungen: () => uebersetze(() => leseEinstellungen(db)),
     stammdaten: () => uebersetze(() => leseStammdaten(db)),
+    rechnungen: (f) => uebersetze(() => dienste.rechnungen.liste(f)),
+    rechnung: (id) => uebersetze(() => dienste.rechnungen.hole(id)),
+    offenePosten: (stichtag) => uebersetze(() => offenePosten(db, { stichtag: stichtag ?? heute() })),
+    kunden: () => uebersetze(() => leseKunden(db, true)),
+    artikel: () => uebersetze(() => leseArtikelListe(db, true)),
     anhaenge: () => uebersetze(anhaenge),
     heute,
 
@@ -162,6 +170,22 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     jahrAbschliessen: (jahr) => uebersetze(() => dienste.abschluss.abschliessen(jahr)),
     fristErledigt: (jahr, art, erledigtAm, notiz) => uebersetze(() => setzeFristStatus(db, jahr, art, erledigtAm, notiz)),
     einstellungenSchreiben: (e) => uebersetze(() => schreibeEinstellungen(db, EinstellungenSchema.parse(e))),
-    stammdatenSchreiben: (e) => uebersetze(() => schreibeStammdaten(db, StammdatenSchema.parse(e))),
+    stammdatenSchreiben: (teil) => uebersetze(() => schreibeStammdaten(db, StammdatenSchema.parse({ ...leseStammdaten(db), ...teil }), heute())),
+    rechnungEntwurfAnlegen: (e) => uebersetze(() => dienste.rechnungen.entwurfAnlegen(e)),
+    rechnungEntwurfAendern: (id, e) => uebersetze(() => {
+      // entwurfErsetzen ersetzt alles: nicht übergebene Felder behalten den Stand des Entwurfs.
+      const r = dienste.rechnungen.hole(id);
+      const bisher = {
+        kundeId: r.kundeId, betreff: r.betreff, rechnungsdatum: r.rechnungsdatum, leistungVon: r.leistungVon, leistungBis: r.leistungBis, preisart: r.preisart,
+        format: r.format, kaeuferreferenz: r.kaeuferreferenz, kopftext: r.kopftext, fusstext: r.fusstext, zahlungstext: r.zahlungstext,
+        positionen: r.positionen.map((p) => ({
+          artikelId: p.artikelId, text: p.text, mengeMilli: p.mengeMilli, einheit: p.einheit, preisCent: p.preisCent, steuersatz: p.steuersatz,
+          befreiungsgrund: p.befreiungsgrund, erloeskonto: p.erloeskonto,
+        })),
+      };
+      const aenderung = Object.fromEntries(Object.entries((e ?? {}) as Record<string, unknown>).filter(([, v]) => v !== undefined));
+      return dienste.rechnungen.entwurfErsetzen(id, { ...bisher, ...aenderung });
+    }),
+    kundeAnlegen: (e) => uebersetze(() => kundeAnlegen(db, e, Number(heute().slice(0, 4)))),
   };
 }

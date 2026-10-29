@@ -17,6 +17,7 @@
     "ui:kopie": "pnpm --filter @buchhaltung/server exec tsx scripts/datenkopie.ts",
     "ui:screenshots": "node packages/web/scripts/ui-screenshots.mjs",
     "pruefe:veroeffentlichung": "pnpm --filter @buchhaltung/server exec tsx scripts/pruefeVeroeffentlichung.ts",
+    "pruefe:erechnung": "pnpm --filter @buchhaltung/server exec tsx scripts/pruefeErechnung.ts",
     "demo": "pnpm --filter @buchhaltung/server exec tsx scripts/demo.ts",
     "hooks:einrichten": "pnpm --filter @buchhaltung/server exec tsx scripts/pruefeVeroeffentlichung.ts --hook-einrichten"
   },

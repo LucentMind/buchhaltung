@@ -1,5 +1,6 @@
 import { StammdatenSchema, type Bundesland, type Stammdaten } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
+import { ValidierungsFehler } from '../fehler';
 
 interface Row {
   firma: string;
@@ -19,6 +20,7 @@ interface Row {
   gesellschafter: string;
   steuerliche_beratung: 0 | 1;
   angaben_unter_bilanz: string;
+  versteuerung: 'ist' | 'soll';
 }
 
 export function leseStammdaten(db: Db): Stammdaten {
@@ -42,18 +44,32 @@ export function leseStammdaten(db: Db): Stammdaten {
     gesellschafter: r.gesellschafter,
     steuerlicheBeratung: r.steuerliche_beratung === 1,
     angabenUnterBilanz: r.angaben_unter_bilanz,
+    versteuerung: r.versteuerung,
   };
 }
 
-export function schreibeStammdaten(db: Db, eingabe: Stammdaten): Stammdaten {
+/** Wechsel nur, solange im Jahr von `heute` keine Rechnung festgeschrieben und keine Voranmeldung übermittelt ist. */
+export function versteuerungSperre(db: Db, heute: string): string | null {
+  const jahr = heute.slice(0, 4);
+  const rechnung = db.prepare(`SELECT 1 FROM rechnung WHERE status <> 'entwurf' AND art <> 'altposten' AND substr(rechnungsdatum, 1, 4) = ? LIMIT 1`).get(jahr);
+  const ustva = db.prepare('SELECT 1 FROM ustva_abgabe WHERE jahr = ? LIMIT 1').get(Number(jahr));
+  if (!rechnung && !ustva) return null;
+  return `Für ${jahr} sind bereits ${rechnung ? 'Rechnungen festgeschrieben' : 'Voranmeldungen übermittelt'}; die Versteuerungsart lässt sich erst zum Jahreswechsel ändern`;
+}
+
+export function schreibeStammdaten(db: Db, eingabe: Stammdaten, heute: string = new Date().toISOString().slice(0, 10)): Stammdaten {
   const s = StammdatenSchema.parse(eingabe);
+  if (s.versteuerung !== leseStammdaten(db).versteuerung) {
+    const sperre = versteuerungSperre(db, heute);
+    if (sperre) throw new ValidierungsFehler(sperre);
+  }
   db.prepare(
     `UPDATE stammdaten SET firma = ?, rechtsform = ?, strasse = ?, hausnummer = ?, plz = ?, ort = ?, registergericht = ?,
        handelsregisternummer = ?, bundesland = ?, steuernummer = ?, finanzamt = ?, ust_id = ?, wirtschafts_id = ?, geschaeftsfuehrer = ?,
-       gesellschafter = ?, steuerliche_beratung = ?, angaben_unter_bilanz = ?, geaendert_am = ? WHERE id = 1`,
+       gesellschafter = ?, steuerliche_beratung = ?, angaben_unter_bilanz = ?, versteuerung = ?, geaendert_am = ? WHERE id = 1`,
   ).run(
     s.firma, s.rechtsform, s.strasse, s.hausnummer, s.plz, s.ort, s.registergericht, s.handelsregisternummer, s.bundesland, s.steuernummer,
-    s.finanzamt, s.ustId, s.wirtschaftsId, s.geschaeftsfuehrer, s.gesellschafter, s.steuerlicheBeratung ? 1 : 0, s.angabenUnterBilanz,
+    s.finanzamt, s.ustId, s.wirtschaftsId, s.geschaeftsfuehrer, s.gesellschafter, s.steuerlicheBeratung ? 1 : 0, s.angabenUnterBilanz, s.versteuerung,
     new Date().toISOString(),
   );
   return leseStammdaten(db);

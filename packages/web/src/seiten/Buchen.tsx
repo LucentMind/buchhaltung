@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useBuchungen, useGeschaeftsjahre, useKonten } from '../api/hooks';
+import { useRechnungsbezug } from '../api/rechnungen';
 import { HERKUNFT_NAMEN, MONATE_LANG } from '../komponenten/anzeige';
 import { BelegListe } from '../komponenten/BelegListe';
 import { BuchungsMaske } from '../komponenten/BuchungsMaske';
@@ -24,6 +25,7 @@ export function Buchen() {
   const { data: konten = [] } = useKonten(true);
   const { data: buchungen = [], isLoading } = useBuchungen(jahr);
   const { data: jahre = [] } = useGeschaeftsjahre();
+  const { data: rechnungsbezug = [] } = useRechnungsbezug(jahr);
     const [bearbeitetId, setBearbeitetId] = useState<number | null>(null);
   const [filter, setFilter] = useState<JournalFilter>(() => ({ ...LEERER_FILTER, ohneBeleg: params.get('ohneBeleg') === '1' }));
   const [neuesteZuerst, setNeuesteZuerst] = useState(true);
@@ -136,7 +138,7 @@ export function Buchen() {
       {isLoading ? <p>Lade …</p> : (
         <JournalTabelle
           buchungen={gefiltert} alle={buchungen} gesperrt={gesperrt} markiertId={markiertId} neuesteZuerst={neuesteZuerst}
-          onBearbeiten={bearbeiten} onStorno={storno} onLoeschen={loeschen} bearbeitetId={bearbeitetId}
+          onBearbeiten={bearbeiten} onStorno={storno} onLoeschen={loeschen} bearbeitetId={bearbeitetId} rechnungsbezug={rechnungsbezug}
           renderBearbeitung={(b) => (
             <BuchungsMaske key={b.id} konten={konten} jahr={jahr} vorlage={b} onSpeichern={(e) => speichern(b.id, e)} onAbbrechen={() => setBearbeitetId(null)} />
           )}

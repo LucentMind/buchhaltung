@@ -65,7 +65,7 @@ export const ZeileSchema = z.object({
 });
 export type Zeile = z.infer<typeof ZeileSchema>;
 
-export const BelegMimeSchema = z.enum(['application/pdf', 'image/png', 'image/jpeg']);
+export const BelegMimeSchema = z.enum(['application/pdf', 'image/png', 'image/jpeg', 'application/xml']);
 export type BelegMime = z.infer<typeof BelegMimeSchema>;
 export const BelegInfoSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
@@ -250,6 +250,9 @@ export const BankimportZeileEingabeSchema = z.object({
   /** Originaltext der Bankzeile; wird Notiz der Buchung. */
   notiz: z.string().max(1000).optional(),
   aktion: z.enum(['buchen', 'klaerung', 'ueberspringen']),
+  /** Zahlung auf Rechnungen: Kunde und Teilbeträge; ersetzt Gegenkonto und Steuerschlüssel. */
+  kundeId: z.number().int().optional(),
+  rechnungen: z.array(z.object({ rechnungId: z.number().int(), betragCent: CentSchema })).min(1).optional(),
 });
 export type BankimportZeileEingabe = z.infer<typeof BankimportZeileEingabeSchema>;
 export const BankimportUebernehmenSchema = z.object({
@@ -282,6 +285,7 @@ export const StammdatenSchema = z
     gesellschafter: Text(500).default(''),
     steuerlicheBeratung: z.boolean().default(false),
     angabenUnterBilanz: Text(2000).default(''),
+    versteuerung: z.enum(['ist', 'soll']).default('ist'),
   })
   .superRefine((s, ctx) => {
     if (s.steuernummer !== '' && !pruefeSteuernummer(s.steuernummer, s.bundesland)) {

@@ -41,4 +41,11 @@ describe('Einstellungen', () => {
     expect(screen.getByRole('link', { name: 'Belegeingang' }).getAttribute('aria-current')).toBe('page');
     expect(await screen.findByLabelText('Monatsdeckel (USD)')).toBeTruthy();
   });
+
+  it('bietet den Bereich Rechnungen an', async () => {
+    stubApi({ '/stammdaten': null, '/einstellungen': null, '/geschaeftsjahre': [], '/konten': [], '/vorlagen': [], '/migration/anpassungsvorschlag': null, '/rechnung-einstellungen': { iban: '', bic: '', bank: '', kontaktName: '', email: '', telefon: '', website: '', zahlungszielTage: 14, bagatellCent: 500, mahnfristTage: 10, formatRechnung: 'R-{N:5}', formatKunde: 'K-{N:5}', textZahlung: '', textFussUnternehmen: '', textFussPrivat: '', textMahnung1: '', textMahnung2: '', textMahnung3: '', logo: false, letzteRechnung: 0, letzteKunde: 0 } });
+    render(huelle(<Einstellungen />, { pfad: '/einstellungen?bereich=rechnungen' }));
+    expect(screen.getByRole('link', { name: 'Rechnungen' }).getAttribute('aria-current')).toBe('page');
+    expect(await screen.findByLabelText('IBAN')).toBeTruthy();
+  });
 });

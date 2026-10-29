@@ -174,7 +174,7 @@ export class Unterhaltungen {
     if (daten.length === 0) throw new ValidierungsFehler('Datei ist leer');
     if (daten.length > BELEG_MAX_BYTES) throw new AppFehler('BELEG_GROESSE', 'Datei ist größer als 20 MB', 400);
     const mime = erkenneMime(daten);
-    if (!mime) throw new AppFehler('BELEG_TYP', 'Nur PDF, PNG und JPEG sind als Anhang erlaubt', 400);
+    if (!mime || mime === 'application/xml') throw new AppFehler('BELEG_TYP', 'Nur PDF, PNG und JPEG sind als Anhang erlaubt', 400);
     if (this.speicher.anhaenge(id).length >= MAX_ANHAENGE) throw new ValidierungsFehler(`Höchstens ${MAX_ANHAENGE} Anhänge je Unterhaltung`);
     const ordner = join(this.arbeitsordner, String(id));
     mkdirSync(ordner, { recursive: true });

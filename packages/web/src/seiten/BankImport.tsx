@@ -3,12 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
+import { RECHNUNGS_KEYS } from '../api/rechnungen';
 import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, type CsvErkennung, type UebernahmeErgebnis, type VorschauZeile } from '../api/hooks';
 import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
 import { KlaerungsListe } from '../komponenten/KlaerungsListe';
-import { StatusText } from '../komponenten/ui/Chip';
+import { Chip, StatusText } from '../komponenten/ui/Chip';
 import { Dateizone } from '../komponenten/ui/Dateizone';
 import { Seitenkopf } from '../komponenten/ui/Seitenkopf';
 import { useJahr } from '../kontext/JahrKontext';
@@ -126,7 +127,7 @@ export function BankImport() {
       const e = await mitSperrpruefung(() => api<UebernahmeErgebnis>('/bankimport/uebernehmen', { method: 'POST', json: zuUebernahme(vorschau, auswahl, Number(profilId), saldoSpeichern) }));
       setErgebnis(e);
       setVorschau(null);
-      await Promise.all(BUCHUNGS_KEYS.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      await Promise.all([...BUCHUNGS_KEYS, ...RECHNUNGS_KEYS].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     } catch (e) {
       melde(e);
     } finally {
@@ -272,10 +273,17 @@ export function BankImport() {
                     </td>
                     <td>
                       <select aria-label={`Steuer Zeile ${z.nr}`} value={a.steuerschluessel} onChange={(e) => setzeAuswahl(z.nr, { steuerschluessel: e.target.value as SteuerschluesselCode })}>
-                        {STEUERSCHLUESSEL.map((s) => <option key={s.code} value={s.code} title={s.bezeichnung}>{s.code}</option>)}
+                        {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code} title={s.bezeichnung}>{s.code}</option>)}
                       </select>
                     </td>
-                    <td>{hinweisText(z)}</td>
+                    <td>
+                      {hinweisText(z)}
+                      {z.vorschlag?.rechnung && (
+                        <span title={z.vorschlag.rechnung.gruende.join(', ')}>
+                          {' '}<Chip ton={z.vorschlag.rechnung.stufe === 'sicher' ? 'ok' : 'warnung'}>{z.vorschlag.rechnung.stufe === 'sicher' ? 'sicher' : 'wahrscheinlich'}</Chip>
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}

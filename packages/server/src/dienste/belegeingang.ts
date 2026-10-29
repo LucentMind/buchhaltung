@@ -93,6 +93,7 @@ export class Belegeingang {
   /** Prüft, legt die Datei ab, liest die Textebene und trägt den Beleg ein. Duplikate werden nicht aufgenommen. */
   async aufnehmen(dateiname: string, daten: Buffer, quelle: BelegQuelle = 'ablage', optionen: { ohneClaude?: boolean } = {}): Promise<AufnahmeErgebnis> {
     const { sha256, mime } = this.o.belege.pruefe(daten);
+    if (mime === 'application/xml') throw new AppFehler('BELEG_TYP', 'Im Belegeingang sind nur PDF, PNG und JPEG erlaubt', 400);
     const vorhanden = this.duplikat(sha256);
     if (vorhanden) return vorhanden;
     const text: Textergebnis = mime === 'application/pdf' ? await liesTextebene(daten) : { werte: { ...LEERE_WERTE }, erkannt: false, hinweis: 'Bild ohne Textebene' };

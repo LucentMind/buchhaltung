@@ -289,3 +289,5 @@ form.maske.ustva-einstellung { grid-template-columns: minmax(0, 1fr); }
 .ohne-beleg { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .ohne-beleg li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border: 1px dashed var(--linie); border-radius: var(--radius); }
 .ohne-beleg li span:first-child { flex: 1 1 200px; }
+table.liste tr.klickbar { cursor: pointer; }
+table.liste tr.klickbar:hover td, table.liste tr.klickbar:focus-visible td { background: var(--akzent-zart); }

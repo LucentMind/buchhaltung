@@ -8,7 +8,7 @@ import type { Geschaeftsjahre } from './geschaeftsjahre';
 import { schreibeProtokoll } from './protokoll';
 
 export const BELEG_MAX_BYTES = 20 * 1024 * 1024;
-export const BELEG_ENDUNG: Record<BelegMime, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' };
+export const BELEG_ENDUNG: Record<BelegMime, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'application/xml': 'xml' };
 
 /** Dateiname ohne Pfadtrenner, höchstens 200 Zeichen; leer → beleg.<endung>. */
 export function belegDateiname(dateiname: string, mime: BelegMime): string {
@@ -20,6 +20,8 @@ export function erkenneMime(daten: Buffer): BelegMime | null {
   if (daten.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
   if (daten.length >= 8 && daten.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (daten.length >= 3 && daten[0] === 0xff && daten[1] === 0xd8 && daten[2] === 0xff) return 'image/jpeg';
+  const anfang = daten.subarray(0, 512).toString('utf8').replace(/^﻿/, '').trimStart();
+  if (anfang.startsWith('<?xml') && /<(rsm:)?CrossIndustryInvoice[\s>]/.test(daten.subarray(0, 4096).toString('utf8'))) return 'application/xml';
   return null;
 }
 
@@ -79,7 +81,7 @@ export class Belege {
     if (daten.length === 0) throw new ValidierungsFehler('Datei ist leer');
     if (daten.length > BELEG_MAX_BYTES) throw new AppFehler('BELEG_GROESSE', 'Beleg ist größer als 20 MB', 400);
     const mime = erkenneMime(daten);
-    if (!mime) throw new AppFehler('BELEG_TYP', 'Nur PDF, PNG und JPEG sind als Beleg erlaubt', 400);
+    if (!mime) throw new AppFehler('BELEG_TYP', 'Nur PDF, PNG, JPEG und E-Rechnungs-XML sind als Beleg erlaubt', 400);
     return { sha256: createHash('sha256').update(daten).digest('hex'), mime };
   }
 
@@ -145,6 +147,9 @@ export class Belege {
     const status = this.jahre.pruefeSchreibzugriff(gj.jahr).status;
     const vorher = this.liste(buchungId);
     if (!vorher.some((b) => b.sha256 === sha256)) throw new NichtGefundenFehler(`Beleg ${sha256}`);
+    if (this.db.prepare('SELECT 1 FROM rechnung WHERE buchung_id = ? AND (datei_sha256 = ? OR sichtkopie_sha256 = ?)').get(buchungId, sha256, sha256)) {
+      throw new AppFehler('RECHNUNGSDATEI', 'Die Datei gehört zu einer festgeschriebenen Rechnung und bleibt an der Buchung', 409);
+    }
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM beleg WHERE buchung_id = ? AND sha256 = ?').run(buchungId, sha256);
       if (status !== 'offen' || begruendung) {
@@ -174,7 +179,7 @@ export class Belege {
     const benutzt = new Set((this.db.prepare('SELECT sha256 FROM beleg UNION SELECT sha256 FROM beleg_eingang').all() as { sha256: string }[]).map((r) => r.sha256));
     let n = 0;
     for (const datei of readdirSync(pfad)) {
-      const m = /^([0-9a-f]{64})\.(pdf|png|jpg)$/.exec(datei);
+      const m = /^([0-9a-f]{64})\.(pdf|png|jpg|xml)$/.exec(datei);
       if (m && !benutzt.has(m[1]!)) {
         rmSync(join(pfad, datei), { force: true });
         n++;

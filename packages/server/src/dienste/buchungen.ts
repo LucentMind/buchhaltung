@@ -4,6 +4,7 @@ import {
   istAbschlussSchritt,
   jahrVon,
   pruefeAusgeglichen,
+  steuerschluesselNachCode,
   type Buchung,
   type BuchungEingabe,
   type Herkunft,
@@ -12,7 +13,7 @@ import {
   ZeilenFehler,
 } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
-import { AbschlussbuchungFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+import { AbschlussbuchungFehler, AppFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import { belegeJeBuchung } from './belege';
 import { naechsteBelegnummer } from './belegnummer';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
@@ -35,6 +36,14 @@ export interface ErstellOptionen {
   sperreUmgehen?: boolean;
   /** Protokoll-Begründung; wenn gesetzt, wird auch in offenen Jahren protokolliert (Aktionen des Assistenten). */
   begruendung?: string;
+  /** Nur der Rechnungsdienst bucht die Ist-Schlüssel UST19_NF/UST7_NF. */
+  rechnungsdienst?: boolean;
+}
+
+/** Ist-Schlüssel (nicht fällige USt) entstehen nur beim Festschreiben einer Rechnung; sonst fehlte der offene Posten, der sie fällig stellt. */
+function pruefeKeineRechnungsschluessel(zeilen: ZeileEingabe[]): void {
+  const z = zeilen.find((x) => x.steuerschluessel && steuerschluesselNachCode(x.steuerschluessel).nurRechnung);
+  if (z) throw new ValidierungsFehler(`Steuerschlüssel ${z.steuerschluessel} ist Rechnungen vorbehalten (Ist-Versteuerung); Ausgangsrechnungen über die Seite „Rechnungen“ schreiben`);
 }
 
 interface BuchungRow {
@@ -98,6 +107,7 @@ export class Buchungen {
     optionen: ErstellOptionen,
   ): Buchung {
     const zeilen = zeilenAus(eingabe);
+    if (!optionen.rechnungsdienst) pruefeKeineRechnungsschluessel(zeilen);
     const jahr = jahrVon(eingabe.datum);
     const gj = optionen.sperreUmgehen ? this.jahre.sicherstellen(jahr) : this.jahre.pruefeSchreibzugriff(jahr);
     return this.db.transaction(() => {
@@ -122,7 +132,9 @@ export class Buchungen {
   aendern(id: number, eingabe: BuchungEingabe, begruendung?: string): Buchung {
     const vorher = this.hole(id);
     this.pruefeKeineAbschlussbuchung(vorher);
+    this.pruefeKeinRechnungsbezug(id);
     const zeilen = zeilenAus(eingabe);
+    pruefeKeineRechnungsschluessel(zeilen);
     const gjAlt = this.jahre.pruefeSchreibzugriff(vorher.jahr);
     const neuesJahr = jahrVon(eingabe.datum);
     const gjNeu = neuesJahr === vorher.jahr ? gjAlt : this.jahre.pruefeSchreibzugriff(neuesJahr);
@@ -158,6 +170,7 @@ export class Buchungen {
   loeschen(id: number, begruendung?: string): void {
     const vorher = this.hole(id);
     this.pruefeKeineAbschlussbuchung(vorher);
+    this.pruefeKeinRechnungsbezug(id);
     this.loeschenIntern(vorher, begruendung);
   }
 
@@ -180,9 +193,10 @@ export class Buchungen {
     })();
   }
 
-  stornieren(id: number, datum?: string, begruendung?: string): Buchung {
+  stornieren(id: number, datum?: string, begruendung?: string, optionen: { rechnungsdienst?: boolean } = {}): Buchung {
     const original = this.hole(id);
     this.pruefeKeineAbschlussbuchung(original);
+    if (!optionen.rechnungsdienst) this.pruefeKeinRechnungsbezug(id);
     if (original.stornoFuerId !== null) throw new ValidierungsFehler('Eine Stornobuchung kann nicht storniert werden');
     const bereits = this.db.prepare('SELECT id FROM buchung WHERE storno_fuer_id = ?').get(id);
     if (bereits) throw new ValidierungsFehler('Buchung ist bereits storniert');
@@ -203,7 +217,7 @@ export class Buchungen {
         'manuell',
         null,
         id,
-        { begruendung },
+        { begruendung, ...(optionen.rechnungsdienst ? { rechnungsdienst: true } : {}) },
       ),
     )();
   }
@@ -284,6 +298,21 @@ export class Buchungen {
   /** Abschlussbuchungen (herkunft abschluss) und die per Ergebnisübernahme erzeugten Schritte (herkunft migration, Schritt ergebnis/verwendung) sind manuell tabu. */
   private pruefeKeineAbschlussbuchung(b: Buchung): void {
     if (b.herkunft === 'abschluss' || istAbschlussSchritt(b.abschlussSchritt)) throw new AbschlussbuchungFehler();
+  }
+
+  /**
+   * Buchungen zu Rechnungen und Zahlungszuordnungen ändert nur der Rechnungsdienst. Eine fremde, nur zugeordnete
+   * Zahlung (buchung_eigen = 0) ist wieder frei, sobald ihre Zuordnungen sich zu null aufheben.
+   */
+  private pruefeKeinRechnungsbezug(id: number): void {
+    const r = this.db
+      .prepare(`SELECT nummer FROM rechnung WHERE buchung_id = ?
+                UNION ALL SELECT MAX(r.nummer) FROM zahlung_zuordnung z LEFT JOIN rechnung r ON r.id = z.rechnung_id WHERE z.buchung_id = ?
+                  GROUP BY z.buchung_id HAVING SUM(z.betrag_cent) <> 0 OR MAX(z.buchung_eigen) = 1
+                UNION ALL SELECT r.nummer FROM zahlung_zuordnung z LEFT JOIN rechnung r ON r.id = z.rechnung_id WHERE z.umbuchung_id = ?
+                LIMIT 1`)
+      .get(id, id, id) as { nummer: string | null } | undefined;
+    if (r) throw new AppFehler('RECHNUNGSBUCHUNG', `Die Buchung gehört zu ${r.nummer ? `Rechnung ${r.nummer}` : 'einem Kundenguthaben'}; Änderungen über die Seite „Rechnungen“`, 409);
   }
 
   private pruefeBelegnummerFrei(geschaeftsjahrId: number, belegnummer: string, ausserId: number | null): void {

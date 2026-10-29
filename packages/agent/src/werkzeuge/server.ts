@@ -1,6 +1,7 @@
 import { createSdkMcpServer, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import type { BuchhaltungsPort } from '../port';
 import { leseTools } from './lesen';
+import { rechnungsTools } from './rechnungen';
 import { schreibTools } from './schreiben';
 import { LESE_TOOLS, MCP_SERVER_NAME, SCHREIB_TOOLS, vollerName } from './stufen';
 
@@ -17,7 +18,7 @@ export function erstelleWerkzeugServer(port: BuchhaltungsPort): McpSdkServerConf
     name: MCP_SERVER_NAME,
     version: '1.0.0',
     alwaysLoad: true,
-    tools: [...leseTools(port), ...schreibTools(port)],
+    tools: [...leseTools(port), ...schreibTools(port), ...rechnungsTools(port)],
   });
   return {
     ...server,

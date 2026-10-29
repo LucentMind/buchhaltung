@@ -6,15 +6,15 @@ import { Seitenleiste } from './Seitenleiste';
 
 afterEach(cleanup);
 
-const zeige = (pfad: string, zaehler = { fehler: 0, fristen: 0, klaerungen: 0, belege: 0 }) =>
+const zeige = (pfad: string, zaehler = { fehler: 0, fristen: 0, klaerungen: 0, belege: 0, ueberfaellig: 0 }) =>
   render(<MemoryRouter initialEntries={[pfad]}><Seitenleiste firma="Muster GmbH" zaehler={zaehler} /></MemoryRouter>);
 
 describe('Seitenleiste', () => {
-  it('zeigt alle dreizehn Ziele in vier benannten Gruppen', () => {
+  it('zeigt alle sechzehn Ziele in vier benannten Gruppen', () => {
     zeige('/');
     const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
-    // dreizehn Ziele plus die Firmenmarke, die zur Übersicht führt
-    expect(within(nav).getAllByRole('link')).toHaveLength(14);
+    // sechzehn Ziele plus die Firmenmarke, die zur Übersicht führt
+    expect(within(nav).getAllByRole('link')).toHaveLength(17);
     expect(within(nav).getByTitle('Zur Übersicht').getAttribute('href')).toBe('/');
     for (const gruppe of ['Laufend', 'Bücher', 'Jahresabschluss', 'System']) expect(within(nav).getByText(gruppe)).toBeTruthy();
     expect(within(nav).getByText('Muster GmbH')).toBeTruthy();
@@ -27,7 +27,7 @@ describe('Seitenleiste', () => {
   });
 
   it('zeigt Zähler nur, wenn etwas ansteht', () => {
-    zeige('/', { fehler: 3, fristen: 2, klaerungen: 0, belege: 0 });
+    zeige('/', { fehler: 3, fristen: 2, klaerungen: 0, belege: 0, ueberfaellig: 0 });
     expect(screen.getByRole('link', { name: /Abschluss.*3 Fehler/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Fristen & Exporte.*2 überfällig/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Bank-Import/ }).textContent).toBe('Bank-Import');
@@ -37,9 +37,17 @@ describe('Seitenleiste', () => {
   });
 
   it('zeigt den Belegeingang mit Zähler', () => {
-    zeige('/', { fehler: 0, fristen: 0, klaerungen: 0, belege: 3 });
+    zeige('/', { fehler: 0, fristen: 0, klaerungen: 0, belege: 3, ueberfaellig: 0 });
     const link = screen.getByRole('link', { name: /Belegeingang/ });
     expect(link.getAttribute('href')).toBe('/belegeingang');
     expect(link.textContent).toContain('3');
+  });
+
+  it('zeigt überfällige Rechnungen an den Offenen Posten', () => {
+    zeige('/', { fehler: 0, fristen: 0, klaerungen: 0, belege: 0, ueberfaellig: 2 });
+    const link = screen.getByRole('link', { name: /Offene Posten/ });
+    expect(link.getAttribute('href')).toBe('/offene-posten');
+    expect(link.textContent).toContain('2');
+    expect(screen.getByTitle('2 überfällige Rechnungen')).toBeTruthy();
   });
 });

@@ -19,6 +19,8 @@ import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehl
 import { entgeltAusText, gegenparteiSchluessel, kurztext, landVorschlag, textTeile, zusammenziehen } from './bankimportText';
 import type { Buchungen } from './buchungen';
 import { schreibeKlaerung } from './klaerung';
+import { abgleichPosten, gleicheAb, namePasst, type RechnungsVorschlag } from './rechnung/abgleich';
+import type { Zahlungen } from './rechnung/zahlungen';
 import { vorlageVorschlag } from './vorlagen';
 
 export type Kodierung = 'utf-8' | 'windows-1252';
@@ -73,7 +75,7 @@ export function erkenneCsv(puffer: Buffer): CsvErkennung {
   };
 }
 
-export type VorschlagQuelle = 'vorlage' | 'historie' | 'land';
+export type VorschlagQuelle = 'vorlage' | 'historie' | 'land' | 'rechnung' | 'kunde';
 
 export interface Vorschlag {
   quelle: VorschlagQuelle;
@@ -82,6 +84,10 @@ export interface Vorschlag {
   /** null beim Länderkürzel: nur der Steuerschlüssel wird vorgeschlagen. */
   gegenkonto: string | null;
   steuerschluessel: SteuerschluesselCode;
+  /** Zahlung auf offene Rechnungen (Quelle „rechnung“). */
+  rechnung?: RechnungsVorschlag;
+  /** Gegenpartei ist ein Kunde mit offenen Rechnungen (Quelle „kunde“): Zahlung erst zuordnen statt als Erlös buchen. */
+  kundeId?: number;
 }
 
 export interface VorschauZeile {
@@ -166,6 +172,7 @@ const mapProfil = (r: ProfilRow): BankimportProfil => ({
   dezimaltrenner: r.dezimaltrenner,
 });
 
+const FORDERUNGEN_KONTO = '1400';
 /** Das Länderkürzel am Ende des Kurztexts gilt nur bei Kartenzahlungen; bei Überweisungen wären Rechtsformen wie „SE“ fälschlich Länder. */
 const KARTENZAHLUNG = /Karte Nr\.|Kartenzahlung/i;
 
@@ -188,6 +195,7 @@ export class Bankimport {
   constructor(
     private readonly db: Db,
     private readonly buchungen: Buchungen,
+    private readonly zahlungen: Zahlungen | null = null,
   ) {}
 
   profile(): BankimportProfil[] {
@@ -255,6 +263,7 @@ export class Bankimport {
     const vorhandene = this.vorhandeneSchluessel(buchungen);
     const aehnliche = this.belegeAufFinanzkonto(buchungen, p.finanzkonto);
     const historie = this.historie(buchungen, p.finanzkonto);
+    const posten = abgleichPosten(this.db);
 
     return alle.slice(p.kopfzeilenUeberspringen + 1).map((z, idx) => {
       const zelle = (i: number | null): string => (i !== null ? (z[i] ?? '').trim() : '');
@@ -278,10 +287,17 @@ export class Bankimport {
       const entgelt = fehler === null && ausgabe ? entgeltAusText(zelle(iText)) : 0;
       const entgeltCent = betragCent !== null && entgelt < Math.abs(betragCent) ? entgelt : 0;
       const vorschlag = fehler === null && betragCent !== null ? this.vorschlag(roh, kurz, gegenpartei, ausgabe ? 'ausgabe' : 'einnahme', historie) : null;
+      const rv = fehler === null && betragCent !== null && betragCent > 0 && datum !== null ? gleicheAb({ betragCent, text: buchungstext, gegenpartei }, posten.filter((x) => x.rechnungsdatum <= datum!)) : null;
+      const kunde = !rv && fehler === null && betragCent !== null && betragCent > 0 ? posten.find((x) => namePasst(x.kundeName, `${gegenpartei} ${buchungstext}`)) : undefined;
+      const vorschlagMitRechnung: Vorschlag | null = rv
+        ? { quelle: 'rechnung', vorlageId: null, name: `Zahlung zu ${rv.teile.map((t) => t.nummer).join(', ')}`, gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: rv }
+        : kunde
+          ? { quelle: 'kunde', vorlageId: null, name: 'Kunde mit offenen Rechnungen – Zahlung zuordnen', gegenkonto: null, steuerschluessel: 'KEIN', kundeId: kunde.kundeId }
+          : vorschlag;
       const duplikat = datum !== null && betragCent !== null && vorhandene.has(`${datum}|${Math.abs(betragCent)}|${normalisiere(buchungstext)}`);
       const moeglichesDuplikat =
         !duplikat && datum !== null && betragCent !== null ? (aehnliche.get(`${datum}|${ausgabe ? 'haben' : 'soll'}|${Math.abs(betragCent)}`) ?? null) : null;
-      return { nr: idx + 1, datum, betragCent, text: buchungstext, saldoCent, gegenpartei, entgeltCent, notiz: roh.slice(0, 1000), vorschlag, duplikat, moeglichesDuplikat, fehler };
+      return { nr: idx + 1, datum, betragCent, text: buchungstext, saldoCent, gegenpartei, entgeltCent, notiz: roh.slice(0, 1000), vorschlag: vorschlagMitRechnung, duplikat, moeglichesDuplikat, fehler };
     });
   }
 
@@ -323,7 +339,8 @@ export class Bankimport {
         .filter((z) => z.konto !== finanzkonto && !steuerkonten.has(z.konto) && z.konto !== ENTGELT_KONTO)
         .sort((x, y) => y.betragCent - x.betragCent)[0];
       const schluessel = gegenparteiSchluessel(b.text);
-      if (!sach || !schluessel) continue;
+      // Rechnungszahlungen (1400) taugen nicht als Vorlage: ohne Rechnungsbezug bliebe der offene Posten stehen
+      if (!sach || !schluessel || sach.konto === FORDERUNGEN_KONTO) continue;
       eintraege.push({ schluessel, richtung: finanz.seite === 'haben' ? 'ausgabe' : 'einnahme', belegnummer: b.belegnummer, gegenkonto: sach.konto, steuerschluessel: sach.steuerschluessel ?? 'KEIN' });
     }
     return eintraege;
@@ -365,7 +382,15 @@ export class Bankimport {
           klaerung++;
           continue;
         }
+        if (z.rechnungen) {
+          if (!this.zahlungen || z.kundeId === undefined) throw new ValidierungsFehler(`Zeile ${z.datum}: Rechnungszahlung ohne Kunde`);
+          if (z.entgeltCent) throw new ValidierungsFehler(`Zeile ${z.datum}: Rechnungszahlung mit abgespaltenem Entgelt ist nicht möglich`);
+          this.zahlungen.zahlungBuchen({ kundeId: z.kundeId, finanzkonto: p.finanzkonto, datum: z.datum, betragCent: z.betragCent, text: z.text, ...(z.notiz ? { notiz: z.notiz } : {}), herkunft: 'bankimport', teile: z.rechnungen });
+          gebucht++;
+          continue;
+        }
         if (!z.gegenkonto) throw new ValidierungsFehler(`Zeile ${z.datum} „${z.text}“: Gegenkonto fehlt`);
+        if (z.gegenkonto === FORDERUNGEN_KONTO) throw new ValidierungsFehler(`Zeile ${z.datum} „${z.text}“: Zahlungen auf Forderungen (1400) nur mit Rechnungszuordnung buchen; Zeile in die Klärung geben oder die Rechnung wählen`);
         this.buchungen.erstellen(
           {
             art: 'einfach',

@@ -123,6 +123,21 @@ describe('Belege', () => {
     expect(pruefungen(db, 2025).filter((p) => p.code === 'BELEG_FEHLT')).toHaveLength(0);
   });
 
+  it('liefert E-Rechnungs-XML als Download mit CSP-Sandbox, PDF inline ohne CSP', async () => {
+    const b = await buche();
+    const xml = Buffer.from('<?xml version="1.0"?>\n<rsm:CrossIndustryInvoice xmlns:rsm="x"><script xmlns="http://www.w3.org/1999/xhtml">alert(1)</script></rsm:CrossIndustryInvoice>');
+    expect((await haengeAn(b.id, 'rechnung.xml', xml)).statusCode).toBe(201);
+    await haengeAn(b.id, 'rechnung.pdf', PDF);
+    const x = await app.inject({ method: 'GET', url: `/api/belege/${sha(xml)}` });
+    expect(x.headers['content-type']).toBe('application/xml');
+    expect(x.headers['content-disposition']).toMatch(/^attachment; filename\*=UTF-8''rechnung\.xml$/);
+    expect(x.headers['content-security-policy']).toBe('sandbox');
+    const p = await app.inject({ method: 'GET', url: `/api/belege/${sha(PDF)}` });
+    expect(p.headers['content-disposition']).toMatch(/^inline/);
+    expect(p.headers['content-security-policy']).toBeUndefined();
+    expect(p.headers['x-content-type-options']).toBe('nosniff');
+  });
+
   it('liefert 404 für unbekannte und 400 für ungültige Beleg-Hashes', async () => {
     expect((await app.inject({ method: 'GET', url: `/api/belege/${'a'.repeat(64)}` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/belege/xyz' })).statusCode).toBe(400);
@@ -222,7 +237,15 @@ describe('Belege', () => {
     const dienst = new Belege(db, new Geschaeftsjahre(db), ordner);
     expect(dienst.pruefe(PDF)).toEqual({ sha256: sha(PDF), mime: 'application/pdf' });
     expect(existsSync(join(ordner, 'belege'))).toBe(false);
-    expect(() => dienst.pruefe(Buffer.from('hallo'))).toThrow(/Nur PDF, PNG und JPEG/);
+    expect(() => dienst.pruefe(Buffer.from('hallo'))).toThrow(/Nur PDF, PNG, JPEG und E-Rechnungs-XML/);
     expect(() => dienst.pruefe(Buffer.alloc(0))).toThrow(/leer/);
+  });
+});
+
+describe('erkenneMime XML', () => {
+  it('erkennt CII-XML, lehnt beliebiges XML ab', () => {
+    const cii = Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"></rsm:CrossIndustryInvoice>');
+    expect(erkenneMime(cii)).toBe('application/xml');
+    expect(erkenneMime(Buffer.from('<?xml version="1.0"?><html></html>'))).toBeNull();
   });
 });

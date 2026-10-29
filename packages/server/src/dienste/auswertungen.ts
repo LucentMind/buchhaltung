@@ -1,4 +1,4 @@
-import { UST_KONTEN, bilanzGliederung, guvGliederung, type Bilanz, type Cent, type Guv, type KontoSaldo, type UstWerte } from '@buchhaltung/shared';
+import { UST_KONTEN, bilanzGliederung, guvGliederung, type AnteilJeSatz, type Bilanz, type Cent, type Guv, type KontoSaldo, type RechnungSatz, type UstWerte } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { bilanzSalden, guvSalden, jahresergebnis, saldoBis } from './salden';
 
@@ -84,6 +84,21 @@ function reverseChargeSteuer(db: Db, von: string, bis: string, code: 'RC19_EU' |
   return r.n;
 }
 
+/**
+ * Ist-Versteuerung: Bemessungsgrundlage aus Rechnungen nach Zahlungsdatum. Zählt Zahlungen und deren Storno sowie
+ * Verrechnungen mit eigener Ist-Umbuchung (Guthaben); Verrechnungen zwischen Korrektur und Ursprung bleiben außen vor.
+ */
+export function istBemessung(db: Db, von: string, bis: string): Map<RechnungSatz, Cent> {
+  const rows = db
+    .prepare(`SELECT z.netto_json FROM zahlung_zuordnung z JOIN rechnung r ON r.id = z.rechnung_id
+              WHERE r.versteuerung = 'ist' AND z.datum >= ? AND z.datum <= ?
+                AND (z.art IN ('zahlung', 'zahlung_storno') OR (z.art = 'verrechnung' AND z.aus_guthaben = 1))`)
+    .all(von, bis) as { netto_json: string }[];
+  const m = new Map<RechnungSatz, Cent>();
+  for (const r of rows) for (const a of JSON.parse(r.netto_json) as AnteilJeSatz[]) m.set(a.satz, (m.get(a.satz) ?? 0) + a.nettoCent);
+  return m;
+}
+
 /** Umsatzsteuer-Werte eines Zeitraums; Jahreserklärung und Voranmeldung rechnen damit (Summe der Zeiträume = Jahr). */
 export function ustWerte(db: Db, von: string, bis: string): UstWerte {
   const haben = (konto: string) => habenBewegungZeitraum(db, konto, von, bis);
@@ -92,9 +107,10 @@ export function ustWerte(db: Db, von: string, bis: string): UstWerte {
   const minus = (cent: Cent): Cent => 0 - cent; // vermeidet -0, damit Summen von Zeiträumen exakt dem Jahr entsprechen
   const rcEu = reverseChargeSteuer(db, von, bis, 'RC19_EU');
   const rcDritt = reverseChargeSteuer(db, von, bis, 'RC19_DRITT');
+  const ist = istBemessung(db, von, bis);
   return {
-    umsatz19Cent: n('UST19'),
-    umsatz7Cent: n('UST7'),
+    umsatz19Cent: n('UST19') + (ist.get(19) ?? 0),
+    umsatz7Cent: n('UST7') + (ist.get(7) ?? 0),
     freiCent: n('FREI'),
     igErwerbCent: minus(n('IGE19')),
     igErwerbSteuerCent: haben('1774'),

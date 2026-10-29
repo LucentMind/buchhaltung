@@ -96,7 +96,7 @@ export function ZeilenEditor({ konten, zeilen, onChange }: Props) {
                       onChange={(e) => setze(i, { steuerschluessel: e.target.value as SteuerschluesselCode | '' })}
                     >
                       <option value="">+ Steuerschlüssel</option>
-                      {STEUERSCHLUESSEL.map((st) => <option key={st.code} value={st.code} title={st.bezeichnung}>{STEUER_KURZ[st.code]}</option>)}
+                      {STEUERSCHLUESSEL.filter((st) => !st.nurRechnung).map((st) => <option key={st.code} value={st.code} title={st.bezeichnung}>{STEUER_KURZ[st.code]}</option>)}
                     </select>
                   )}
                 </div>

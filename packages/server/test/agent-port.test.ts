@@ -7,7 +7,7 @@ import { erstellePort } from '../src/agent/port';
 import { AgentSpeicher } from '../src/agent/speicher';
 import { buildApp, type Dienste } from '../src/app';
 import { leseProtokoll } from '../src/dienste/protokoll';
-import { testDb } from './helfer';
+import { setzeMusterStammdaten, testDb } from './helfer';
 
 function aufbau() {
   const db = testDb();
@@ -126,5 +126,50 @@ describe('Port-Adapter', () => {
     port.fristErledigt(2026, 'ust', '2026-07-31', '');
     expect((port.fristen(2026) as { art: string; erledigtAm: string | null }[]).find((f) => f.art === 'ust')?.erledigtAm).toBe('2026-07-31');
     expect(port.einstellungenSchreiben({ hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }).hebesatzProzent).toBe(490);
+  });
+
+  it('stammdaten_schreiben ändert nur übergebene Felder', () => {
+    const { port, db } = aufbau();
+    setzeMusterStammdaten(db);
+    const vorher = port.stammdaten();
+    const nachher = port.stammdatenSchreiben({ finanzamt: 'Finanzamt München' });
+    expect(nachher).toEqual({ ...vorher, finanzamt: 'Finanzamt München' });
+  });
+
+  it('Rechnungs-Werkzeuge: Entwurf anlegen und lesen, Festschreiben gibt es nicht', () => {
+    const { port, db } = aufbau();
+    setzeMusterStammdaten(db);
+    const kunde = port.kundeAnlegen({ typ: 'unternehmen', name: 'Kundenfirma GmbH' }) as { id: number };
+    const position = { text: 'Beratung', mengeMilli: 1000, preisCent: 100_000, steuersatz: 19, erloeskonto: '8400' };
+    const entwurf = { kundeId: kunde.id, rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', preisart: 'netto', positionen: [position] };
+    const e = port.rechnungEntwurfAnlegen(entwurf) as { id: number; status: string; bruttoCent: number };
+    expect(e).toMatchObject({ status: 'entwurf', bruttoCent: 119_000 });
+    expect((port.rechnungen({ status: 'entwurf' }) as unknown[]).length).toBe(1);
+    expect(port.rechnung(e.id)).toMatchObject({ id: e.id, status: 'entwurf' });
+    const geaendert = port.rechnungEntwurfAendern(e.id, { ...entwurf, betreff: 'Neu' }) as { betreff: string };
+    expect(geaendert.betreff).toBe('Neu');
+    expect(port.kunden() as unknown[]).toHaveLength(1);
+    expect(Array.isArray(port.artikel())).toBe(true);
+    expect(Array.isArray(port.offenePosten('2026-11-30'))).toBe(true);
+    expect(Array.isArray(port.offenePosten())).toBe(true);
+    expect(() => port.rechnung(999)).toThrow(expect.objectContaining({ code: 'NICHT_GEFUNDEN' }));
+    expect('rechnungFestschreiben' in port).toBe(false);
+  });
+
+  it('rechnungEntwurfAendern behält nicht übergebene Felder', () => {
+    const { port, db } = aufbau();
+    setzeMusterStammdaten(db);
+    const kunde = port.kundeAnlegen({ typ: 'unternehmen', name: 'Kundenfirma GmbH' }) as { id: number };
+    const position = { text: 'Beratung', mengeMilli: 1000, preisCent: 100_000, steuersatz: 19, erloeskonto: '8400' };
+    const entwurf = { kundeId: kunde.id, betreff: 'Projekt', rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', leistungBis: '2026-10-31', preisart: 'netto', kopftext: 'Hallo', fusstext: 'Danke', zahlungstext: 'Bitte zahlen', kaeuferreferenz: 'PO-7', format: 'xrechnung', positionen: [position] };
+    const e = port.rechnungEntwurfAnlegen(entwurf) as { id: number };
+    const neu = port.rechnungEntwurfAendern(e.id, { positionen: [{ ...position, text: 'Workshop', mengeMilli: 2000 }] }) as {
+      kopftext: string; fusstext: string; zahlungstext: string; kaeuferreferenz: string; format: string; betreff: string; leistungBis: string; bruttoCent: number; positionen: { text: string }[];
+    };
+    expect(neu).toMatchObject({ kopftext: 'Hallo', fusstext: 'Danke', zahlungstext: 'Bitte zahlen', kaeuferreferenz: 'PO-7', format: 'xrechnung', betreff: 'Projekt', leistungBis: '2026-10-31', bruttoCent: 238_000 });
+    expect(neu.positionen.map((p) => p.text)).toEqual(['Workshop']);
+    const nurText = port.rechnungEntwurfAendern(e.id, { kopftext: 'Neu', fusstext: null }) as { kopftext: string; fusstext: string | null; positionen: unknown[] };
+    expect(nurText).toMatchObject({ kopftext: 'Neu', fusstext: null });
+    expect(nurText.positionen).toHaveLength(1);
   });
 });

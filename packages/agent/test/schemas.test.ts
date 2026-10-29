@@ -29,11 +29,12 @@ describe('Zod-4-Schemas', () => {
     expect(k.eingabe.taxonomiePosition).toBeNull();
   });
 
-  it('Stammdaten verlangen das Bundesland und ersetzen es nie stillschweigend durch Bayern', () => {
-    const ohne = z.object(StammdatenZ).safeParse({ eingabe: { firma: 'Muster GmbH' } });
-    expect(ohne.success).toBe(false);
-    const mit = z.object(StammdatenZ).parse({ eingabe: { firma: 'Muster GmbH', bundesland: 'NW' } });
-    expect(mit.eingabe.bundesland).toBe('NW');
-    expect(z.object(StammdatenZ).safeParse({ eingabe: { firma: 'Muster GmbH', bundesland: 'XX' } }).success).toBe(false);
+  it('Stammdaten sind ein Teil-Update: nur übergebene Felder, keine stillen Vorbelegungen', () => {
+    const nur = z.object(StammdatenZ).parse({ eingabe: { finanzamt: 'München' } });
+    expect(nur.eingabe).toEqual({ finanzamt: 'München' });
+    const soll = z.object(StammdatenZ).parse({ eingabe: { versteuerung: 'soll', bundesland: 'NW' } });
+    expect(soll.eingabe).toEqual({ versteuerung: 'soll', bundesland: 'NW' });
+    expect(z.object(StammdatenZ).safeParse({ eingabe: { bundesland: 'XX' } }).success).toBe(false);
+    expect(z.object(StammdatenZ).safeParse({ eingabe: { versteuerung: 'monatlich' } }).success).toBe(false);
   });
 });

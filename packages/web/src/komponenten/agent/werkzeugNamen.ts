@@ -5,6 +5,7 @@ export const SCHREIB_TITEL: Record<string, string> = {
   vorlage_anlegen: 'Vorlage anlegen', vorlage_aendern: 'Vorlage ändern', vorlage_loeschen: 'Vorlage löschen', anlage_anlegen: 'Anlage erfassen', anlage_aendern: 'Anlage ändern',
   anlage_loeschen: 'Anlage löschen', klaerung_erledigen: 'Klärung erledigen', abschluss_schritt_erzeugen: 'Abschlussschritt erzeugen', rueckstellung_setzen: 'Rückstellung setzen',
   jahr_abschliessen: 'Jahr abschließen', frist_erledigt: 'Frist erledigen', einstellungen_schreiben: 'Steuerparameter ändern', stammdaten_schreiben: 'Stammdaten ändern',
+  rechnung_entwurf_anlegen: 'Rechnungsentwurf anlegen', rechnung_entwurf_aendern: 'Rechnungsentwurf ändern', kunde_anlegen: 'Kunde anlegen',
 };
 
 const LESE_NAMEN: Record<string, string> = {
@@ -12,6 +13,7 @@ const LESE_NAMEN: Record<string, string> = {
   buchung_lesen: 'Buchung', belegnummer_vorschlag: 'Belegnummer', buchung_vorschau: 'Buchungsvorschau', dashboard: 'Übersicht', pruefungen: 'Prüfungen',
   abschluss_status: 'Abschlussstatus', auswertung: 'Auswertung', vorlagen_liste: 'Vorlagen', anlagen_liste: 'Anlagen', afa_plan: 'AfA-Plan', klaerung_liste: 'Klärungen',
   fristen: 'Fristen', ustva: 'Voranmeldung', protokoll: 'Protokoll', einstellungen_lesen: 'Steuerparameter', stammdaten_lesen: 'Stammdaten', anhaenge_liste: 'Anhänge',
+  rechnungen_liste: 'Rechnungen', rechnung_lesen: 'Rechnung', offene_posten: 'Offene Posten', kunden_liste: 'Kunden', artikel_liste: 'Artikel',
   Read: 'Datei lesen', AskUserQuestion: 'Rückfrage',
 };
 

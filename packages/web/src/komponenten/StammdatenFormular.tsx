@@ -7,7 +7,7 @@ interface Props {
   onSpeichern: (s: Stammdaten, e: Einstellungen) => Promise<void>;
 }
 
-type Textfeld = Exclude<keyof Stammdaten, 'bundesland' | 'rechtsform' | 'steuerlicheBeratung' | 'angabenUnterBilanz'>;
+type Textfeld = Exclude<keyof Stammdaten, 'bundesland' | 'rechtsform' | 'steuerlicheBeratung' | 'angabenUnterBilanz' | 'versteuerung'>;
 const FELDER_VOR_LAND: [Textfeld, string][] = [
   ['firma', 'Firma'], ['strasse', 'Straße'], ['hausnummer', 'Hausnummer'], ['plz', 'PLZ'], ['ort', 'Ort (Sitz)'],
   ['registergericht', 'Registergericht'], ['handelsregisternummer', 'Handelsregisternummer'],
@@ -69,6 +69,13 @@ export function StammdatenFormular({ stammdaten, einstellungen, onSpeichern }: P
       ))}
       <p className="voll">ELSTER-Steuernummer: {pruefeSteuernummer(s.steuernummer, s.bundesland) ? steuernummer13(s.steuernummer, s.bundesland) : `– (Form ${steuernummerForm(s.bundesland)})`} · Rechtsform GmbH · Kleinstkapitalgesellschaft · SKR03 · Bilanzstichtag 31.12.</p>
       <label className="voll schalter"><input type="checkbox" checked={s.steuerlicheBeratung} onChange={(e) => setS({ ...s, steuerlicheBeratung: e.target.checked })} /> Steuerliche Beratung beauftragt (längere Abgabefristen)</label>
+      <label className="voll">Versteuerung
+        <select value={s.versteuerung} onChange={(e) => setS({ ...s, versteuerung: e.target.value as Stammdaten['versteuerung'] })}>
+          <option value="ist">Ist-Versteuerung (nach vereinnahmten Entgelten)</option>
+          <option value="soll">Soll-Versteuerung (nach vereinbarten Entgelten)</option>
+        </select>
+      </label>
+      <p className="voll hinweis">Bestimmt, wann die Umsatzsteuer aus Rechnungen in der Voranmeldung erscheint. Wechsel nur zum Jahreswechsel.</p>
       <label className="voll">Angaben unter der Bilanz<textarea rows={3} value={s.angabenUnterBilanz} onChange={(e) => setS({ ...s, angabenUnterBilanz: e.target.value })} /></label>
       <label>Hebesatz Gewerbesteuer (%)<input value={hebesatz} onChange={(e) => setHebesatz(e.target.value)} inputMode="decimal" /></label>
       <label>Verlustvortrag KSt (€)<input value={vortragKst} onChange={(e) => setVortragKst(e.target.value)} inputMode="decimal" /></label>
