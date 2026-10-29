@@ -9,7 +9,7 @@ E-Bilanz (XBRL), ELSTER-Ausfüllhilfe und ein KI-Assistent. Daten bleiben auf de
 
 - GmbH, Kleinstkapitalgesellschaft nach § 267a HGB, Geschäftsjahr = Kalenderjahr.
 - Kontenrahmen SKR03; eine Firma je Datenordner.
-- Steuernummern aller Bundesländer; ELSTER-Zeilen für Umsatz-, Körperschaft- und Gewerbesteuer.
+- Steuernummern aller Bundesländer; ELSTER-Zeilen für Umsatz-, Körperschaft- und Gewerbesteuer und Ausfüllhilfe für die Umsatzsteuer-Voranmeldung.
 - Nicht abgedeckt: UG (haftungsbeschränkt) mit gesetzlicher Rücklage, Einzelunternehmen/EÜR, größere Größenklassen, andere Kontenrahmen.
 
 Die Software ersetzt keine steuerliche Beratung.
@@ -139,6 +139,22 @@ Neue HGB-Taxonomie von esteuer.de laden (Shell `de-gaap-ci-JJJJ-04-01-shell-fisc
 `pnpm taxonomie:auszug -- --shell <…-shell-fiscal-microbilg.xlsx> --version <x.y> --datum JJJJ-04-01` ausführen;
 danach die Version in `packages/shared/src/taxonomie/index.ts` und `standardTaxonomie`
 (`packages/server/src/dienste/geschaeftsjahre.ts`) eintragen.
+
+## USt-Voranmeldung
+
+Seite „USt-Voranmeldung“ (Gruppe Laufend): je Geschäftsjahr den Voranmeldungszeitraum laut Finanzamt wählen
+(monatlich, vierteljährlich, keine) und ob eine Dauerfristverlängerung besteht. Die App schlägt den Zeitraum aus der
+Vorjahressteuer vor (ab 2025: bis 2.000 € Befreiung möglich, bis 9.000 € vierteljährlich). Je Zeitraum zeigt sie die
+Kennzahlen mit Kopier-Knopf für Mein ELSTER (Bemessungsgrundlagen volle Euro; Kz 83 rechnet sie wie ELSTER) und
+als PDF.
+
+Ablauf: in Mein ELSTER übermitteln, dann „Als übermittelt markieren“ (speichert die Kennzahlen als Schnappschuss) und
+„Zahlung buchen“. Vorauszahlungen eines Zeitraums des laufenden Jahres gehen auf 1780, die im Folgejahr gezahlte
+Dezember- bzw. Q4-Voranmeldung auf 1790. Die Sondervorauszahlung (1/11) wird auf 1781 gebucht und im Dezember als
+Kz 39 abgezogen. Ändern sich Buchungen eines übermittelten Zeitraums, zeigt die App „abweichend“ mit der Differenz je
+Kennzahl; nach einer berichtigten Voranmeldung erneut markieren. Sind alle Zeiträume eines Jahres markiert, nimmt die
+Jahreserklärung das Vorauszahlungssoll aus den Voranmeldungen. Die Kennzahlen sind „ungeprüft“, bis sie in Mein
+ELSTER gesehen und in `packages/shared/src/elster/JJJJ.ts` bestätigt wurden.
 
 ## Assistent
 
