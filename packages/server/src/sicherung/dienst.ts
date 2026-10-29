@@ -369,14 +369,18 @@ export class Datensicherung {
     return this.vorbereiten(randomBytes(8).toString('hex'), this.archivPfad(name), name);
   }
 
-  /** Hochgeladenes Archiv direkt auf die Platte, dann wie aus dem Ziel. */
-  async vorbereitenAusUpload(strom: Readable, dateiname: string): Promise<WiederherstellungVorschau> {
+  /**
+   * Hochgeladenes Archiv direkt auf die Platte, dann wie aus dem Ziel. `abgeschnitten` meldet nach dem Schreiben,
+   * ob der Upload die Größengrenze überschritten hat (der Multipart-Parser kürzt dann stillschweigend).
+   */
+  async vorbereitenAusUpload(strom: Readable, dateiname: string, abgeschnitten: () => boolean = () => false): Promise<WiederherstellungVorschau> {
     const id = randomBytes(8).toString('hex');
     const ordner = join(this.opt.datenOrdner, '.wiederherstellung', id);
     mkdirSync(ordner, { recursive: true });
     const zip = join(ordner, 'upload.zip');
     try {
       await pipeline(strom, createWriteStream(zip));
+      if (abgeschnitten()) throw new AppFehler('DATEI_ZU_GROSS', 'Die Datei ist größer als 2 GB', 413);
     } catch (e) {
       rmSync(ordner, { recursive: true, force: true });
       throw e;
@@ -487,19 +491,35 @@ export class Datensicherung {
     return this.status();
   }
 
-  /** Beim Serverstart: Schnappschuss-Reste und Wiederherstellungsordner älter als einen Tag, alte Temp-Archive im Ziel. */
+  /**
+   * Beim Serverstart: Schnappschuss-Reste und Wiederherstellungsordner älter als einen Tag, alte Temp-Archive im Ziel.
+   * Best effort: gesperrte Dateien (Windows) oder ein unerreichbares Ziel dürfen den Start nicht verhindern.
+   */
   aufraeumen(): void {
     const jetzt = this.opt.jetzt();
-    const tmp = join(this.opt.datenOrdner, '.sicherung-tmp');
-    if (existsSync(tmp)) for (const name of readdirSync(tmp)) rmSync(join(tmp, name), { recursive: true, force: true });
-    const wh = join(this.opt.datenOrdner, '.wiederherstellung');
-    if (existsSync(wh)) {
-      for (const name of readdirSync(wh)) {
-        const p = join(wh, name);
-        if (jetzt - statSync(p).mtimeMs > TAG_MS) rmSync(p, { recursive: true, force: true });
+    const versuche = (ordner: string, nurAlte: boolean): void => {
+      let namen: string[];
+      try {
+        namen = existsSync(ordner) ? readdirSync(ordner) : [];
+      } catch {
+        return;
       }
+      for (const name of namen) {
+        const p = join(ordner, name);
+        try {
+          if (!nurAlte || jetzt - statSync(p).mtimeMs > TAG_MS) this.ordnerLoeschen(p);
+        } catch {
+          // Rest bleibt liegen; der nächste Start versucht es erneut.
+        }
+      }
+    };
+    versuche(join(this.opt.datenOrdner, '.sicherung-tmp'), false);
+    versuche(join(this.opt.datenOrdner, '.wiederherstellung'), true);
+    try {
+      const ziel = this.datei.zielordner;
+      if (ziel && zielVorhanden(ziel)) this.zielTmpAufraeumen(ziel);
+    } catch {
+      // Ziel nicht erreichbar oder Datei gesperrt: kein Grund, den Start abzubrechen.
     }
-    const ziel = this.datei.zielordner;
-    if (ziel && zielVorhanden(ziel)) this.zielTmpAufraeumen(ziel);
   }
 }

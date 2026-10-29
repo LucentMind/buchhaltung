@@ -27,7 +27,7 @@ export const sicherungRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app
     if (req.isMultipart()) {
       const datei = await req.file({ limits: { fileSize: UPLOAD_MAX_BYTES } });
       if (!datei) throw new ValidierungsFehler('Keine Datei übermittelt');
-      return s().vorbereitenAusUpload(datei.file, datei.filename);
+      return s().vorbereitenAusUpload(datei.file, datei.filename, () => datei.file.truncated);
     }
     return s().vorbereitenAusZiel(WiederherstellungQuelleSchema.parse(req.body).archiv);
   });

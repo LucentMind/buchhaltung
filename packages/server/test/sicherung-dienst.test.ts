@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { leseManifest } from '../src/sicherung/archiv';
 import { STATUS_DATEI } from '../src/sicherung/status';
@@ -151,6 +152,26 @@ describe('Prüfen, Archive, Aufräumen', () => {
     expect(existsSync(alt)).toBe(false);
     expect(existsSync(frisch)).toBe(true);
     expect(existsSync(tmp)).toBe(false);
+  });
+
+  it('räumt beim Start best effort: eine gesperrte Datei verhindert weder den Start noch das Aufräumen der übrigen', () => {
+    const s = dienst(u);
+    const gesperrt = join(u.datenOrdner, '.sicherung-tmp', 'gesperrt');
+    const frei = join(u.datenOrdner, '.sicherung-tmp', 'frei');
+    for (const p of [gesperrt, frei]) mkdirSync(p, { recursive: true });
+    s.ordnerLoeschen = (pfad) => {
+      if (pfad === gesperrt) throw new Error('EBUSY');
+      rmSync(pfad, { recursive: true, force: true });
+    };
+    expect(() => s.aufraeumen()).not.toThrow();
+    expect(existsSync(gesperrt)).toBe(true);
+    expect(existsSync(frei)).toBe(false);
+  });
+
+  it('weist einen abgeschnittenen Upload mit 413 ab und entfernt ihn', async () => {
+    const s = dienst(u);
+    await expect(s.vorbereitenAusUpload(Readable.from([Buffer.from('zip')]), 'x.zip', () => true)).rejects.toMatchObject({ code: 'DATEI_ZU_GROSS', status: 413 });
+    expect(readdirSync(join(u.datenOrdner, '.wiederherstellung'))).toEqual([]);
   });
 
   it('schreibt gemerkte Änderungen spätestens beim Schließen', () => {

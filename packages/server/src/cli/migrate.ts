@@ -30,12 +30,14 @@ mkdirSync(join(datenOrdner, 'exports'), { recursive: true });
 const db = openDb(join(datenOrdner, DB_DATEI));
 migrate(db);
 seed(db);
+// Erst die Datei lesen, dann sichern: eine kaputte Datei hinterlässt keine überflüssige Sicherheitssicherung.
+const archiv = leseArchiv(resolve(basis, values.datei));
 if (values.ersetzen) {
   // Ersetzen löscht alle Buchungen: vorher eine Sicherheitssicherung; scheitert sie, bricht der Aufruf ab.
   const { relativ } = await sicherheitssicherungAnlegen({ db, datenOrdner, dbDatei: DB_DATEI, jetzt: Date.now }, 'vor_import_ersetzen');
   console.log(`Sicherheitssicherung: ${join(datenOrdner, relativ)}`);
 }
-const bericht = importiereArchiv(db, leseArchiv(resolve(basis, values.datei)), { ersetzen: values.ersetzen });
+const bericht = importiereArchiv(db, archiv, { ersetzen: values.ersetzen });
 const md = berichtAlsMarkdown(bericht);
 writeFileSync(join(datenOrdner, 'exports', 'import-bericht.md'), md, 'utf8');
 console.log(md);
