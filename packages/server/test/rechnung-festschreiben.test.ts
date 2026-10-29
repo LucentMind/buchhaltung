@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { entwurf, rechnungsApp, type RechnungsKontext } from './rechnungHelfer';
 
 let ctx: RechnungsKontext;
@@ -74,5 +74,25 @@ describe('Festschreiben', () => {
     const f = (await festschreiben((await entwurf(ctx.app)).id)).json();
     const b = (await ctx.app.inject({ method: 'GET', url: `/api/buchungen/${f.buchungId}` })).json();
     expect(b.zeilen.map((z: { konto: string; steuerschluessel: string | null }) => [z.konto, z.steuerschluessel])).toEqual([['1400', null], ['8400', 'UST19'], ['1776', null]]);
+  });
+
+  it('Entwurf während der Dateierzeugung geändert: 409, bleibt Entwurf, Nummer nicht vergeben', async () => {
+    const r = await entwurf(ctx.app);
+    const dienst = ctx.app.dienste.rechnungen as unknown as { erzeugeDateien: (d: unknown) => Promise<unknown> };
+    const original = dienst.erzeugeDateien.bind(dienst);
+    vi.spyOn(dienst, 'erzeugeDateien').mockImplementation(async (d) => {
+      const dateien = await original(d);
+      const put = await ctx.app.inject({ method: 'PUT', url: `/api/rechnungen/${r.id}`, payload: { ...r, betreff: 'Geändert während des Festschreibens', positionen: r.positionen.map((p) => ({ ...p, preisCent: 200_000 })) } });
+      expect(put.statusCode, put.body).toBe(200);
+      return dateien;
+    });
+    const res = await festschreiben(r.id);
+    expect(res.statusCode, res.body).toBe(409);
+    expect(res.json().fehler.nachricht).toContain('während des Festschreibens geändert');
+    vi.restoreAllMocks();
+    const danach = (await ctx.app.inject({ method: 'GET', url: `/api/rechnungen/${r.id}` })).json();
+    expect(danach).toMatchObject({ status: 'entwurf', nummer: null, betreff: 'Geändert während des Festschreibens' });
+    const n = await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${r.id}/berechnen` });
+    expect(n.json().naechsteNummer).toBe('R-00012');
   });
 });

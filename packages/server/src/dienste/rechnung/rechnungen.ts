@@ -142,10 +142,13 @@ export class Rechnungen {
     this.o.jahre.pruefeSchreibzugriff(jahr);
     const nummer = b.naechsteNummer;
     const daten = this.daten(id, nummer);
+    const stand = this.entwurfsStand(id);
     const dateien = await this.erzeugeDateien(daten);
-    const abgelegt = dateien.map((d) => ({ ...this.o.belege.ablegen(d.daten), groesseBytes: d.daten.length, dateiname: d.name, rolle: d.rolle }));
+    const abgelegt: { sha256: string; mime: BelegMime; groesseBytes: number; dateiname: string; rolle: 'rechnung' | 'sichtkopie' }[] = [];
     try {
+      for (const d of dateien) abgelegt.push({ ...this.o.belege.ablegen(d.daten), groesseBytes: d.daten.length, dateiname: d.name, rolle: d.rolle });
       this.db.transaction(() => {
+        if (this.entwurfsStand(id) !== stand) throw new KonfliktFehler('Der Entwurf wurde während des Festschreibens geändert; bitte erneut festschreiben');
         if (vorschauNummer(this.db, 'rechnung', jahr) !== nummer) throw new KonfliktFehler('Die Nummer wurde inzwischen vergeben; bitte erneut festschreiben');
         vergebeNummer(this.db, 'rechnung', jahr);
         const buchung = this.o.buchungen.erstellen({
@@ -161,10 +164,18 @@ export class Rechnungen {
         this.nachFestschreiben(holeRow(this.db, id));
       })();
     } catch (e) {
-      this.o.belege.verwaisteLoeschen();
+      try { this.o.belege.verwaisteLoeschen(); } catch { /* Aufräumen ist best effort */ }
       throw e;
     }
     return this.hole(id);
+  }
+
+  /** Inhalt des Entwurfs (Kopf, Status und Positionen) als Fingerabdruck; erkennt Änderungen während der Dateierzeugung auch bei gleichem Zeitstempel. */
+  private entwurfsStand(id: number): string {
+    return JSON.stringify([
+      this.db.prepare('SELECT * FROM rechnung WHERE id = ?').get(id) ?? null,
+      this.db.prepare('SELECT * FROM rechnung_position WHERE rechnung_id = ? ORDER BY pos').all(id),
+    ]);
   }
 
   /** Wird in der Transaktion nach dem Festschreiben aufgerufen; Korrektur und Storno verrechnen hier (Task 12). */
