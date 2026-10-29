@@ -12,7 +12,7 @@ describe('Datenbank', () => {
   it('legt alle Tabellen an und merkt sich die Version', () => {
     const db = openDb(':memory:');
     const angewendet = migrate(db);
-    expect(angewendet).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(angewendet).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(tabellen(db)).toEqual(
       expect.arrayContaining(['aenderungsprotokoll', 'buchung', 'buchungszeile', 'geschaeftsjahr', 'klaerung', 'konto', 'migration_ebwert', 'schema_version', 'steuerschluessel']),
     );

@@ -8,7 +8,7 @@ describe('Schema Plan B', () => {
     const db = testDb();
     const tabellen = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`).all() as { name: string }[]).map((t) => t.name);
     expect(tabellen).toEqual(expect.arrayContaining(['anlage', 'vorlage', 'bankimport_profil', 'kontoauszug_saldo', 'einstellung']));
-    expect((db.prepare('SELECT MAX(version) AS v FROM schema_version').get() as { v: number }).v).toBe(7);
+    expect((db.prepare('SELECT MAX(version) AS v FROM schema_version').get() as { v: number }).v).toBe(8);
   });
 
   it('seedet das Sammelkonto 9990 und die vier Standardvorlagen, idempotent', () => {
