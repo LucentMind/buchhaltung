@@ -78,7 +78,8 @@ function abschlussJahrAus(z: RohZeile): number {
 
 function leereDatenbank(db: Db): void {
   db.exec(`DELETE FROM buchungszeile; DELETE FROM buchung; DELETE FROM klaerung; DELETE FROM migration_ebwert;
-           DELETE FROM aenderungsprotokoll; DELETE FROM geschaeftsjahr;`);
+           DELETE FROM aenderungsprotokoll; DELETE FROM geschaeftsjahr;
+           DELETE FROM einstellung WHERE schluessel LIKE 'rueckstellung_ueberschrieben_%';`);
 }
 
 function stelleKontoSicher(db: Db, nummer: string, hinweise: string[]): void {

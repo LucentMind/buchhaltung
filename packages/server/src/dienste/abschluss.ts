@@ -104,8 +104,9 @@ const NICHT_ABZIEHBAR = ['2200', '2208', '4320'];
 const RUECKSTELLUNG_KONTO = '0955';
 export const RUECKSTELLUNG_UEBERSCHRIEBEN = 'rueckstellung:ueberschrieben';
 export const STANDJAHR_HINWEIS = 'Das Jahr liegt nicht nach dem Standjahr des Verlustvortrags; Steuerparameter prüfen. Keine Rückstellung berechnet';
-export const STANDJAHR_GEBUCHT_HINWEIS = 'Vor dem Standjahr des Verlustvortrags gebucht; maßgeblich ist der Steuerbescheid';
+export const STANDJAHR_GEBUCHT_HINWEIS = 'Bis zum Standjahr des Verlustvortrags gebucht; maßgeblich ist der Steuerbescheid, die Buchung bleibt stehen';
 export const ABGESCHLOSSEN_HINWEIS = 'Jahr abgeschlossen: Rückstellung wie zum Abschluss gebucht';
+export const ABGESCHLOSSEN_OHNE_HINWEIS = 'Jahr ohne Rückstellung abgeschlossen';
 export const UEBERSCHRIEBEN_HINWEIS = 'Beträge manuell überschrieben';
 export const UEBERSCHRIEBEN_GEDECKT_HINWEIS = 'Beträge manuell überschrieben; die Vorauszahlungen decken sie, keine Rückstellung nötig';
 const STEUERARTEN: { feld: keyof Steuerbetraege; aufwand: string; erstattung: string }[] = [
@@ -242,7 +243,11 @@ export class Abschluss {
   schrittStatus(jahr: number, schritt: AbschlussSchritt): SchrittInfo {
     const buchungen = this.vorhandene(jahr, schritt);
     const soll = this.soll(jahr, schritt);
-    if (schritt === 'rueckstellung') return { schritt, buchungen, soll, ...this.rueckstellungStatus(jahr, buchungen, soll) };
+    if (schritt === 'rueckstellung') {
+      const { eingefroren, ...rest } = this.rueckstellungStatus(jahr, buchungen, soll);
+      // Gilt der gebuchte Stand, zeigt die Vorschau kein neu berechnetes Soll daneben.
+      return { schritt, buchungen, soll: eingefroren ? [] : soll, ...rest };
+    }
     let status: SchrittStatus;
     let hinweis: string | null = null;
     if (buchungen.length === 0) {
@@ -260,9 +265,11 @@ export class Abschluss {
    * offenen Jahren verglichen. Buchungen bis zum Standjahr des Verlustvortrags gelten ebenfalls (maßgeblich ist der Bescheid).
    * Sonst Soll-Ist-Vergleich, bei überschriebenen Jahressteuern mit diesen.
    */
-  private rueckstellungStatus(jahr: number, buchungen: Buchung[], soll: SollBuchung[]): { status: SchrittStatus; hinweis: string | null } {
+  private rueckstellungStatus(jahr: number, buchungen: Buchung[], soll: SollBuchung[]): { status: SchrittStatus; hinweis: string | null; eingefroren?: true } {
     const gebucht = buchungen.length > 0;
-    if (this.jahre.hole(jahr)?.status === 'abgeschlossen') return { status: gebucht ? 'aktuell' : 'entfaellt', hinweis: ABGESCHLOSSEN_HINWEIS };
+    if (this.jahre.hole(jahr)?.status === 'abgeschlossen') {
+      return gebucht ? { status: 'aktuell', hinweis: ABGESCHLOSSEN_HINWEIS, eingefroren: true } : { status: 'entfaellt', hinweis: ABGESCHLOSSEN_OHNE_HINWEIS, eingefroren: true };
+    }
     const h = this.steuerHerleitung(jahr);
     if (!h.gueltig) return gebucht ? { status: 'aktuell', hinweis: STANDJAHR_GEBUCHT_HINWEIS } : { status: 'entfaellt', hinweis: STANDJAHR_HINWEIS };
     const vergleich = (): SchrittStatus => (!gebucht ? 'offen' : this.kanon(buchungen) === this.kanon(soll) ? 'aktuell' : 'veraltet');
@@ -310,6 +317,10 @@ export class Abschluss {
 
   /** Erzeugt die Buchungen des Schritts neu; vorhandene werden ersetzt, nicht dupliziert. */
   ausfuehren(jahr: number, schritt: AbschlussSchritt): Buchung[] {
+    // Bis zum Standjahr gilt eine gebuchte Rückstellung; neu erzeugen würde sie ersatzlos löschen.
+    if (schritt === 'rueckstellung' && this.vorhandene(jahr, schritt).length > 0 && !this.steuerHerleitung(jahr).gueltig) {
+      throw new ValidierungsFehler(STANDJAHR_GEBUCHT_HINWEIS);
+    }
     return this.ersetze(jahr, schritt, this.soll(jahr, schritt), 'abschluss', {});
   }
 

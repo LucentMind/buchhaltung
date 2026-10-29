@@ -102,6 +102,12 @@ function SteuernKarte({ jahr, h }: { jahr: number; h: SteuerHerleitung }) {
             <tr><td>Gewerbeertrag (nach Gewerbeverlust {zahl(s.gewst.verlustabzugCent)}, auf 100 € abgerundet)</td><td className="zahl">{zahl(s.gewst.gewerbeertragCent)}</td></tr>
             <tr><td>Steuermessbetrag 3,5 %</td><td className="zahl">{zahl(s.gewst.messbetragCent)}</td></tr>
             <tr><td>Gewerbesteuer (Messbetrag × Hebesatz {h.einstellungen.hebesatzProzent} %)</td><td className="zahl">{zahl(s.gewst.steuerCent)}</td></tr>
+            {h.ueberschrieben && (
+              <tr>
+                <td>Überschriebene Jahressteuern (z. B. Bescheid)</td>
+                <td className="zahl">{`KSt ${zahl(h.ueberschrieben.kstCent)} · SolZ ${zahl(h.ueberschrieben.solzCent)} · GewSt ${zahl(h.ueberschrieben.gewstCent)}`}</td>
+              </tr>
+            )}
             {STEUERARTEN_ANZEIGE.map(([name, feld]) => (
               <tr key={feld}>
                 <td>{name}: Vorauszahlungen {zahl(h.vorauszahlungen[feld])}</td>

@@ -65,6 +65,13 @@ describe('SchrittListe', () => {
     expect(onZuruecksetzen).toHaveBeenCalled();
   });
 
+  it('bis zum Standjahr gebuchte Rückstellung lässt sich nicht neu erzeugen', () => {
+    const bisStandjahr = { ...steuern, gueltig: false } as SteuerHerleitung;
+    const mitBuchung = schritte.map((s) => (s.schritt === 'rueckstellung' ? { ...s, status: 'aktuell' as const, soll: [] } : s));
+    render(<SchrittListe schritte={mitBuchung} laeuft={false} steuern={bisStandjahr} onAusfuehren={vi.fn()} onRueckstellung={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Steuerrückstellungen/ })).toBeNull();
+  });
+
   it('ohne Überschreibung gibt es keinen Knopf für die berechneten Werte', () => {
     render(<SchrittListe schritte={schritte} laeuft={false} steuern={steuern} onAusfuehren={vi.fn()} onRueckstellung={vi.fn()} onRueckstellungZuruecksetzen={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Berechnete Werte verwenden' })).toBeNull();

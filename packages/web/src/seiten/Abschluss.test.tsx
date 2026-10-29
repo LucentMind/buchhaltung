@@ -62,6 +62,14 @@ describe('Abschluss', () => {
     expect(await screen.findByText('Körperschaftsteuer: Vorauszahlungen 10.000,00')).toBeTruthy();
     expect(screen.getByText('Erstattung 5.000,00')).toBeTruthy();
     expect(screen.getByText('Rückstellung 825,00')).toBeTruthy();
+    expect(screen.queryByText(/Überschriebene Jahressteuern/)).toBeNull();
+  });
+
+  it('zeigt überschriebene Jahressteuern im Rechenweg', async () => {
+    stubs({ ...status, steuern: { ...steuern, ueberschrieben: { kstCent: 45_000, solzCent: 2475, gewstCent: 37_800 } } });
+    render(huelle(<Abschluss />, { jahr: 2026, pfad: '/abschluss' }));
+    expect(await screen.findByText('Überschriebene Jahressteuern (z. B. Bescheid)')).toBeTruthy();
+    expect(screen.getByText('KSt 450,00 · SolZ 24,75 · GewSt 378,00')).toBeTruthy();
   });
 
   it('zeigt bis zum Standjahr nur den Hinweis und kein Überschreiben-Formular', async () => {

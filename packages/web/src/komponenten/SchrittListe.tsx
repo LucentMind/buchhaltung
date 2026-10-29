@@ -70,7 +70,8 @@ export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRuecks
               <Chip ton={chip.ton}>{chip.text}</Chip>
               <h3>{NR[s.schritt]} · {name}</h3>
               {s.soll.length > 0 && <button type="button" className="text" aria-expanded={aufgeklappt} onClick={() => umschalten(s.schritt)}>{aufgeklappt ? 'Vorschau ausblenden' : 'Vorschau'}</button>}
-              {s.status !== 'entfaellt' && (
+              {/* Bis zum Standjahr gilt eine gebuchte Rückstellung; der Server lehnt neu erzeugen dann ab. */}
+              {s.status !== 'entfaellt' && !(s.schritt === 'rueckstellung' && !steuern.gueltig) && (
                 <button type="button" className={istNaechster || (naechster === undefined && s.status === 'offen') ? '' : 'sekundaer'} disabled={laeuft} onClick={() => onAusfuehren(s.schritt)}>
                   {name} {s.status === 'offen' ? 'erzeugen' : 'erneut erzeugen'}
                 </button>

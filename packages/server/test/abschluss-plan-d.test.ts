@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   Abschluss,
   ABGESCHLOSSEN_HINWEIS,
+  ABGESCHLOSSEN_OHNE_HINWEIS,
   STANDJAHR_GEBUCHT_HINWEIS,
   STANDJAHR_HINWEIS,
   UEBERSCHRIEBEN_GEDECKT_HINWEIS,
@@ -143,7 +144,9 @@ describe('Überschriebene Rückstellung', () => {
     const { abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
     expect(abschluss.rueckstellungUeberschreiben(2025, { kstCent: 1_000_000, solzCent: 0, gewstCent: 0 })).toEqual([]);
     expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'entfaellt', hinweis: UEBERSCHRIEBEN_GEDECKT_HINWEIS });
-    expect(abschluss.pruefungen(2025).map((p) => p.text)).not.toContainEqual(expect.stringContaining('Steuerrückstellungen'));
+    // Die übrigen Schritte sind in diesem Aufbau offen; der Rückstellungsschritt darf keinen Fehler beisteuern.
+    const schrittFehler = abschluss.pruefungen(2025).filter((p) => p.code === 'SCHRITT_OFFEN' || p.code === 'SCHRITT_VERALTET');
+    expect(schrittFehler.map((p) => p.text)).not.toContainEqual(expect.stringContaining('Steuerrückstellungen'));
   });
 
   it('Zurücksetzen bucht wieder die berechneten Werte', () => {
@@ -178,20 +181,25 @@ describe('Rückstellung in abgeschlossenen Jahren und bis zum Standjahr', () => 
     abschluss.ausfuehren(2025, 'rueckstellung');
     jahre.abschliessen(2025);
     schreibeEinstellungen(db, { hebesatzProzent: 500, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: 2024 });
-    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: ABGESCHLOSSEN_HINWEIS });
+    // Kein neu berechnetes Soll neben dem gültigen gebuchten Stand (die Vorschau zeigte sonst abweichende Zeilen).
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: ABGESCHLOSSEN_HINWEIS, soll: [] });
     expect(abschluss.pruefungen(2025).map((p) => p.code)).not.toContain('SCHRITT_VERALTET');
   });
 
   it('abgeschlossenes Jahr ohne Rückstellungsbuchung: Schritt entfällt', () => {
     const { jahre, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
     jahre.abschliessen(2025);
-    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'entfaellt', hinweis: ABGESCHLOSSEN_HINWEIS });
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'entfaellt', hinweis: ABGESCHLOSSEN_OHNE_HINWEIS, soll: [] });
   });
 
-  it('Rückstellung, die vor einem späteren Standjahr gebucht wurde, gilt als aktuell', () => {
+  it('Rückstellung, die bis zu einem späteren Standjahr gebucht wurde, gilt als aktuell und wird nicht neu erzeugt', () => {
     const { db, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
     abschluss.ausfuehren(2025, 'rueckstellung');
     schreibeEinstellungen(db, { hebesatzProzent: 400, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: 2025 });
     expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: STANDJAHR_GEBUCHT_HINWEIS });
+    // Neu erzeugen würde die maßgebliche Buchung löschen, und Überschreiben ist bis zum Standjahr gesperrt.
+    expect(() => abschluss.ausfuehren(2025, 'rueckstellung')).toThrow(new ValidierungsFehler(STANDJAHR_GEBUCHT_HINWEIS));
+    expect(() => abschluss.rueckstellungZuruecksetzen(2025)).toThrow(new ValidierungsFehler(STANDJAHR_GEBUCHT_HINWEIS));
+    expect(abschluss.vorhandene(2025, 'rueckstellung')).toHaveLength(1);
   });
 });
