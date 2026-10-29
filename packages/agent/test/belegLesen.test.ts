@@ -57,4 +57,23 @@ describe('liesBeleg', () => {
     expect((await pruefe('Read', { file_path: 'C:/daten/belege/anderer.pdf' }, opt)).behavior).toBe('deny');
     expect((await pruefe('Bash', { command: 'dir' }, opt)).behavior).toBe('deny');
   });
+
+  it('erlaubt das Werkzeug StructuredOutput, über das das SDK das Ergebnis abgibt', async () => {
+    const merke: { optionen?: Options } = {};
+    await liesBeleg({ pfad: PFAD, modell: 'm', maxBudgetUsd: 0.25, queryFn: fake([ergebnis({ structured_output: werte })], merke) });
+    const pruefe = merke.optionen!.canUseTool as unknown as (t: string, i: Record<string, unknown>, o: unknown) => Promise<{ behavior: string }>;
+    expect((await pruefe('StructuredOutput', werte, { signal: new AbortController().signal, toolUseID: 't' })).behavior).toBe('allow');
+    const hook = merke.optionen!.hooks!.PreToolUse![0]!.hooks[0]!;
+    const ruf = (tool_name: string, tool_input: unknown) => hook({ hook_event_name: 'PreToolUse', tool_name, tool_input } as never, 't', { signal: new AbortController().signal });
+    expect(await ruf('StructuredOutput', werte)).toEqual({});
+    expect(await ruf('Read', { file_path: PFAD })).toEqual({});
+    expect(await ruf('Bash', { command: 'dir' })).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+  });
+
+  it.runIf(process.platform === 'win32')('Pfadvergleich unter Windows ohne Groß-/Kleinschreibung', async () => {
+    const merke: { optionen?: Options } = {};
+    await liesBeleg({ pfad: PFAD, modell: 'm', maxBudgetUsd: 0.25, queryFn: fake([ergebnis({ structured_output: werte })], merke) });
+    const pruefe = merke.optionen!.canUseTool as unknown as (t: string, i: Record<string, unknown>, o: unknown) => Promise<{ behavior: string }>;
+    expect((await pruefe('Read', { file_path: 'c:\\Daten\\Belege\\ABC.pdf' }, { signal: new AbortController().signal, toolUseID: 't' })).behavior).toBe('allow');
+  });
 });

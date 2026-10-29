@@ -64,9 +64,13 @@ function jsonAus(text: string | undefined): unknown {
  * cwd ist ein leerer Temp-Ordner, damit die CLI im Arbeitsverzeichnis nichts anderes findet.
  */
 export async function liesBeleg(o: BelegLesenOptionen): Promise<BelegLesenErgebnis> {
+  // Windows-Pfade unterscheiden keine Groß-/Kleinschreibung; das Modell schreibt etwa c:\ statt C:\.
+  const normal = (p: string): string => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
   const ziel = resolve(o.pfad);
+  // StructuredOutput ist das Werkzeug, über das die CLI bei outputFormat json_schema das Ergebnis abgibt.
   const darf = (name: string, eingabe: unknown): boolean =>
-    name === 'Read' && typeof eingabe === 'object' && eingabe !== null && typeof (eingabe as Record<string, unknown>)['file_path'] === 'string' && resolve((eingabe as Record<string, string>)['file_path']!) === ziel;
+    name === 'StructuredOutput' ||
+    (name === 'Read' && typeof eingabe === 'object' && eingabe !== null && typeof (eingabe as Record<string, unknown>)['file_path'] === 'string' && normal((eingabe as Record<string, string>)['file_path']!) === normal(ziel));
   const hook: HookCallback = async (input) => {
     const i = input as { tool_name?: string; tool_input?: unknown };
     if (darf(i.tool_name ?? '', i.tool_input)) return {};

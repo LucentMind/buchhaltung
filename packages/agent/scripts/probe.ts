@@ -27,10 +27,11 @@ function heute(): string {
 
 /**
  * Gültige einseitige PDF mit einer Textzeile (Helvetica), von Hand gebaut: die xref-Tabelle nennt die
- * Byte-Offsets der Objekte, jeder Eintrag genau 20 Byte. Nur ASCII-Text ohne Klammern und Backslash.
+ * Byte-Offsets der Objekte, jeder Eintrag genau 20 Byte. Nur ASCII-Text ohne Klammern und Backslash; 11 pt, damit
+ * die Zeile auf die Seite passt (Claude sieht die Seite auch als Bild, abgeschnittener Text fehlt dort).
  */
 function probePdf(zeile: string): Buffer {
-  const inhalt = `BT /F1 18 Tf 72 720 Td (${zeile}) Tj ET`;
+  const inhalt = `BT /F1 11 Tf 50 720 Td (${zeile}) Tj ET`;
   const objekte = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
