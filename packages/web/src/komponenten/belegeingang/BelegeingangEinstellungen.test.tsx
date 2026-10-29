@@ -28,7 +28,7 @@ describe('BelegeingangEinstellungen', () => {
   });
 
   it.each(['', '   ', 'abc', '-1'])('ungültiger Monatsdeckel „%s“ wird nicht gespeichert', async (eingabe) => {
-    const f = vi.fn(async (url: string) => {
+    const f = vi.fn(async (url: string, _init?: RequestInit) => {
       if (url === '/api/belegeingang/einstellungen') return new Response(JSON.stringify({ modus: 'manuell', deckelUsd: 7, modell: 'claude-sonnet-5-5' }));
       return new Response(JSON.stringify({ modus: 'manuell', deckelUsd: 7, modell: 'claude-sonnet-5-5', kostenMonatUsd: 0, anmeldungFehlt: false, eintraege: [] }));
     });
