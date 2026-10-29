@@ -25,6 +25,8 @@ export interface RechnungenOptionen {
   jetzt: () => number;
 }
 
+const ZAHLUNG_GUTSCHRIFT = 'Der Betrag wird mit offenen Beträgen verrechnet oder Ihnen erstattet.';
+
 export function plusTage(iso: string, tage: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + tage);
@@ -96,6 +98,10 @@ export class Rechnungen {
     if ((row.art === 'korrektur' || row.art === 'storno') && row.bezug_id !== null) {
       const vor = vorRechnungsdatum(holeRow(this.db, row.bezug_id), row.rechnungsdatum);
       if (vor) befunde.push({ feld: 'rechnungsdatum', text: vor, ziel: 'rechnung' });
+      // BR-CO-25: ohne Fälligkeitsdatum braucht die Gutschrift (381) Zahlungsbedingungen
+      if ((row.zahlungstext ?? ZAHLUNG_GUTSCHRIFT).trim() === '') {
+        befunde.push({ feld: 'zahlungstext', text: `Zahlungstext fehlt; eine ${row.art === 'storno' ? 'Stornorechnung' : 'Korrektur'} braucht Zahlungsbedingungen (BR-CO-25)`, ziel: 'rechnung' });
+      }
     }
     if (row.art === 'korrektur' && row.bezug_id !== null) {
       const ursprung = holeRow(this.db, row.bezug_id);
@@ -203,7 +209,7 @@ export class Rechnungen {
     const faelligAm = plusTage(row.rechnungsdatum, tage);
     const bezug = row.bezug_id ? holeRow(this.db, row.bezug_id) : null;
     const platzhalter = { betrag: formatEuro(s.bruttoCent), faellig_am: datumDe(faelligAm), nummer, tage: String(tage), datum: datumDe(row.rechnungsdatum) };
-    const standardZahlung = row.art === 'rechnung' ? e.textZahlung : 'Der Betrag wird mit offenen Beträgen verrechnet oder Ihnen erstattet.';
+    const standardZahlung = row.art === 'rechnung' ? e.textZahlung : ZAHLUNG_GUTSCHRIFT;
     return {
       art: row.art === 'altposten' ? 'rechnung' : row.art,
       nummer, bezugNummer: bezug?.nummer ?? null, bezugDatum: bezug?.rechnungsdatum ?? null,

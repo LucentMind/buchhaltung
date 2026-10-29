@@ -150,3 +150,18 @@ describe('Datum von Korrektur und Storno', () => {
     expect((await post(`/api/rechnungen/${k.id}/festschreiben`)).statusCode).toBe(400);
   });
 });
+
+describe('Zahlungstext von Korrektur und Storno (BR-CO-25)', () => {
+  it('leerer Zahlungstext ist ein Befund, der Standardtext nicht', async () => {
+    const r = await festeRechnung();
+    const k = (await post(`/api/rechnungen/${r.id}/korrektur`)).json();
+    const payload = { kundeId: 1, rechnungsdatum: '2026-11-05', leistungVon: '2026-10-01', preisart: 'netto', positionen: [{ text: 'Nachlass', mengeMilli: 1000, preisCent: 1_000, steuersatz: 19, erloeskonto: '8400' }] };
+    expect((await ctx.app.inject({ method: 'PUT', url: `/api/rechnungen/${k.id}`, payload: { ...payload, zahlungstext: '  ' } })).statusCode).toBe(200);
+    expect((await post(`/api/rechnungen/${k.id}/berechnen`)).json().befunde).toEqual([
+      { feld: 'zahlungstext', text: 'Zahlungstext fehlt; eine Korrektur braucht Zahlungsbedingungen (BR-CO-25)', ziel: 'rechnung' },
+    ]);
+    expect((await post(`/api/rechnungen/${k.id}/festschreiben`)).statusCode).toBe(400);
+    expect((await ctx.app.inject({ method: 'PUT', url: `/api/rechnungen/${k.id}`, payload: { ...payload, zahlungstext: null } })).statusCode).toBe(200);
+    expect((await post(`/api/rechnungen/${k.id}/berechnen`)).json().befunde).toEqual([]);
+  });
+});
