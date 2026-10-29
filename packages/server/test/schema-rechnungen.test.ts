@@ -44,6 +44,20 @@ describe('Migration 0011 Rechnungen', () => {
     neu.run('rechnung', null, 'entwurf');
   });
 
+  it('Zuordnung lässt sich nur einmal lösen; Indizes für Umbuchung, Kunde und Mahnung', () => {
+    const db = testDb();
+    db.prepare(`INSERT INTO kunde (nummer, typ, name, format) VALUES ('K-00001', 'unternehmen', 'Kundenfirma GmbH', 'zugferd')`).run();
+    db.prepare(`INSERT INTO rechnung (art, nummer, status, kunde_id, rechnungsdatum, leistung_von, preisart, format) VALUES ('rechnung', 'R-00012', 'festgeschrieben', 1, '2026-11-02', '2026-10-01', 'netto', 'zugferd')`).run();
+    const ins = db.prepare(`INSERT INTO zahlung_zuordnung (rechnung_id, kunde_id, art, datum, betrag_cent, storno_fuer_zuordnung_id) VALUES (1, 1, ?, '2026-11-10', ?, ?)`);
+    ins.run('zahlung', 100, null);
+    ins.run('zahlung', 200, null);
+    ins.run('zahlung_storno', -100, 1);
+    expect(() => ins.run('zahlung_storno', -100, 1)).toThrow(/UNIQUE/);
+    ins.run('zahlung_storno', -200, 2);
+    const indizes = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'`).all() as { name: string }[]).map((r) => r.name);
+    expect(indizes).toEqual(expect.arrayContaining(['idx_zuordnung_storno_fuer', 'idx_zuordnung_umbuchung', 'idx_zuordnung_kunde', 'idx_mahnung_rechnung']));
+  });
+
   it('baut beleg um: XML erlaubt, vorhandene Zeilen bleiben', () => {
     const alt = mkdtempSync(join(tmpdir(), 'mig-'));
     temp.push(alt);

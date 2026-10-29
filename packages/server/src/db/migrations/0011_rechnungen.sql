@@ -151,6 +151,9 @@ CREATE TABLE zahlung_zuordnung (
 );
 CREATE INDEX idx_zuordnung_rechnung ON zahlung_zuordnung(rechnung_id);
 CREATE INDEX idx_zuordnung_buchung ON zahlung_zuordnung(buchung_id);
+CREATE INDEX idx_zuordnung_umbuchung ON zahlung_zuordnung(umbuchung_id);
+CREATE INDEX idx_zuordnung_kunde ON zahlung_zuordnung(kunde_id);
+CREATE UNIQUE INDEX idx_zuordnung_storno_fuer ON zahlung_zuordnung(storno_fuer_zuordnung_id) WHERE storno_fuer_zuordnung_id IS NOT NULL;
 
 CREATE TABLE mahnung (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,6 +165,7 @@ CREATE TABLE mahnung (
   text TEXT NOT NULL,
   erstellt_am TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+CREATE INDEX idx_mahnung_rechnung ON mahnung(rechnung_id);
 
 -- beleg: mime um application/xml erweitern (XRechnung). Keine Tabelle verweist auf beleg.
 CREATE TABLE beleg_neu (
