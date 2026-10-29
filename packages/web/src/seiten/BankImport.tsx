@@ -1,6 +1,7 @@
 import { STEUERSCHLUESSEL, formatEuro, parseBetrag, type BankimportProfilEingabe, type SteuerschluesselCode } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, type CsvErkennung, type UebernahmeErgebnis, type VorschauZeile } from '../api/hooks';
 import { hinweisText, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
@@ -284,7 +285,12 @@ export function BankImport() {
           <div className="aktionen"><button type="button" disabled={laeuft} onClick={uebernehmen}>Übernehmen</button></div>
         </>
       )}
-      {ergebnis && <p className="meldung"><StatusText ton="ok">Übernommen: {ergebnis.gebucht} gebucht, {ergebnis.klaerung} in der Klärungsliste, {ergebnis.uebersprungen} übersprungen{ergebnis.saldoGespeichert ? ', Kontoauszugssaldo gespeichert' : ''}.</StatusText></p>}
+      {ergebnis && (
+        <p className="meldung">
+          <StatusText ton="ok">Übernommen: {ergebnis.gebucht} gebucht, {ergebnis.klaerung} in der Klärungsliste, {ergebnis.uebersprungen} übersprungen{ergebnis.saldoGespeichert ? ', Kontoauszugssaldo gespeichert' : ''}.</StatusText>
+          {ergebnis.belegeSicher > 0 && <> <Link to="/belegeingang">{ergebnis.belegeSicher === 1 ? '1 Beleg im Eingang passt jetzt sicher' : `${ergebnis.belegeSicher} Belege im Eingang passen jetzt sicher`}</Link></>}
+        </p>
+      )}
       <KlaerungsListe />
       <details className="karte aufklapp-karte">
         <summary>Kontoauszugssaldo von Hand erfassen</summary>

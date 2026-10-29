@@ -34,4 +34,11 @@ describe('Einstellungen', () => {
     expect(screen.getByRole('link', { name: 'Datensicherung' }).getAttribute('aria-current')).toBe('page');
     expect(await screen.findByRole('heading', { name: 'Zielordner' })).toBeTruthy();
   });
+
+  it('bietet den Bereich Belegeingang an', async () => {
+    stubApi({ '/stammdaten': null, '/einstellungen': null, '/geschaeftsjahre': [], '/konten': [], '/vorlagen': [], '/migration/anpassungsvorschlag': null, '/belegeingang/einstellungen': { modus: 'manuell', deckelUsd: 2, modell: 'claude-sonnet-5-5' }, '/belegeingang': { modus: 'manuell', deckelUsd: 2, modell: 'claude-sonnet-5-5', kostenMonatUsd: 0, anmeldungFehlt: false, eintraege: [] } });
+    render(huelle(<Einstellungen />, { pfad: '/einstellungen?bereich=belegeingang' }));
+    expect(screen.getByRole('link', { name: 'Belegeingang' }).getAttribute('aria-current')).toBe('page');
+    expect(await screen.findByLabelText('Monatsdeckel (USD)')).toBeTruthy();
+  });
 });
