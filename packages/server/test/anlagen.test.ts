@@ -2,7 +2,7 @@ import type { AnlageEingabe } from '@buchhaltung/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
-import { Anlagen } from '../src/dienste/anlagen';
+import { Anlagen, betroffeneJahre } from '../src/dienste/anlagen';
 import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
 import { JahrGesperrtFehler, ValidierungsFehler } from '../src/fehler';
 import { testDb } from './helfer';
@@ -80,6 +80,28 @@ describe('Anlagen', () => {
     anlagen.erstellen({ ...laptop, abgangDatum: '2026-03-15' });
     expect(anlagen.anlagenspiegel(2026)[0]).toMatchObject({ abgangCent: 120_000, afaJahrCent: 10_000, buchwertEndeCent: 76_667 });
     expect(anlagen.anlagenspiegel(2027)).toEqual([]);
+  });
+
+  it('Ändern prüft die Jahre, deren AfA sich ändert; Löschen alle Jahre mit AfA', () => {
+    const { db, jahre, anlagen } = aufbau();
+    const a = anlagen.erstellen(laptop);
+    expect(betroffeneJahre(a)).toEqual([2025, 2026, 2027, 2028]);
+    jahre.sicherstellen(2026);
+    jahre.abschliessen(2026);
+    expect(() => anlagen.aendern(a.id, { ...laptop, nutzungsdauerMonate: 48 })).toThrow(JahrGesperrtFehler);
+    expect(() => anlagen.aendern(a.id, { ...laptop, afaKonto: '4840' })).toThrow(JahrGesperrtFehler);
+    expect(anlagen.aendern(a.id, { ...laptop, bezeichnung: 'Notebook' }).bezeichnung).toBe('Notebook');
+    expect(anlagen.aendern(a.id, { ...laptop, abgangDatum: '2027-06-30' }).abgangDatum).toBe('2027-06-30');
+    expect(() => anlagen.loeschen(a.id)).toThrow(JahrGesperrtFehler);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM geschaeftsjahr WHERE jahr IN (2027, 2028)').get()).toEqual({ n: 0 });
+  });
+
+  it('Anlegen prüft auch das Startjahr einer Altanlage', () => {
+    const { jahre, anlagen } = aufbau();
+    jahre.sicherstellen(2024);
+    jahre.abschliessen(2024);
+    expect(() => anlagen.erstellen({ ...laptop, bezeichnung: 'Altgerät', anschaffungDatum: '2022-04-01', anschaffungCent: 300_000, nutzungsdauerMonate: 60, buchwertStartCent: 165_000, buchwertStartJahr: 2024 })).toThrow(JahrGesperrtFehler);
+    expect(jahre.hole(2022)).toBeUndefined();
   });
 });
 

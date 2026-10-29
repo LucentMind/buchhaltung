@@ -1,4 +1,4 @@
-import { afaPlan, jahrVon, type AfaJahr, type Anlage, type AnlageEingabe, type Cent, type KontoTyp, type ZeileEingabe } from '@buchhaltung/shared';
+import { afaPlan, jahrVon, type AfaAnlage, type AfaJahr, type Anlage, type AnlageEingabe, type Cent, type KontoTyp, type ZeileEingabe } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
@@ -69,6 +69,39 @@ const mapRow = (r: Row): Anlage => ({
   buchwertStartJahr: r.buchwert_start_jahr,
 });
 
+interface AnlagenKonten { konto: string; afaKonto: string }
+
+/** Letztes Jahr, in dem der AfA-Plan noch Werte haben kann (Puffer für Rumpfjahre). */
+const planEnde = (a: AfaAnlage): number => Math.max(jahrVon(a.anschaffungDatum), a.buchwertStartJahr ?? 0) + Math.ceil(a.nutzungsdauerMonate / 12) + 1;
+
+const afaJeJahr = (a: AfaAnlage, bis: number): Map<number, number> => new Map(afaPlan(a, bis).map((j) => [j.jahr, j.afaCent]));
+
+/** Jahre, deren Buchungen von der Anlage abhängen: Anschaffung, Startjahr einer Altanlage und jedes Jahr mit AfA. */
+export function betroffeneJahre(a: AfaAnlage): number[] {
+  const jahre = new Set<number>([jahrVon(a.anschaffungDatum)]);
+  if (a.buchwertStartJahr !== null) jahre.add(a.buchwertStartJahr);
+  for (const [jahr, afa] of afaJeJahr(a, planEnde(a))) if (afa > 0) jahre.add(jahr);
+  return [...jahre].sort((x, y) => x - y);
+}
+
+/** Jahre, deren AfA-Buchungen sich durch die Änderung ändern, plus altes und neues Anschaffungsjahr. */
+export function geaenderteJahre(alt: AfaAnlage & AnlagenKonten, neu: AfaAnlage & AnlagenKonten): number[] {
+  const jahre = new Set<number>([jahrVon(alt.anschaffungDatum), jahrVon(neu.anschaffungDatum)]);
+  if (alt.buchwertStartJahr !== neu.buchwertStartJahr || alt.buchwertStartCent !== neu.buchwertStartCent) {
+    for (const j of [alt.buchwertStartJahr, neu.buchwertStartJahr]) if (j !== null) jahre.add(j);
+  }
+  const bis = Math.max(planEnde(alt), planEnde(neu));
+  const vorher = afaJeJahr(alt, bis);
+  const nachher = afaJeJahr(neu, bis);
+  const kontenGeaendert = alt.konto !== neu.konto || alt.afaKonto !== neu.afaKonto;
+  for (const jahr of new Set([...vorher.keys(), ...nachher.keys()])) {
+    const a = vorher.get(jahr) ?? 0;
+    const n = nachher.get(jahr) ?? 0;
+    if (a !== n || (kontenGeaendert && (a > 0 || n > 0))) jahre.add(jahr);
+  }
+  return [...jahre].sort((x, y) => x - y);
+}
+
 export class Anlagen {
   constructor(
     private readonly db: Db,
@@ -87,6 +120,7 @@ export class Anlagen {
 
   erstellen(e: AnlageEingabe): Anlage {
     const { kontoId, afaKontoId } = this.pruefeEingabe(e);
+    this.pruefeSperreFuer(betroffeneJahre(e));
     this.jahre.pruefeSchreibzugriff(jahrVon(e.anschaffungDatum));
     const info = this.db
       .prepare(
@@ -100,8 +134,8 @@ export class Anlagen {
   aendern(id: number, e: AnlageEingabe): Anlage {
     const alt = this.hole(id);
     const { kontoId, afaKontoId } = this.pruefeEingabe(e);
-    this.jahre.pruefeSchreibzugriff(jahrVon(alt.anschaffungDatum));
-    if (jahrVon(e.anschaffungDatum) !== jahrVon(alt.anschaffungDatum)) this.jahre.pruefeSchreibzugriff(jahrVon(e.anschaffungDatum));
+    this.pruefeSperreFuer(geaenderteJahre(alt, e));
+    this.jahre.pruefeSchreibzugriff(jahrVon(e.anschaffungDatum));
     this.db
       .prepare(
         `UPDATE anlage SET bezeichnung = ?, konto_id = ?, afa_konto_id = ?, anschaffung_datum = ?, anschaffung_cent = ?, nutzungsdauer_monate = ?, methode = ?,
@@ -113,7 +147,7 @@ export class Anlagen {
 
   loeschen(id: number): void {
     const alt = this.hole(id);
-    this.jahre.pruefeSchreibzugriff(jahrVon(alt.anschaffungDatum));
+    this.pruefeSperreFuer(betroffeneJahre(alt));
     this.db.prepare('DELETE FROM anlage WHERE id = ?').run(id);
   }
 
@@ -170,6 +204,11 @@ export class Anlagen {
       });
     }
     return zeilen;
+  }
+
+  /** Wirft 423, wenn eines der Jahre gesperrt ist; legt keine neuen Geschäftsjahre an. */
+  private pruefeSperreFuer(jahre: number[]): void {
+    for (const j of jahre) if (this.jahre.hole(j)) this.jahre.pruefeSchreibzugriff(j);
   }
 
   private pruefeEingabe(e: AnlageEingabe): { kontoId: number; afaKontoId: number } {
