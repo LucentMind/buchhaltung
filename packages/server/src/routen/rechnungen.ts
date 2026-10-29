@@ -1,0 +1,60 @@
+import { LetzteNummerSchema } from '@buchhaltung/shared';
+import type { FastifyPluginCallback } from 'fastify';
+import { z } from 'zod';
+import type { Dienste } from '../app';
+import { artikelAendern, artikelAnlegen, artikelLoeschen, leseArtikelListe } from '../dienste/rechnung/artikel';
+import { entferneLogo, leseLogo, leseRechnungEinstellung, schreibeRechnungEinstellung, setzeLetzteNummer, setzeLogo } from '../dienste/rechnung/einstellung';
+import { kundeAendern, kundeAnlegen, kundeLoeschen, leseKunde, leseKunden } from '../dienste/rechnung/kunden';
+import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
+import { datumBerlin } from '../zeit';
+
+export const IdParam = z.object({ id: z.coerce.number().int() });
+const NurAktive = z.object({ aktiv: z.enum(['0', '1']).optional() });
+
+export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
+  const { db } = dienste;
+  const heute = () => datumBerlin(dienste.jetzt());
+  const jahr = () => Number(heute().slice(0, 4));
+
+  app.get('/kunden', async (req) => leseKunden(db, NurAktive.parse(req.query).aktiv === '1'));
+  app.post('/kunden', async (req, reply) => reply.status(201).send(kundeAnlegen(db, req.body, jahr())));
+  app.get('/kunden/:id', async (req) => leseKunde(db, IdParam.parse(req.params).id));
+  app.put('/kunden/:id', async (req) => kundeAendern(db, IdParam.parse(req.params).id, req.body));
+  app.delete('/kunden/:id', async (req, reply) => {
+    kundeLoeschen(db, IdParam.parse(req.params).id);
+    return reply.status(204).send();
+  });
+
+  app.get('/artikel', async (req) => leseArtikelListe(db, NurAktive.parse(req.query).aktiv === '1'));
+  app.post('/artikel', async (req, reply) => reply.status(201).send(artikelAnlegen(db, req.body)));
+  app.put('/artikel/:id', async (req) => artikelAendern(db, IdParam.parse(req.params).id, req.body));
+  app.delete('/artikel/:id', async (req, reply) => {
+    artikelLoeschen(db, IdParam.parse(req.params).id);
+    return reply.status(204).send();
+  });
+
+  app.get('/rechnung-einstellungen', async () => leseRechnungEinstellung(db, jahr()));
+  app.put('/rechnung-einstellungen', async (req) => schreibeRechnungEinstellung(db, req.body, jahr()));
+  app.put('/rechnung-einstellungen/letzte-nummer', async (req, reply) => {
+    const { kreis, letzte } = LetzteNummerSchema.parse(req.body);
+    setzeLetzteNummer(db, kreis, letzte, jahr());
+    return reply.status(204).send();
+  });
+  app.get('/rechnung-einstellungen/logo', async (_req, reply) => {
+    const logo = leseLogo(db);
+    if (!logo) throw new NichtGefundenFehler('Logo');
+    return reply.header('content-type', logo.mime).send(logo.daten);
+  });
+  app.put('/rechnung-einstellungen/logo', async (req, reply) => {
+    const datei = await req.file();
+    if (!datei) throw new ValidierungsFehler('Keine Datei übermittelt');
+    setzeLogo(db, await datei.toBuffer());
+    return reply.status(204).send();
+  });
+  app.delete('/rechnung-einstellungen/logo', async (_req, reply) => {
+    entferneLogo(db);
+    return reply.status(204).send();
+  });
+
+  done();
+};

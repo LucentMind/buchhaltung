@@ -33,6 +33,7 @@ import { exporteRouten } from './routen/exporte';
 import { geschaeftsjahreRouten } from './routen/geschaeftsjahre';
 import { kontenRouten } from './routen/konten';
 import { migrationRouten } from './routen/migration';
+import { rechnungenRouten } from './routen/rechnungen';
 import { sicherungRouten } from './routen/sicherung';
 import { sonstigeRouten } from './routen/sonstiges';
 import { ustvaRouten } from './routen/ustva';
@@ -195,6 +196,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   app.register(belegeingangRouten, { prefix: '/api', dienste });
   app.register(exporteRouten, { prefix: '/api', dienste });
   app.register(ustvaRouten, { prefix: '/api', dienste });
+  app.register(rechnungenRouten, { prefix: '/api', dienste });
   app.register(agentRouten, { prefix: '/api', dienste });
   app.register(sicherungRouten, { prefix: '/api', dienste });
 
