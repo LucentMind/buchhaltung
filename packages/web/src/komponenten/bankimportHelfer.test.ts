@@ -119,6 +119,14 @@ describe('Rechnungsvorschlag', () => {
     expect(a[0]).toMatchObject({ aktion: 'klaerung', gegenkonto: '1400' });
     expect(zuUebernahme(v, a, 1, false).zeilen[0]).not.toHaveProperty('rechnungen');
   });
+
+  it('Kunde mit offenen Rechnungen ohne Treffer: Klärung mit Hinweis, „Zeilen mit Konto buchen“ bucht nicht', () => {
+    const z = zeile({ nr: 1, datum: '2026-11-20', betragCent: 50_000, text: 'KUNDENFIRMA GMBH Teilzahlung', vorschlag: { quelle: 'kunde', vorlageId: null, name: 'Kunde mit offenen Rechnungen – Zahlung zuordnen', gegenkonto: null, steuerschluessel: 'KEIN', kundeId: 1 } });
+    const a = vorbelegung([z]);
+    expect(a).toEqual([{ nr: 1, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null }]);
+    expect(hinweisText(z)).toBe('Kunde mit offenen Rechnungen – Zahlung zuordnen');
+    expect(klaerungenMitKontoBuchen([z], [{ ...a[0]!, gegenkonto: '8400' }])[0]!.aktion).toBe('klaerung');
+  });
 });
 
 describe('klaerungenMitKontoBuchen', () => {

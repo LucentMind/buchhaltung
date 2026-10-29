@@ -77,3 +77,63 @@ describe('Bank-Import mit Rechnungszahlung', () => {
     }
   });
 });
+
+describe('Bank-Import: Kundenzahlungen ohne Rechnungsbezug', () => {
+  const g = '----bank';
+  async function vorbereiten() {
+    const ctx = await rechnungsApp();
+    const profil = (await ctx.app.inject({ method: 'POST', url: '/api/bankimport/profile', payload: { name: 'Test', finanzkonto: '1200', trennzeichen: ';', kodierung: 'utf-8', kopfzeilenUeberspringen: 0, spalteDatum: 'Datum', spalteBetrag: 'Betrag', spalteText: 'Text', spalteEmpfaenger: null, spalteSender: null, spalteZweck: null, spalteSaldo: null, datumsformat: 'TT.MM.JJJJ', dezimaltrenner: ',' } })).json();
+    const vorschau = async (zeile: string) => {
+      const res = await ctx.app.inject({
+        method: 'POST', url: `/api/bankimport/vorschau?profilId=${profil.id}`,
+        payload: Buffer.concat([Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="datei"; filename="k.csv"\r\nContent-Type: text/csv\r\n\r\n`), Buffer.from(`Datum;Betrag;Text\n${zeile}\n`), Buffer.from(`\r\n--${g}--\r\n`)]),
+        headers: { 'content-type': `multipart/form-data; boundary=${g}` },
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json()[0];
+    };
+    const uebernehmen = (zeile: object) => ctx.app.inject({ method: 'POST', url: '/api/bankimport/uebernehmen', payload: { profilId: profil.id, zeilen: [{ steuerschluessel: 'KEIN', vorlageId: null, entgeltCent: 0, ...zeile }] } });
+    const festschreiben = async () => (await ctx.app.inject({ method: 'POST', url: `/api/rechnungen/${(await entwurf(ctx.app)).id}/festschreiben` })).json();
+    return { ctx, vorschau, uebernehmen, festschreiben };
+  }
+
+  it('nutzt keine frühere Rechnungszahlung (1400) als Historien-Vorschlag', async () => {
+    const { ctx, vorschau, uebernehmen, festschreiben } = await vorbereiten();
+    try {
+      const r = await festschreiben();
+      const z = await vorschau('10.11.2026;1547,00;KUNDENFIRMA GMBH R-00012');
+      expect((await uebernehmen({ datum: '2026-11-10', betragCent: 154_700, text: z.text, gegenkonto: '1400', aktion: 'buchen', kundeId: 1, rechnungen: [{ rechnungId: r.id, betragCent: 154_700 }] })).statusCode).toBe(200);
+      expect((await vorschau('20.11.2026;100,00;KUNDENFIRMA GMBH Bonus')).vorschlag).toBeNull();
+    } finally {
+      await ctx.aufraeumen();
+    }
+  });
+
+  it('Kunde mit offenen Rechnungen: Hinweis statt alter 8400-Kontierung', async () => {
+    const { ctx, vorschau, uebernehmen, festschreiben } = await vorbereiten();
+    try {
+      const alt = await vorschau('01.10.2026;500,00;KUNDENFIRMA GMBH Anzahlung');
+      expect((await uebernehmen({ datum: '2026-10-01', betragCent: 50_000, text: alt.text, gegenkonto: '8400', steuerschluessel: 'UST19', aktion: 'buchen' })).statusCode).toBe(200);
+      expect((await vorschau('05.10.2026;500,00;KUNDENFIRMA GMBH Anzahlung 2')).vorschlag).toMatchObject({ quelle: 'historie', gegenkonto: '8400' });
+      await festschreiben();
+      expect((await vorschau('20.11.2026;500,00;KUNDENFIRMA GMBH Teilzahlung')).vorschlag).toEqual({
+        quelle: 'kunde', vorlageId: null, name: 'Kunde mit offenen Rechnungen – Zahlung zuordnen', gegenkonto: null, steuerschluessel: 'KEIN', kundeId: 1,
+      });
+      expect((await vorschau('20.11.2026;500,00;Andere AG Zahlung')).vorschlag).toBeNull();
+    } finally {
+      await ctx.aufraeumen();
+    }
+  });
+
+  it('lehnt eine gebuchte Zeile auf 1400 ohne Rechnungszuordnung ab', async () => {
+    const { ctx, uebernehmen } = await vorbereiten();
+    try {
+      const res = await uebernehmen({ datum: '2026-11-10', betragCent: 50_000, text: 'Kundenfirma', gegenkonto: '1400', aktion: 'buchen' });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toContain('Forderungen (1400) nur mit Rechnungszuordnung');
+      expect((await uebernehmen({ datum: '2026-11-10', betragCent: 50_000, text: 'Kundenfirma', gegenkonto: '1400', aktion: 'klaerung' })).statusCode).toBe(200);
+    } finally {
+      await ctx.aufraeumen();
+    }
+  });
+});
