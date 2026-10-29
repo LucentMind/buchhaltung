@@ -51,6 +51,18 @@ describe('Wiederherstellen', () => {
     await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN' });
   });
 
+  it('hält die Belegeingang-Warteschlange vor dem Einspielen an und räumt danach auf', async () => {
+    const s = dienst(u);
+    const reihenfolge: string[] = [];
+    vi.spyOn(u.app.dienste.belegeingang, 'anhalten').mockImplementation(() => void reihenfolge.push('anhalten'));
+    vi.spyOn(u.app.dienste.belegeingang, 'beimStart').mockImplementation(() => (reihenfolge.push('beimStart'), 0));
+    const echt = s.einspielen;
+    s.einspielen = async (...a: Parameters<typeof echt>) => (reihenfolge.push('einspielen'), echt(...a));
+    const v = await s.vorbereitenAusZiel(archiv);
+    await s.ausfuehren(v.id, '28.10.2026');
+    expect(reihenfolge).toEqual(['anhalten', 'einspielen', 'beimStart']);
+  });
+
   it('nimmt ein hochgeladenes Archiv an und lehnt Unsinn ab', async () => {
     const s = dienst(u);
     const v = await s.vorbereitenAusUpload(Readable.from(readFileSync(join(u.zielOrdner, archiv))), 'meine-sicherung.zip');

@@ -56,6 +56,8 @@ export class Belegeingang {
   private lauf: Promise<void> | null = null;
   /** Automatisch eingereihte Belege: Deckel und Anmeldung werden vor dem Lesen noch einmal geprüft. */
   private readonly automatischEingereiht = new Set<number>();
+  /** Zählt die Aufrufe von anhalten(); ein Lauf, der danach zurückkehrt, schreibt nichts mehr. */
+  private generation = 0;
 
   constructor(private readonly o: BelegeingangOptionen) {
     this.db = o.db;
@@ -233,6 +235,16 @@ export class Belegeingang {
     return this.db.prepare(`UPDATE beleg_eingang SET status = 'nicht_erkannt', hinweis = 'Lesen unterbrochen' WHERE status = 'wird_gelesen'`).run().changes;
   }
 
+  /**
+   * Vor dem Einspielen einer Sicherung: Warteschlange leeren und laufende Läufe verwerfen. Ein Lauf, der danach zurückkehrt,
+   * schreibt weder in die Zeile (die Id kann in der eingespielten Datenbank einen anderen Beleg meinen) noch ins Laufprotokoll.
+   */
+  anhalten(): void {
+    this.warteschlange.length = 0;
+    this.automatischEingereiht.clear();
+    this.generation++;
+  }
+
   /** Knopf „Mit Claude lesen“; läuft auch über dem Monatsdeckel. */
   lesen(id: number): BelegEingang {
     if (this.row(id).status !== 'wird_gelesen') this.einreihen(id);
@@ -304,12 +316,14 @@ export class Belegeingang {
         return;
       }
     }
+    const generation = this.generation;
     let ergebnis: BelegLesenErgebnis;
     try {
       ergebnis = await this.o.leser({ pfad: this.o.belege.pfad(r.sha256, r.mime), modell, maxBudgetUsd: MAX_BUDGET_JE_LAUF_USD });
     } catch (e) {
       ergebnis = { ok: false, code: 'SDK', nachricht: e instanceof Error ? e.message : String(e), kostenUsd: 0 };
     }
+    if (generation !== this.generation) return;
     const status = this.uebernehme(id, ergebnis);
     this.db.prepare('INSERT INTO belegeingang_lauf (zeitpunkt, sha256, modell, kosten_usd, ergebnis) VALUES (?, ?, ?, ?, ?)').run(new Date(this.o.jetzt()).toISOString(), r.sha256, modell, ergebnis.kostenUsd, status);
   }

@@ -116,6 +116,24 @@ describe('Lesen mit Claude', () => {
     expect(laeufe()).toHaveLength(1);
   });
 
+  it('anhalten verwirft einen laufenden Lauf und leert die Warteschlange', async () => {
+    t = aufbauEingang();
+    let freigeben!: () => void;
+    t.leser.mockImplementationOnce(() => new Promise((ok) => { freigeben = () => ok(CLAUDE_OK); }));
+    const [a, b] = await Promise.all([foto(1), foto(2)]);
+    t.eingang.lesen(a!.id);
+    t.eingang.lesen(b!.id);
+    await new Promise((r) => setTimeout(r, 0));
+    t.eingang.anhalten();
+    freigeben();
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(1);
+    expect(t.eingang.eintrag(a!.id)).toMatchObject({ status: 'wird_gelesen', erkanntDurch: null });
+    expect(laeufe()).toHaveLength(0);
+    // Nach dem Einspielen räumt beimStart die hängenden Zeilen auf.
+    expect(t.eingang.beimStart()).toBe(2);
+  });
+
   it('Serie automatischer Uploads: der Deckel gilt beim Lesen, nicht nur beim Einreihen', async () => {
     t = aufbauEingang();
     automatisch(0.05);
