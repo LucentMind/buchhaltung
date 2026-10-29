@@ -71,6 +71,12 @@ export interface BuchhaltungsPort {
   einstellungen(): Einstellungen;
   stammdaten(): Stammdaten;
   anhaenge(): AnhangInfo[];
+  rechnungen(filter: { status?: 'entwurf' | 'offen' | 'ueberfaellig' | 'bezahlt' | 'storniert'; kundeId?: number }): unknown;
+  rechnung(id: number): unknown;
+  /** Offene Posten zum Stichtag; ohne Angabe heute. */
+  offenePosten(stichtag?: string): unknown;
+  kunden(): unknown;
+  artikel(): unknown;
   /** Heutiger Kalendertag (JJJJ-MM-TT) der Anwendung, wie in der Kontextzeile; nicht der UTC-Tag. */
   heute(): string;
   // schreibend
@@ -95,4 +101,7 @@ export interface BuchhaltungsPort {
   fristErledigt(jahr: number, art: FristArt, erledigtAm: string | null, notiz: string): void;
   einstellungenSchreiben(eingabe: Einstellungen): Einstellungen;
   stammdatenSchreiben(teil: Partial<Stammdaten>): Stammdaten;
+  rechnungEntwurfAnlegen(eingabe: unknown): unknown;
+  rechnungEntwurfAendern(id: number, eingabe: unknown): unknown;
+  kundeAnlegen(eingabe: unknown): unknown;
 }

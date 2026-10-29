@@ -135,4 +135,24 @@ describe('Port-Adapter', () => {
     const nachher = port.stammdatenSchreiben({ finanzamt: 'Finanzamt München' });
     expect(nachher).toEqual({ ...vorher, finanzamt: 'Finanzamt München' });
   });
+
+  it('Rechnungs-Werkzeuge: Entwurf anlegen und lesen, Festschreiben gibt es nicht', () => {
+    const { port, db } = aufbau();
+    setzeMusterStammdaten(db);
+    const kunde = port.kundeAnlegen({ typ: 'unternehmen', name: 'Kundenfirma GmbH' }) as { id: number };
+    const position = { text: 'Beratung', mengeMilli: 1000, preisCent: 100_000, steuersatz: 19, erloeskonto: '8400' };
+    const entwurf = { kundeId: kunde.id, rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', preisart: 'netto', positionen: [position] };
+    const e = port.rechnungEntwurfAnlegen(entwurf) as { id: number; status: string; bruttoCent: number };
+    expect(e).toMatchObject({ status: 'entwurf', bruttoCent: 119_000 });
+    expect((port.rechnungen({ status: 'entwurf' }) as unknown[]).length).toBe(1);
+    expect(port.rechnung(e.id)).toMatchObject({ id: e.id, status: 'entwurf' });
+    const geaendert = port.rechnungEntwurfAendern(e.id, { ...entwurf, betreff: 'Neu' }) as { betreff: string };
+    expect(geaendert.betreff).toBe('Neu');
+    expect(port.kunden() as unknown[]).toHaveLength(1);
+    expect(Array.isArray(port.artikel())).toBe(true);
+    expect(Array.isArray(port.offenePosten('2026-11-30'))).toBe(true);
+    expect(Array.isArray(port.offenePosten())).toBe(true);
+    expect(() => port.rechnung(999)).toThrow(expect.objectContaining({ code: 'NICHT_GEFUNDEN' }));
+    expect('rechnungFestschreiben' in port).toBe(false);
+  });
 });

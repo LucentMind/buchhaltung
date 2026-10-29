@@ -7,6 +7,7 @@ export const LESE_TOOLS = [
   'geschaeftsjahre', 'konten_liste', 'saldenliste', 'kontenblatt', 'buchungen_suchen', 'buchung_lesen', 'belegnummer_vorschlag', 'buchung_vorschau',
   'dashboard', 'pruefungen', 'abschluss_status', 'auswertung', 'vorlagen_liste', 'anlagen_liste', 'afa_plan', 'klaerung_liste', 'fristen', 'ustva', 'protokoll',
   'einstellungen_lesen', 'stammdaten_lesen', 'anhaenge_liste',
+  'rechnungen_liste', 'rechnung_lesen', 'offene_posten', 'kunden_liste', 'artikel_liste',
 ] as const;
 
 export const STUFEN = {
@@ -31,6 +32,9 @@ export const STUFEN = {
   frist_erledigt: 'normal',
   einstellungen_schreiben: 'normal',
   stammdaten_schreiben: 'normal',
+  rechnung_entwurf_anlegen: 'normal',
+  rechnung_entwurf_aendern: 'normal',
+  kunde_anlegen: 'normal',
 } as const satisfies Record<string, Stufe>;
 
 export type SchreibTool = keyof typeof STUFEN;

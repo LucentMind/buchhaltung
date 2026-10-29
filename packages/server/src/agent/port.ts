@@ -9,6 +9,9 @@ import { ZodError } from 'zod';
 import type { Dienste } from '../app';
 import { naechsteBelegnummer } from '../dienste/belegnummer';
 import { bilanz, guv, ustUebersicht } from '../dienste/auswertungen';
+import { leseArtikelListe } from '../dienste/rechnung/artikel';
+import { kundeAnlegen, leseKunden } from '../dienste/rechnung/kunden';
+import { offenePosten } from '../dienste/rechnung/offenePosten';
 import { leseEinstellungen, schreibeEinstellungen } from '../dienste/einstellungen';
 import { fristenUebersicht, setzeFristStatus } from '../dienste/fristen';
 import { erledigeKlaerung, leseKlaerung, zaehleOffeneKlaerungen } from '../dienste/klaerung';
@@ -106,6 +109,11 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     protokoll: (jahr, limit) => uebersetze(() => leseProtokoll(db, jahr).slice(0, limit)),
     einstellungen: () => uebersetze(() => leseEinstellungen(db)),
     stammdaten: () => uebersetze(() => leseStammdaten(db)),
+    rechnungen: (f) => uebersetze(() => dienste.rechnungen.liste(f)),
+    rechnung: (id) => uebersetze(() => dienste.rechnungen.hole(id)),
+    offenePosten: (stichtag) => uebersetze(() => offenePosten(db, { stichtag: stichtag ?? heute() })),
+    kunden: () => uebersetze(() => leseKunden(db, true)),
+    artikel: () => uebersetze(() => leseArtikelListe(db, true)),
     anhaenge: () => uebersetze(anhaenge),
     heute,
 
@@ -163,5 +171,8 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     fristErledigt: (jahr, art, erledigtAm, notiz) => uebersetze(() => setzeFristStatus(db, jahr, art, erledigtAm, notiz)),
     einstellungenSchreiben: (e) => uebersetze(() => schreibeEinstellungen(db, EinstellungenSchema.parse(e))),
     stammdatenSchreiben: (teil) => uebersetze(() => schreibeStammdaten(db, StammdatenSchema.parse({ ...leseStammdaten(db), ...teil }), heute())),
+    rechnungEntwurfAnlegen: (e) => uebersetze(() => dienste.rechnungen.entwurfAnlegen(e)),
+    rechnungEntwurfAendern: (id, e) => uebersetze(() => dienste.rechnungen.entwurfErsetzen(id, e)),
+    kundeAnlegen: (e) => uebersetze(() => kundeAnlegen(db, e, Number(heute().slice(0, 4)))),
   };
 }

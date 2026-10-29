@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PortFehler } from '../src/port';
 import { buchungVorschau, leseTools } from '../src/werkzeuge/lesen';
+import { rechnungsTools } from '../src/werkzeuge/rechnungen';
 import { LESE_TOOLS } from '../src/werkzeuge/stufen';
 import { FakePort } from './fakePort';
 
@@ -23,7 +24,8 @@ const text = (r: Ergebnis) => r.content.map((c) => c.text ?? '').join('');
 
 describe('lesende Tools', () => {
   it('definiert genau die LESE_TOOLS, alle readOnly', () => {
-    const tools = leseTools(new FakePort());
+    const port = new FakePort();
+    const tools = [...leseTools(port), ...(rechnungsTools(port) as Tool[]).filter((t) => t.annotations?.readOnlyHint)];
     expect(tools.map((t) => t.name)).toEqual([...LESE_TOOLS]);
     for (const t of tools) expect((t as Tool).annotations?.readOnlyHint).toBe(true);
   });
