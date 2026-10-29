@@ -1,4 +1,5 @@
 import {
+  ABSCHLUSS_SCHRITTE,
   GEWINNVORTRAG_KONTO,
   GEWST_ERSTATTUNG_KONTO,
   KST_ERSTATTUNG_KONTO,
@@ -30,7 +31,6 @@ import { ARCHIV_UST_HINWEIS, istArchivjahr, pruefungen, type Pruefung } from './
 import { guvSalden, jahresbewegungOhne, jahresergebnis, saldoBis } from './salden';
 
 export type SchrittStatus = 'offen' | 'aktuell' | 'veraltet' | 'entfaellt';
-export const SCHRITTE: AbschlussSchritt[] = ['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung'];
 
 export interface SollBuchung {
   datum: string;
@@ -258,14 +258,14 @@ export class Abschluss {
   }
 
   pruefungen(jahr: number): Pruefung[] {
-    const schritte = SCHRITTE.map((s) => this.schrittStatus(jahr, s));
+    const schritte = ABSCHLUSS_SCHRITTE.map((s) => this.schrittStatus(jahr, s));
     return pruefungen(this.db, jahr, schritte.map((s) => ({ schritt: s.schritt, status: s.status })));
   }
 
   /** Liest den Stand des Jahres, ohne ein Geschäftsjahr anzulegen; fehlt es, gilt es als offen. */
   status(jahr: number): AbschlussStatus {
     const gjStatus = this.jahre.hole(jahr)?.status ?? 'offen';
-    const schritte = SCHRITTE.map((s) => this.schrittStatus(jahr, s));
+    const schritte = ABSCHLUSS_SCHRITTE.map((s) => this.schrittStatus(jahr, s));
     const pruef = pruefungen(this.db, jahr, schritte.map((s) => ({ schritt: s.schritt, status: s.status })));
     const b = bilanz(this.db, jahr);
     const gruende: string[] = [];

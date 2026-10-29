@@ -1,4 +1,4 @@
-import { bilanzGliederung, guvGliederung, type Bilanz, type Cent, type Guv, type KontoSaldo, type UstWerte } from '@buchhaltung/shared';
+import { UST_KONTEN, bilanzGliederung, guvGliederung, type Bilanz, type Cent, type Guv, type KontoSaldo, type UstWerte } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { bilanzSalden, guvSalden, jahresergebnis, saldoBis } from './salden';
 
@@ -41,8 +41,6 @@ export interface UstUebersicht {
   /** Salden der Umsatzsteuer-Konten zum 31.12. (nach einer Verrechnung nur noch 1790) */
   konten: KontoSaldo[];
 }
-
-export const UST_KONTEN = ['1571', '1574', '1575', '1576', '1577', '1770', '1771', '1774', '1776', '1780', '1781', '1787', '1789', '1790'];
 
 /** Bewegung eines Kontos im Zeitraum (Haben minus Soll) ohne die USt-Verrechnungsbuchung des Abschlusses. */
 export function habenBewegungZeitraum(db: Db, konto: string, von: string, bis: string): Cent {

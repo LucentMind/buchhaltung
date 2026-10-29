@@ -1,4 +1,4 @@
-import { SAMMELKONTO_ERGEBNIS, UST_VERRECHNUNG_KONTEN, afaPlan, formatEuro, jahrVon, zeitraumKurz } from '@buchhaltung/shared';
+import { SAMMELKONTO_ERGEBNIS, SCHRITT_NAMEN, UST_VERRECHNUNG_KONTEN, afaPlan, formatEuro, istAbschlussSchritt, jahrVon, zeitraumKurz } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { Anlagen } from './anlagen';
 import { bilanz, guv } from './auswertungen';
@@ -41,14 +41,6 @@ export interface SchrittStatusInfo {
 }
 
 const KASSE_GRENZE_CENT = 100_000;
-
-const SCHRITT_NAMEN: Record<string, string> = {
-  afa: 'AfA-Buchungen',
-  ust: 'Umsatzsteuer-Verrechnung',
-  rueckstellung: 'Steuerrückstellungen',
-  ergebnis: 'Ergebnisbuchung',
-  verwendung: 'Ergebnisverwendung',
-};
 
 export const ARCHIV_UST_HINWEIS = 'Archivjahr: Im Excel-Archiv wurde die Umsatzsteuer ohne Jahresverrechnung gebucht; die Verrechnung ist optional';
 
@@ -110,7 +102,7 @@ export function pruefungen(db: Db, jahr: number, schritte: SchrittStatusInfo[] =
   // Abschlussschritte; die fehlende USt-Verrechnung eines Archivjahres ist nur ein Hinweis
   const archivjahr = schritte.some((s) => s.schritt === 'ust' && s.status === 'offen') && istArchivjahr(db, jahr);
   for (const s of schritte) {
-    const name = SCHRITT_NAMEN[s.schritt] ?? s.schritt;
+    const name = istAbschlussSchritt(s.schritt) ? SCHRITT_NAMEN[s.schritt] : s.schritt;
     if (s.status === 'offen' && s.schritt === 'ust' && archivjahr) hinweise.push({ code: 'SCHRITT_OFFEN', grad: 'hinweis', text: `Abschlussschritt „${name}“ ist nicht erzeugt. ${ARCHIV_UST_HINWEIS}` });
     else if (s.status === 'offen') fehler.push({ code: 'SCHRITT_OFFEN', grad: 'fehler', text: `Abschlussschritt „${name}“ ist noch nicht erzeugt` });
     if (s.status === 'veraltet') fehler.push({ code: 'SCHRITT_VERALTET', grad: 'fehler', text: `Abschlussschritt „${name}“ passt nicht mehr zu den Buchungen; erneut erzeugen` });

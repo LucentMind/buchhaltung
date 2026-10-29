@@ -1,8 +1,8 @@
+import { ABSCHLUSS_SCHRITTE, SCHRITT_NAMEN, istAbschlussSchritt } from '@buchhaltung/shared';
 import type { AbschlussStatus, Pruefung, SchrittInfo, SchrittName } from '../api/hooks';
 import { zahl } from './anzeige';
 import type { Anteil } from './diagramme/Anteilsbalken';
 import type { SegmentZustand } from './diagramme/Segmentleiste';
-import { SCHRITT_NAMEN } from './SchrittListe';
 
 export type LeistenSchluessel = 'pruefungen' | SchrittName | 'bilanz' | 'abschliessen';
 export type LeistenZustand = 'erledigt' | 'entfaellt' | 'offen' | 'veraltet' | 'fehler' | 'gesperrt';
@@ -14,14 +14,13 @@ const KURZ: Record<LeistenSchluessel, string> = {
 const SCHRITT_ZUSTAND: Record<SchrittInfo['status'], { zustand: LeistenZustand; text: string }> = {
   aktuell: { zustand: 'erledigt', text: 'erledigt' }, entfaellt: { zustand: 'entfaellt', text: 'entfällt' }, offen: { zustand: 'offen', text: 'offen' }, veraltet: { zustand: 'veraltet', text: 'veraltet' },
 };
-const BUCHUNGSSCHRITTE: SchrittName[] = ['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung'];
 
 /** Die acht Schritte des Abschlusses mit Zustand; „naechster“ ist der erste offene oder veraltete Schritt ab Schritt 2. */
 export function schrittleiste(st: AbschlussStatus): LeistenSchritt[] {
   const fehler = st.pruefungen.filter((p) => p.grad === 'fehler').length;
   const roh: { schluessel: LeistenSchluessel; zustand: LeistenZustand; text: string }[] = [
     { schluessel: 'pruefungen', zustand: fehler > 0 ? 'fehler' : 'erledigt', text: fehler > 0 ? `${fehler} Fehler` : 'ohne Fehler' },
-    ...BUCHUNGSSCHRITTE.map((name) => ({ schluessel: name, ...SCHRITT_ZUSTAND[st.schritte.find((s) => s.schritt === name)?.status ?? 'offen'] })),
+    ...ABSCHLUSS_SCHRITTE.map((name) => ({ schluessel: name, ...SCHRITT_ZUSTAND[st.schritte.find((s) => s.schritt === name)?.status ?? 'offen'] })),
     st.bilanz.differenzCent === 0 ? { schluessel: 'bilanz', zustand: 'erledigt', text: 'geht auf' } : { schluessel: 'bilanz', zustand: 'fehler', text: `Differenz ${zahl(st.bilanz.differenzCent)}` },
     st.status === 'abgeschlossen'
       ? { schluessel: 'abschliessen', zustand: 'erledigt', text: 'abgeschlossen' }
@@ -43,7 +42,7 @@ export const SCHRITT_NR: Record<SchrittName, number> = { afa: 2, ust: 3, rueckst
 
 export function naechsterBuchungsschritt(leiste: LeistenSchritt[]): SchrittName | null {
   const s = leiste.find((x) => x.naechster);
-  return s && (BUCHUNGSSCHRITTE as string[]).includes(s.schluessel) ? (s.schluessel as SchrittName) : null;
+  return s && istAbschlussSchritt(s.schluessel) ? s.schluessel : null;
 }
 
 export function pruefungsGruppen(pruefungen: Pruefung[]): { fehler: Pruefung[]; hinweise: Pruefung[]; belegFehlt: Pruefung[] } {

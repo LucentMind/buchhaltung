@@ -1,4 +1,4 @@
-import type { AbschlussSchritt, SteuerschluesselCode } from '@buchhaltung/shared';
+import { ABSCHLUSS_SCHRITTE, type AbschlussSchritt, type SteuerschluesselCode } from '@buchhaltung/shared';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import type { Db } from '../db/connect';
 import { schreibeKlaerung } from '../dienste/klaerung';
@@ -8,8 +8,6 @@ import { MUSTER_STAMMDATEN } from './stammdaten';
 
 /** Fester „Heute“-Zeitpunkt des Demo-Datensatzes: 30.06.2026, 10:00 UTC. */
 export const DEMO_JETZT = Date.UTC(2026, 5, 30, 10);
-
-const SCHRITTE: AbschlussSchritt[] = ['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung'];
 
 interface Buchung {
   datum: string;
@@ -47,7 +45,7 @@ export async function erzeugeDemo(app: FastifyInstance, db: Db): Promise<{ buchu
     ok(await app.inject({ method: 'POST', url: `/api/buchungen/${buchungId}/belege`, payload, headers: { 'content-type': `multipart/form-data; boundary=${grenze}` } }), `Beleg ${dateiname}`);
   };
   const schliesseJahr = async (jahr: number) => {
-    for (const schritt of SCHRITTE) {
+    for (const schritt of ABSCHLUSS_SCHRITTE) {
       const status = ok(await app.inject({ method: 'GET', url: `/api/geschaeftsjahre/${jahr}/abschluss` }), `Status ${jahr}`) as { schritte: { schritt: AbschlussSchritt; status: string }[] };
       const s = status.schritte.find((x) => x.schritt === schritt);
       if (s && (s.status === 'offen' || s.status === 'veraltet')) {

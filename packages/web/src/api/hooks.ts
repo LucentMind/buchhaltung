@@ -1,4 +1,4 @@
-import type { AfaJahr, Anlage, Ausfuellhilfe, BankimportProfil, Bilanz, Buchung, Einstellungen, ElsterArt, FristArt, Geschaeftsjahr, GeschaeftsjahrStatus, Guv, Konto, KontoSaldo, KontoTyp, Stammdaten, SteuerschluesselCode, UstvaDetail, UstvaFristArt, UstvaJahresuebersicht, UstvaZeitraum, Vorlage, ZeileEingabe } from '@buchhaltung/shared';
+import type { AbschlussSchritt, AfaJahr, Anlage, Ausfuellhilfe, BankimportProfil, Bilanz, Buchung, Einstellungen, ElsterArt, FristArt, Geschaeftsjahr, GeschaeftsjahrStatus, Guv, Konto, KontoSaldo, KontoTyp, Stammdaten, SteuerschluesselCode, UstvaDetail, UstvaFristArt, UstvaJahresuebersicht, UstvaZeitraum, Vorlage, ZeileEingabe } from '@buchhaltung/shared';
 import type { TaxonomiePosition } from '@buchhaltung/shared/taxonomie';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
@@ -69,7 +69,7 @@ export const useBankimportProfile = () => useQuery({ queryKey: ['bankimport-prof
 export const useKontoauszugSalden = (jahr: number) => useQuery({ queryKey: ['kontoauszug-saldo', jahr], queryFn: () => api<KontoauszugSaldo[]>(`/kontoauszug-saldo?jahr=${jahr}`) });
 
 export type SchrittStatus = 'offen' | 'aktuell' | 'veraltet' | 'entfaellt';
-export type SchrittName = 'afa' | 'ust' | 'rueckstellung' | 'ergebnis' | 'verwendung';
+export type SchrittName = AbschlussSchritt;
 export interface SollBuchung { datum: string; text: string; zeilen: ZeileEingabe[]; notiz?: string }
 export interface SchrittInfo { schritt: SchrittName; status: SchrittStatus; buchungen: Buchung[]; soll: SollBuchung[]; hinweis: string | null }
 export interface Pruefung { code: string; grad: 'fehler' | 'hinweis'; bereich: 'laufend' | 'abschluss'; text: string; buchungId?: number; konto?: string }

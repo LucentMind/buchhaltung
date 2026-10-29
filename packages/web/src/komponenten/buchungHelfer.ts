@@ -1,7 +1,6 @@
-import type { Buchung, SteuerschluesselCode } from '@buchhaltung/shared';
+import { istAbschlussSchritt, type Buchung, type SteuerschluesselCode } from '@buchhaltung/shared';
 
 const FINANZKONTEN = ['1000', '1200', '1360'];
-const ABSCHLUSS_SCHRITTE = ['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung'];
 
 /** Einfach = kein Storno, genau eine Finanzkonto-Zeile und genau eine Nicht-Steuer-Zeile daneben. */
 export function istEinfach(b: Buchung): boolean {
@@ -14,7 +13,7 @@ export function istEinfach(b: Buchung): boolean {
 
 /** Abschlussbuchungen und die Übernahme-Buchungen migrierter Jahre werden nur über den Abschlussablauf ersetzt. */
 export function istAbschlussbuchung(b: Buchung): boolean {
-  return b.herkunft === 'abschluss' || ABSCHLUSS_SCHRITTE.includes(b.abschlussSchritt ?? '');
+  return b.herkunft === 'abschluss' || istAbschlussSchritt(b.abschlussSchritt);
 }
 
 /** Betrag einer Buchung für Listen: Summe der Soll-Zeilen ohne die automatisch erzeugten Steuerzeilen. */

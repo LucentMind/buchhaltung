@@ -1,17 +1,10 @@
-import { parseBetrag, type RueckstellungEingabe } from '@buchhaltung/shared';
+import { SCHRITT_NAMEN, parseBetrag, type RueckstellungEingabe } from '@buchhaltung/shared';
 import { useEffect, useState } from 'react';
 import type { SchrittInfo, SchrittName, SteuerHerleitung } from '../api/hooks';
 import { datumDe } from './anzeige';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { Chip, StatusText } from './ui/Chip';
 
-export const SCHRITT_NAMEN: Record<SchrittName, string> = {
-  afa: 'AfA-Buchungen',
-  ust: 'Umsatzsteuer-Verrechnung',
-  rueckstellung: 'Steuerrückstellungen',
-  ergebnis: 'Ergebnisbuchung',
-  verwendung: 'Ergebnisverwendung',
-};
 const STATUS_CHIP: Record<SchrittInfo['status'], { text: string; ton: 'ok' | 'neutral' | 'warnung' }> = {
   aktuell: { text: 'erledigt', ton: 'ok' },
   offen: { text: 'offen', ton: 'neutral' },

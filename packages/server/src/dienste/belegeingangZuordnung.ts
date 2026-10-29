@@ -1,5 +1,4 @@
-import { ENTGELT_KONTO, type BelegKandidat, type BelegStufe, type Buchung } from '@buchhaltung/shared';
-import { ABSCHLUSS_SCHRITTE } from './buchungen';
+import { ENTGELT_KONTO, istAbschlussSchritt, type BelegKandidat, type BelegStufe, type Buchung } from '@buchhaltung/shared';
 
 export interface ZuordnungBeleg { id: number; datum: string | null; betragCent: number | null; aussteller: string | null; rechnungsnummer: string | null }
 export interface ZuordnungBuchung {
@@ -40,7 +39,7 @@ function tageText(tage: number): string {
 
 /** Kandidat für die Zuordnung oder null (Abschlussbuchung, Storno, stornierte Buchung). */
 export function buchungFuerZuordnung(b: Buchung, storniert: Set<number>, gesperrteJahre: Set<number>): ZuordnungBuchung | null {
-  if (b.herkunft === 'abschluss' || ABSCHLUSS_SCHRITTE.has(b.abschlussSchritt ?? '') || b.stornoFuerId !== null || storniert.has(b.id)) return null;
+  if (b.herkunft === 'abschluss' || istAbschlussSchritt(b.abschlussSchritt) || b.stornoFuerId !== null || storniert.has(b.id)) return null;
   const echt = b.zeilen.filter((z) => !z.erzeugtDurchSteuer);
   const entgelt = echt.filter((z) => z.konto === ENTGELT_KONTO).reduce((s, z) => s + z.betragCent, 0);
   const finanz = echt.filter((z) => FINANZKONTO.test(z.konto));

@@ -1,4 +1,4 @@
-import { FRIST_ARTEN, STEUERSCHLUESSEL_CODES, istGueltigesIsoDatum, BUNDESLAENDER } from '@buchhaltung/shared';
+import { ABSCHLUSS_SCHRITTE, FRIST_ARTEN, STEUERSCHLUESSEL_CODES, istGueltigesIsoDatum, BUNDESLAENDER } from '@buchhaltung/shared';
 import { z } from 'zod';
 
 // Zod-4-Spiegel der Zod-3-Eingabeschemas aus `@buchhaltung/shared`. Die maßgebliche Validierung
@@ -9,7 +9,7 @@ export const DatumZ = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(istGueltige
 export const CentZ = z.number().int().describe('Betrag in Cent als ganze Zahl: 59,99 € = 5999.');
 export const SteuerschluesselZ = z.enum(STEUERSCHLUESSEL_CODES).describe('VST19, VST7 (Vorsteuer), UST19, UST7 (Umsatzsteuer), FREI, KEIN, RC19_EU, RC19_DRITT (Reverse Charge § 13b), IGE19 (innergemeinschaftlicher Erwerb).');
 export const JahrZ = z.number().int().min(2000).max(2100).describe('Geschäftsjahr = Kalenderjahr, z. B. 2026.');
-export const AbschlussSchrittZ = z.enum(['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung']);
+export const AbschlussSchrittZ = z.enum(ABSCHLUSS_SCHRITTE);
 export const FristArtZ = z.enum(FRIST_ARTEN);
 
 export const ZeileEingabeZ = z.object({

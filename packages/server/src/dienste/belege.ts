@@ -1,10 +1,9 @@
-import type { BelegInfo, BelegMime } from '@buchhaltung/shared';
+import { istAbschlussSchritt, type BelegInfo, type BelegMime } from '@buchhaltung/shared';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Db } from '../db/connect';
 import { AbschlussbuchungFehler, AppFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
-import { ABSCHLUSS_SCHRITTE } from './buchungen';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
 import { schreibeProtokoll } from './protokoll';
 
@@ -72,7 +71,7 @@ export class Belege {
       .prepare('SELECT g.jahr, g.id, g.status, b.herkunft, b.abschluss_schritt FROM buchung b JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id WHERE b.id = ?')
       .get(buchungId) as { jahr: number; id: number; status: string; herkunft: string; abschluss_schritt: string | null } | undefined;
     if (!r) throw new NichtGefundenFehler(`Buchung ${buchungId}`);
-    return { jahr: r.jahr, geschaeftsjahrId: r.id, status: r.status, abschlussbuchung: r.herkunft === 'abschluss' || ABSCHLUSS_SCHRITTE.has(r.abschluss_schritt ?? '') };
+    return { jahr: r.jahr, geschaeftsjahrId: r.id, status: r.status, abschlussbuchung: r.herkunft === 'abschluss' || istAbschlussSchritt(r.abschluss_schritt) };
   }
 
   /** Prüft Größe und Typ und liefert Prüfsumme und Typ, ohne etwas zu schreiben. */

@@ -1,11 +1,9 @@
-import { formatEuro, type Buchung } from '@buchhaltung/shared';
+import { SCHRITT_NAMEN, formatEuro, istAbschlussSchritt, type Buchung } from '@buchhaltung/shared';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import type { SchrittName } from '../api/hooks';
 import { datumKurz, HERKUNFT_NAMEN, STEUER_KURZ } from './anzeige';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { buchungsBetrag, istAbschlussbuchung, istEinfach } from './buchungHelfer';
 import { fehltBeleg, nachMonat, type Monatsgruppe } from './journalFilter';
-import { SCHRITT_NAMEN } from './SchrittListe';
 import { Icon } from './shell/Icon';
 import { Chip } from './ui/Chip';
 
@@ -144,7 +142,7 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                           <div className="detail">
                             <BuchungsVorschau zeilen={b.zeilen} />
                             <div className="detail-info">
-                              <span>Herkunft: {HERKUNFT_NAMEN[b.herkunft]}{b.abschlussSchritt ? ` · ${SCHRITT_NAMEN[b.abschlussSchritt as SchrittName] ?? b.abschlussSchritt}` : ''}</span>
+                              <span>Herkunft: {HERKUNFT_NAMEN[b.herkunft]}{b.abschlussSchritt ? ` · ${istAbschlussSchritt(b.abschlussSchritt) ? SCHRITT_NAMEN[b.abschlussSchritt] : b.abschlussSchritt}` : ''}</span>
                               {b.notiz && <span className="leise">{b.notiz}</span>}
                               {/* An Abschlussbuchungen keine Belege: der Abschlussablauf löscht und erzeugt sie neu. */}
                               {renderBelege && !abschluss && renderBelege(b)}

@@ -1,6 +1,7 @@
 import {
   BuchungNichtAusgeglichenFehler,
   erzeugeZeilen,
+  istAbschlussSchritt,
   jahrVon,
   pruefeAusgeglichen,
   type Buchung,
@@ -25,9 +26,6 @@ export interface BuchungsFilter {
   abschlussSchritt?: string;
   herkunft?: Herkunft;
 }
-
-/** Schritte des Abschlussablaufs; Buchungen mit diesem abschluss_schritt sind nur über den Ablauf ersetzbar. */
-export const ABSCHLUSS_SCHRITTE = new Set(['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung']);
 
 export interface ErstellOptionen {
   /**
@@ -281,7 +279,7 @@ export class Buchungen {
 
   /** Abschlussbuchungen (herkunft abschluss) und die per Ergebnisübernahme erzeugten Schritte (herkunft migration, Schritt ergebnis/verwendung) sind manuell tabu. */
   private pruefeKeineAbschlussbuchung(b: Buchung): void {
-    if (b.herkunft === 'abschluss' || ABSCHLUSS_SCHRITTE.has(b.abschlussSchritt ?? '')) throw new AbschlussbuchungFehler();
+    if (b.herkunft === 'abschluss' || istAbschlussSchritt(b.abschlussSchritt)) throw new AbschlussbuchungFehler();
   }
 
   private pruefeBelegnummerFrei(geschaeftsjahrId: number, belegnummer: string, ausserId: number | null): void {

@@ -24,6 +24,8 @@ export const GEWST_ERSTATTUNG_KONTO = '1540';
  *  1575 (bis Migration 0005 für Vorsteuer 7 % genutzt) bleibt für bestehende Buchungen enthalten. */
 export const UST_VERRECHNUNG_KONTEN = ['1571', '1574', '1575', '1576', '1577', '1770', '1771', '1774', '1776', '1780', '1781', '1787'] as const;
 export const UST_VERRECHNUNG_ZIEL = '1790';
+/** Alle Umsatzsteuer- und Vorsteuerkonten der USt-Übersicht: Verrechnungskonten, 1789 und das Ziel 1790. */
+export const UST_KONTEN: readonly string[] = [...UST_VERRECHNUNG_KONTEN, '1789', UST_VERRECHNUNG_ZIEL];
 
 export function istVortragskonto(nummer: string): boolean {
   return (VORTRAGSKONTEN as readonly string[]).includes(nummer);
