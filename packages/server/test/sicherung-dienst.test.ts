@@ -90,6 +90,26 @@ describe('Sichern', () => {
     expect(existsSync(neuTmp)).toBe(true);
   });
 
+  it('meldet die Sicherung als erfolgreich, auch wenn das Aufräumen im Ziel scheitert', async () => {
+    const s = dienst(u);
+    s.zielordnerSetzen(u.zielOrdner);
+    for (let t = 1; t <= 12; t++) writeFileSync(join(u.zielOrdner, `buchhaltung-2026-10-${String(t).padStart(2, '0')}T100000.zip`), '');
+    const altTmp = join(u.zielOrdner, '.buchhaltung-2026-09-01T100000.zip.tmp');
+    writeFileSync(altTmp, '');
+    utimesSync(altTmp, new Date(START - 2 * 86_400_000), new Date(START - 2 * 86_400_000));
+    const gesperrt = new Set([join(u.zielOrdner, 'buchhaltung-2026-10-01T100000.zip'), altTmp]);
+    s.dateiLoeschen = (pfad) => {
+      if (gesperrt.has(pfad)) throw Object.assign(new Error('gesperrt'), { code: 'EBUSY' });
+      rmSync(pfad, { force: true });
+    };
+    const lauf = await s.sichern();
+    expect(s.status()).toMatchObject({ letzteSicherung: lauf, letzterFehler: null });
+    expect(existsSync(join(u.zielOrdner, 'buchhaltung-2026-10-01T100000.zip'))).toBe(true);
+    expect(existsSync(join(u.zielOrdner, 'buchhaltung-2026-10-02T100000.zip'))).toBe(false);
+    expect(existsSync(join(u.zielOrdner, 'buchhaltung-2026-10-03T100000.zip'))).toBe(false);
+    expect(existsSync(altTmp)).toBe(true);
+  });
+
   it('sichert beim Herunterfahren nur nach Änderungen und hält das Zeitlimit', async () => {
     const s = dienst(u);
     s.zielordnerSetzen(u.zielOrdner);

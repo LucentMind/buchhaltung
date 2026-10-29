@@ -94,6 +94,8 @@ export class Datensicherung {
   einspielen: typeof spieleEin = spieleEin;
   /** Entfernt den Vorbereitungsordner nach Erfolg; best-effort, in Tests ersetzbar. */
   ordnerLoeschen: (pfad: string) => void = (pfad) => rmSync(pfad, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  /** Löscht eine Datei im Zielordner (Aufbewahrung, Temp-Reste); in Tests ersetzbar. */
+  dateiLoeschen: (pfad: string) => void = (pfad) => rmSync(pfad, { force: true });
 
   constructor(protected readonly opt: DatensicherungOptionen) {
     this.datei = leseStatusDatei(opt.datenOrdner, opt.jetzt());
@@ -231,18 +233,34 @@ export class Datensicherung {
     }
   }
 
+  /** Temp-Archive im Ziel, älter als einen Tag; best effort, je Datei. */
   private zielTmpAufraeumen(ziel: string): void {
     const jetzt = this.opt.jetzt();
     for (const name of readdirSync(ziel)) {
       if (!/^\.buchhaltung-.*\.zip\.tmp$/.test(name)) continue;
       const p = join(ziel, name);
-      if (jetzt - statSync(p).mtimeMs > TAG_MS) rmSync(p, { force: true });
+      try {
+        if (jetzt - statSync(p).mtimeMs > TAG_MS) this.dateiLoeschen(p);
+      } catch {
+        // gesperrt oder schon weg: der nächste Lauf versucht es erneut
+      }
     }
   }
 
+  /** Aufbewahrung und Temp-Reste nach erfolgreichem Schreiben; best effort, ein Fehler macht die Sicherung nicht ungültig. */
   private aufbewahren(ziel: string): void {
-    for (const name of zuLoeschen(readdirSync(ziel), this.opt.jetzt())) rmSync(join(ziel, name), { force: true });
-    this.zielTmpAufraeumen(ziel);
+    try {
+      for (const name of zuLoeschen(readdirSync(ziel), this.opt.jetzt())) {
+        try {
+          this.dateiLoeschen(join(ziel, name));
+        } catch {
+          // gesperrt (Synchronisierungsdienst, Virenscanner): beim nächsten Lauf erneut
+        }
+      }
+      this.zielTmpAufraeumen(ziel);
+    } catch {
+      // Ziel nach dem Schreiben nicht mehr lesbar: die Sicherung selbst liegt bereits vollständig dort.
+    }
   }
 
   /** Beim Beenden des Servers: Sicherung ins Ziel, wenn seit der letzten etwas geändert wurde; höchstens `zeitlimitMs`. */
