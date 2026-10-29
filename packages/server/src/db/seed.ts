@@ -3,7 +3,7 @@ import { taxonomieVorschlag } from '@buchhaltung/shared/taxonomie';
 import type { Db } from './connect';
 
 /** Spielt vorbelegte Konten, Steuerschlüssel und Vorlagen ein; vorhandene Zeilen bleiben unverändert.
- *  Die Standardvorlagen werden nur einmal eingespielt (gemerkt in einstellung.vorlagen_vorbelegt),
+ *  Jede Stufe der Standardvorlagen wird nur einmal eingespielt (höchste Stufe in einstellung.vorlagen_vorbelegt),
  *  damit gelöschte oder umbenannte Vorlagen beim nächsten Start nicht zurückkehren. */
 export function seed(db: Db): void {
   const kontoInsert = db.prepare(
@@ -19,8 +19,8 @@ export function seed(db: Db): void {
     `INSERT OR IGNORE INTO vorlage (name, text_muster, gegenkonto_id, finanzkonto_id, richtung, steuerschluessel_id, import_regex)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
-  const vorlagenVorbelegt = db.prepare(`SELECT 1 FROM einstellung WHERE schluessel = 'vorlagen_vorbelegt'`);
-  const merkeVorlagenVorbelegt = db.prepare(`INSERT OR REPLACE INTO einstellung (schluessel, wert) VALUES ('vorlagen_vorbelegt', '1')`);
+  const vorlagenVorbelegt = db.prepare(`SELECT wert FROM einstellung WHERE schluessel = 'vorlagen_vorbelegt'`);
+  const merkeVorlagenVorbelegt = db.prepare(`INSERT OR REPLACE INTO einstellung (schluessel, wert) VALUES ('vorlagen_vorbelegt', ?)`);
   db.transaction(() => {
     for (const k of SKR03_VORBELEGT) {
       kontoInsert.run({ nummer: k.nummer, name: k.name, typ: k.typ, taxonomiePosition: k.taxonomiePosition, aktiv: k.aktiv ? 1 : 0 });
@@ -38,14 +38,17 @@ export function seed(db: Db): void {
       if (s.umsatzsteuerkonto && !kontoId.get(s.umsatzsteuerkonto)) throw new Error(`Umsatzsteuerkonto ${s.umsatzsteuerkonto} für ${s.code} fehlt`);
       schluesselInsert.run(s.code, s.bezeichnung, s.satzProzent, steuerkonto?.id ?? null);
     }
-    if (vorlagenVorbelegt.get()) return;
-    for (const v of VORLAGEN_VORBELEGT) {
+    // Ältere Datenbanken haben hier '1' (Stufe 1 eingespielt).
+    const eingespielt = Number((vorlagenVorbelegt.get() as { wert: string } | undefined)?.wert ?? 0);
+    const neu = VORLAGEN_VORBELEGT.filter((v) => v.stufe > eingespielt);
+    if (neu.length === 0) return;
+    for (const v of neu) {
       const gegen = kontoId.get(v.gegenkonto) as { id: number } | undefined;
       const finanz = kontoId.get(v.finanzkonto) as { id: number } | undefined;
       const schluessel = schluesselId.get(v.steuerschluessel) as { id: number } | undefined;
       if (!gegen || !finanz || !schluessel) throw new Error(`Vorlage ${v.name}: Konto oder Steuerschlüssel fehlt`);
       vorlageInsert.run(v.name, v.textMuster, gegen.id, finanz.id, v.richtung, schluessel.id, v.importRegex);
     }
-    merkeVorlagenVorbelegt.run();
+    merkeVorlagenVorbelegt.run(String(Math.max(...neu.map((v) => v.stufe))));
   })();
 }

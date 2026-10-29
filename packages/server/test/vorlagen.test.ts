@@ -9,14 +9,14 @@ describe('Vorlagen', () => {
   it('listet die Seed-Vorlagen mit Kontonamen', () => {
     const db = testDb();
     const alle = leseVorlagen(db);
-    expect(alle.map((v) => v.name)).toEqual(['Bankgebühren', 'IHK-Beitrag', 'Bundesanzeiger / eBilanz-Online', 'Umsatzsteuer-Erstattung']);
+    expect(alle.map((v) => v.name)).toEqual(['Bankgebühren', 'IHK-Beitrag', 'Bundesanzeiger / eBilanz-Online', 'Umsatzsteuer-Erstattung', 'Auslagenerstattung (Bank)', 'Auslagenerstattung (Kasse)']);
     expect(alle[0]).toMatchObject({ gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'bankgeb|kontof' });
   });
 
   it('legt an, ändert, löscht; Name eindeutig, Konto muss existieren', () => {
     const db = testDb();
     const v = erstelleVorlage(db, { name: 'Versicherung', textMuster: 'Haftpflicht', gegenkonto: '4360', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'versicherung' });
-    expect(v).toMatchObject({ id: 5, name: 'Versicherung', gegenkontoName: 'Versicherungen' });
+    expect(v).toMatchObject({ id: 7, name: 'Versicherung', gegenkontoName: 'Versicherungen' });
     expect(() => erstelleVorlage(db, { ...v, name: 'Bankgebühren' })).toThrow(/bereits/);
     expect(() => erstelleVorlage(db, { ...v, name: 'x', gegenkonto: '9999' })).toThrow(ValidierungsFehler);
     expect(aendereVorlage(db, v.id, { ...v, textMuster: 'Betriebshaftpflicht' }).textMuster).toBe('Betriebshaftpflicht');
@@ -45,7 +45,7 @@ describe('API Vorlagen', () => {
   });
 
   it('CRUD über HTTP und Buchen aus Vorlage setzt die Herkunft', async () => {
-    expect((await app.inject({ method: 'GET', url: '/api/vorlagen' })).json()).toHaveLength(4);
+    expect((await app.inject({ method: 'GET', url: '/api/vorlagen' })).json()).toHaveLength(6);
     const neu = await app.inject({ method: 'POST', url: '/api/vorlagen', payload: { name: 'Hosting', gegenkonto: '4950', richtung: 'ausgabe', steuerschluessel: 'VST19' } });
     expect(neu.statusCode).toBe(201);
     const id = neu.json().id as number;
