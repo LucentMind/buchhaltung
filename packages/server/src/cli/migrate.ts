@@ -6,6 +6,7 @@ import { seed } from '../db/seed';
 import { leseArchiv } from '../migration/excel';
 import { berichtAlsMarkdown, importiereArchiv } from '../migration/import';
 import { DB_DATEI } from '../db/datei';
+import { sicherheitssicherungAnlegen } from '../sicherung/sichern';
 
 // pnpm reicht das Trennzeichen „--“ bei `pnpm --filter … migrate -- …` mit durch; Argumente ab dem Aufrufort auflösen.
 const args = process.argv.slice(2);
@@ -29,6 +30,11 @@ mkdirSync(join(datenOrdner, 'exports'), { recursive: true });
 const db = openDb(join(datenOrdner, DB_DATEI));
 migrate(db);
 seed(db);
+if (values.ersetzen) {
+  // Ersetzen löscht alle Buchungen: vorher eine Sicherheitssicherung; scheitert sie, bricht der Aufruf ab.
+  const { relativ } = await sicherheitssicherungAnlegen({ db, datenOrdner, dbDatei: DB_DATEI, jetzt: Date.now }, 'vor_import_ersetzen');
+  console.log(`Sicherheitssicherung: ${join(datenOrdner, relativ)}`);
+}
 const bericht = importiereArchiv(db, leseArchiv(resolve(basis, values.datei)), { ersetzen: values.ersetzen });
 const md = berichtAlsMarkdown(bericht);
 writeFileSync(join(datenOrdner, 'exports', 'import-bericht.md'), md, 'utf8');

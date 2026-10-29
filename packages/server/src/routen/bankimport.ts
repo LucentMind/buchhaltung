@@ -32,7 +32,7 @@ export const bankimportRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     return bankimport.vorschau(await dateiPuffer(req), profilId);
   });
 
-  app.post('/bankimport/uebernehmen', async (req) => bankimport.uebernehmen(BankimportUebernehmenSchema.parse(req.body)));
+  app.post('/bankimport/uebernehmen', { config: { sicherungAnlass: 'bankimport' } }, async (req) => bankimport.uebernehmen(BankimportUebernehmenSchema.parse(req.body)));
 
   app.get('/kontoauszug-saldo', async (req) => {
     const { konto, jahr } = z.object({ konto: KontoNummerSchema.optional(), jahr: JahrSchema.optional() }).parse(req.query);

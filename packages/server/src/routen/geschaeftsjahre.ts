@@ -20,7 +20,7 @@ export const geschaeftsjahreRouten: FastifyPluginCallback<{ dienste: Dienste }> 
     return dienste.jahre.entsperren(jahr, begruendung, bestaetigung);
   });
 
-  app.post('/geschaeftsjahre/:jahr/abschliessen', async (req) => {
+  app.post('/geschaeftsjahre/:jahr/abschliessen', { config: { sicherungAnlass: 'jahresabschluss' } }, async (req) => {
     const { jahr } = JahrParam.parse(req.params);
     return dienste.abschluss.abschliessen(jahr);
   });

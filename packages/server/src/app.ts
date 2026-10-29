@@ -1,3 +1,4 @@
+import type { SicherungAnlass } from '@buchhaltung/shared';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -28,6 +29,7 @@ import { exporteRouten } from './routen/exporte';
 import { geschaeftsjahreRouten } from './routen/geschaeftsjahre';
 import { kontenRouten } from './routen/konten';
 import { migrationRouten } from './routen/migration';
+import { sicherungRouten } from './routen/sicherung';
 import { sonstigeRouten } from './routen/sonstiges';
 import { vorlagenRouten } from './routen/vorlagen';
 
@@ -112,6 +114,23 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
     return undefined;
   });
 
+  // Während einer Wiederherstellung nimmt der Server nur Statusabfragen an.
+  app.addHook('onRequest', async (req, reply) => {
+    if (!dienste.sicherung?.wartung || !req.url.startsWith('/api/')) return undefined;
+    if (req.method === 'GET' && req.url.startsWith('/api/sicherung/status')) return undefined;
+    return reply.status(503).send({ fehler: { code: 'WARTUNG', nachricht: 'Wiederherstellung läuft, bitte kurz warten' } });
+  });
+
+  // Erfolgreiche schreibende Anfragen merken; Routen mit config.sicherungAnlass stoßen danach eine Sicherung an.
+  app.addHook('onResponse', async (req, reply) => {
+    const s = dienste.sicherung;
+    if (!s || reply.statusCode >= 400 || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/sicherung')) return;
+    s.aenderungMerken();
+    const anlass = req.routeOptions.config.sicherungAnlass;
+    if (anlass) s.anstossen(anlass);
+  });
+
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
     const text = typeof body === 'string' ? body : body.toString('utf8');
@@ -154,6 +173,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   app.register(belegeRouten, { prefix: '/api', dienste });
   app.register(exporteRouten, { prefix: '/api', dienste });
   app.register(agentRouten, { prefix: '/api', dienste });
+  app.register(sicherungRouten, { prefix: '/api', dienste });
 
   if (opt.webDist && existsSync(opt.webDist)) {
     app.register(fastifyStatic, { root: opt.webDist, wildcard: false });
@@ -177,5 +197,9 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
 declare module 'fastify' {
   interface FastifyInstance {
     dienste: Dienste;
+  }
+  interface FastifyContextConfig {
+    /** Nach erfolgreicher Antwort eine Sicherung ins Ziel anstoßen (wenn seit der letzten etwas geändert wurde). */
+    sicherungAnlass?: SicherungAnlass;
   }
 }

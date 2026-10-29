@@ -39,7 +39,10 @@ const angewendet = migrate(db);
 seed(db);
 if (angewendet.length > 0) console.log(`Datenbank-Migrationen angewendet: ${angewendet.join(', ')}`);
 
-const app = buildApp({ db, datenOrdner, webDist, port: PORT, webPort: WEB_PORT, logger: process.env['NODE_ENV'] !== 'test' });
+const app = buildApp({ db, datenOrdner, dbPfad, webDist, port: PORT, webPort: WEB_PORT, logger: process.env['NODE_ENV'] !== 'test' });
+app.dienste.sicherung?.aufraeumen();
+const startpruefung = app.dienste.sicherung?.startpruefung();
+if (startpruefung && startpruefung.befunde.length > 0) console.warn(`Datenprüfung beim Start: ${startpruefung.befunde.map((b) => b.text).join('; ')}`);
 await app.listen({ host: HOST, port: PORT });
 const url = `http://${HOST}:${PORT}/`;
 console.log(`Buchhaltung läuft unter ${url} (Daten: ${datenOrdner})`);
@@ -55,6 +58,7 @@ const herunterfahren = async () => {
   faehrtHerunter = true;
   try {
     await app.close(); // beendet über den onClose-Hook auch die Assistenten-Sitzungen, bevor die DB zugeht
+    await app.dienste.sicherung?.beimHerunterfahren(); // Sicherung ins Ziel, wenn seit der letzten etwas geändert wurde
     db.close();
   } finally {
     process.exit(0);
@@ -62,3 +66,4 @@ const herunterfahren = async () => {
 };
 process.on('SIGINT', herunterfahren);
 process.on('SIGTERM', herunterfahren);
+process.on('SIGHUP', herunterfahren); // Windows: Schließen des Konsolenfensters
