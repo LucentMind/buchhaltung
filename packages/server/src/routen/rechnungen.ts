@@ -5,6 +5,7 @@ import type { Dienste } from '../app';
 import { artikelAendern, artikelAnlegen, artikelLoeschen, leseArtikelListe } from '../dienste/rechnung/artikel';
 import { entferneLogo, leseLogo, leseRechnungEinstellung, schreibeRechnungEinstellung, setzeLetzteNummer, setzeLogo } from '../dienste/rechnung/einstellung';
 import { kundeAendern, kundeAnlegen, kundeLoeschen, leseKunde, leseKunden } from '../dienste/rechnung/kunden';
+import { offenePosten, offenePostenCsv } from '../dienste/rechnung/offenePosten';
 import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import { datumBerlin } from '../zeit';
 
@@ -16,6 +17,7 @@ const ListeQuery = z.object({
   art: z.enum(['rechnung', 'korrektur', 'storno', 'altposten']).optional(),
 });
 
+const OpQuery = z.object({ stichtag: IsoDatumSchema.optional(), kunde: z.coerce.number().int().optional(), ueberfaellig: z.enum(['0', '1']).optional() });
 const StornoBody = z.object({ datum: IsoDatumSchema.optional() }).default({});
 const LoesenBody = z.object({ datum: IsoDatumSchema.optional() });
 const ErstattenBody = z.object({ finanzkonto: z.enum(['1200', '1000', '1360']), datum: IsoDatumSchema, betragCent: z.number().int().positive() });
@@ -115,6 +117,14 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     dienste.zahlungen.erstatten(IdParam.parse(req.params).id, ErstattenBody.parse(req.body));
     return reply.status(204).send();
   });
+
+  const op = (q: unknown) => {
+    const o = OpQuery.parse(q);
+    return offenePosten(db, { stichtag: o.stichtag ?? heute(), kundeId: o.kunde, nurUeberfaellig: o.ueberfaellig === '1' });
+  };
+  app.get('/offene-posten', async (req) => op(req.query));
+  app.get('/offene-posten.csv', async (req, reply) =>
+    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="offene-posten.csv"').send(offenePostenCsv(op(req.query))));
 
   for (const rolle of ['datei', 'sichtkopie'] as const) {
     app.get(`/rechnungen/:id/${rolle}`, async (req, reply) => {

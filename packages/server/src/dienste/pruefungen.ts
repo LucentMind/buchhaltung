@@ -5,6 +5,7 @@ import { bilanz, guv } from './auswertungen';
 import { letzterKontoauszugSaldo } from './bankimport';
 import { Geschaeftsjahre } from './geschaeftsjahre';
 import { zaehleOffeneKlaerungen } from './klaerung';
+import { rechnungsPruefungen } from './rechnung/offenePosten';
 import { saldoBis } from './salden';
 import { abweichendeZeitraeume } from './ustva';
 
@@ -199,5 +200,7 @@ export function pruefungen(db: Db, jahr: number, schritte: SchrittStatusInfo[] =
   for (const a of abweichendeZeitraeume(db, jahr)) {
     hinweise.push({ code: 'USTVA_ABWEICHUNG', grad: 'hinweis', text: `Voranmeldung ${zeitraumKurz(jahr, a.zeitraum)} weicht von den Büchern ab (Kz ${a.abweichungen.map((x) => x.kennzahl).join(', ')}); berichtigte Voranmeldung prüfen` });
   }
+
+  for (const b of rechnungsPruefungen(db, jahr)) (b.grad === 'fehler' ? fehler : hinweise).push(b);
   return [...fehler, ...hinweise].map(mitBereich);
 }

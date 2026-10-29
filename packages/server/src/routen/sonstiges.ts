@@ -4,8 +4,10 @@ import type { Dienste } from '../app';
 import { erledigeKlaerung, leseKlaerung, zaehleOffeneKlaerungen } from '../dienste/klaerung';
 import { leseProtokoll } from '../dienste/protokoll';
 import { zaehlePruefungen } from '../dienste/pruefungen';
+import { ueberfaellige } from '../dienste/rechnung/offenePosten';
 import { jahresergebnis, kontostaende } from '../dienste/salden';
 import { betroffeneJahre } from '../migration/ergebnisuebernahme';
+import { datumBerlin } from '../zeit';
 import { JahrSchema } from './schemas';
 
 export const sonstigeRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
@@ -41,6 +43,7 @@ export const sonstigeRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app,
       belegeImEingang: dienste.belegeingang.anzahl(),
       ...zaehlePruefungen(pruefungen),
       ergebnisuebernahmeJahre: betroffeneJahre(db).map((j) => j.jahr),
+      ueberfaelligeRechnungen: ueberfaellige(db, datumBerlin(dienste.jetzt())),
     };
   });
 
