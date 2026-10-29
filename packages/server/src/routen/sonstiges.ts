@@ -37,6 +37,7 @@ export const sonstigeRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app,
       ergebnisCent,
       jahre: dienste.jahre.alle(),
       offeneKlaerungen: zaehleOffeneKlaerungen(db, jahr),
+      belegeImEingang: dienste.belegeingang.anzahl(),
       pruefungen: { fehler: pruefungen.filter((p) => p.grad === 'fehler').length, hinweise: pruefungen.filter((p) => p.grad === 'hinweis').length },
       ergebnisuebernahmeJahre: betroffeneJahre(db).map((j) => j.jahr),
     };

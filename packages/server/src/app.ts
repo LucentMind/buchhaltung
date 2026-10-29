@@ -1,3 +1,4 @@
+import { liesBeleg } from '@buchhaltung/agent';
 import type { SicherungAnlass } from '@buchhaltung/shared';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
@@ -14,6 +15,7 @@ import { Abschluss } from './dienste/abschluss';
 import { Anlagen } from './dienste/anlagen';
 import { Bankimport } from './dienste/bankimport';
 import { Belege } from './dienste/belege';
+import { Belegeingang, type BelegLeser } from './dienste/belegeingang';
 import { Buchungen } from './dienste/buchungen';
 import { Geschaeftsjahre } from './dienste/geschaeftsjahre';
 import { AppFehler } from './fehler';
@@ -24,6 +26,7 @@ import { stammdatenRouten } from './routen/stammdaten';
 import { anlagenRouten } from './routen/anlagen';
 import { bankimportRouten } from './routen/bankimport';
 import { belegeRouten } from './routen/belege';
+import { belegeingangRouten } from './routen/belegeingang';
 import { buchungenRouten } from './routen/buchungen';
 import { exporteRouten } from './routen/exporte';
 import { geschaeftsjahreRouten } from './routen/geschaeftsjahre';
@@ -43,6 +46,7 @@ export interface Dienste {
   abschluss: Abschluss;
   belege: Belege;
   agent: Unterhaltungen;
+  belegeingang: Belegeingang;
   /** Datensicherung; null ohne Datenordner (nur in Tests). */
   sicherung: Datensicherung | null;
   datenOrdner: string | null;
@@ -66,6 +70,8 @@ export interface AppOptionen {
   jetzt?: () => number;
   /** Nur für Tests: Ersatz für die SDK-Sitzung. */
   laufzeitFabrik?: LaufzeitFabrik;
+  /** Nur für Tests: Ersatz für liesBeleg (Claude). */
+  belegLeser?: BelegLeser;
 }
 
 export function buildApp(opt: AppOptionen): FastifyInstance {
@@ -73,7 +79,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const jahre = new Geschaeftsjahre(opt.db, opt.jetzt);
   const buchungen = new Buchungen(opt.db, jahre);
   const anlagen = new Anlagen(opt.db, jahre);
-  const teilDienste: Omit<Dienste, 'agent' | 'sicherung'> = {
+  const teilDienste: Omit<Dienste, 'agent' | 'sicherung' | 'belegeingang'> = {
     db: opt.db,
     jahre,
     buchungen,
@@ -91,6 +97,12 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   dienste.sicherung = opt.datenOrdner
     ? new Datensicherung({ db: opt.db, datenOrdner: opt.datenOrdner, dbPfad: opt.dbPfad ?? null, dbDatei: opt.dbPfad ? basename(opt.dbPfad) : DB_DATEI, jetzt: dienste.jetzt, beendeAssistent: () => agent.beendeAlle(), nachEinspielen: () => jahre.alleEntsperrungenAufheben() })
     : null;
+  const belegeingang = new Belegeingang({
+    db: opt.db, belege: dienste.belege, buchungen, jahre, bankimport: dienste.bankimport, leser: opt.belegLeser ?? liesBeleg, jetzt: dienste.jetzt,
+    agentAnmeldungFehlt: () => agent.status().anmeldequelle === 'fehlt',
+  });
+  belegeingang.beimStart();
+  dienste.belegeingang = belegeingang;
   app.decorate('dienste', dienste);
   app.addHook('onClose', async () => {
     agent.beendeAlle();
@@ -172,6 +184,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   app.register(abschlussRouten, { prefix: '/api', dienste });
   app.register(stammdatenRouten, { prefix: '/api', dienste });
   app.register(belegeRouten, { prefix: '/api', dienste });
+  app.register(belegeingangRouten, { prefix: '/api', dienste });
   app.register(exporteRouten, { prefix: '/api', dienste });
   app.register(ustvaRouten, { prefix: '/api', dienste });
   app.register(agentRouten, { prefix: '/api', dienste });

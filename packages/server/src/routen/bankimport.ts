@@ -32,7 +32,8 @@ export const bankimportRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     return bankimport.vorschau(await dateiPuffer(req), profilId);
   });
 
-  app.post('/bankimport/uebernehmen', { config: { sicherungAnlass: 'bankimport' } }, async (req) => bankimport.uebernehmen(BankimportUebernehmenSchema.parse(req.body)));
+  // belegeSicher: nach neuen Bankbuchungen passen wartende Belege oft sicher (Hinweis in der Oberfläche).
+  app.post('/bankimport/uebernehmen', { config: { sicherungAnlass: 'bankimport' } }, async (req) => ({ ...bankimport.uebernehmen(BankimportUebernehmenSchema.parse(req.body)), belegeSicher: dienste.belegeingang.anzahlSicher() }));
 
   app.get('/kontoauszug-saldo', async (req) => {
     const { konto, jahr } = z.object({ konto: KontoNummerSchema.optional(), jahr: JahrSchema.optional() }).parse(req.query);
