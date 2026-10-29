@@ -1,5 +1,6 @@
 import type { BelegLesenErgebnis } from '@buchhaltung/agent';
 import type { AufnahmeErgebnis, BelegEingang, BelegeingangListe, BelegeingangStatus, BelegFelder, BelegMime, BelegQuelle, BuchungsvorschlagBeleg, ErkanntDurch, ZuordnenErgebnis } from '@buchhaltung/shared';
+import { FEHLER_ANMELDUNG_FEHLT, istGueltigesIsoDatum } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { AppFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import type { Bankimport } from './bankimport';
@@ -9,6 +10,8 @@ import { LEERE_WERTE, liesTextebene, type Textergebnis } from './belegeingangTex
 import { buchungFuerZuordnung, moeglicheDoppelte, ordneZu, type Zuordnung, type ZuordnungBeleg, type ZuordnungBuchung } from './belegeingangZuordnung';
 import type { Buchungen } from './buchungen';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
+
+export const MAX_BUDGET_JE_LAUF_USD = 0.25;
 
 export type BelegLeser = (o: { pfad: string; modell: string; maxBudgetUsd: number }) => Promise<BelegLesenErgebnis>;
 
@@ -49,6 +52,8 @@ export class Belegeingang {
   private readonly db: Db;
   /** Letzter Claude-Lauf scheiterte an der Anmeldung; ein gelungener Lauf setzt das zurück. */
   private anmeldungFehltSeitLauf = false;
+  private readonly warteschlange: number[] = [];
+  private lauf: Promise<void> | null = null;
 
   constructor(private readonly o: BelegeingangOptionen) {
     this.db = o.db;
@@ -221,9 +226,104 @@ export class Belegeingang {
     return this.anmeldungFehltSeitLauf || (this.o.agentAnmeldungFehlt?.() ?? false);
   }
 
-  /** Nach dem Aufnehmen; im Modus „automatisch“ kommt hier die Warteschlange dazu (Task 8). */
+  /** Beim Serverstart: Läufe, die beim Beenden hingen, gelten als nicht gelesen. */
+  beimStart(): number {
+    return this.db.prepare(`UPDATE beleg_eingang SET status = 'nicht_erkannt', hinweis = 'Lesen unterbrochen' WHERE status = 'wird_gelesen'`).run().changes;
+  }
+
+  /** Knopf „Mit Claude lesen“; läuft auch über dem Monatsdeckel. */
+  lesen(id: number): BelegEingang {
+    if (this.row(id).status !== 'wird_gelesen') this.einreihen(id);
+    return this.eintrag(id);
+  }
+
+  lesenAlle(): { anzahl: number } {
+    const ids = (this.db.prepare(`SELECT id FROM beleg_eingang WHERE status IN ('nicht_erkannt', 'fehler') ORDER BY id`).all() as { id: number }[]).map((r) => r.id);
+    for (const id of ids) this.einreihen(id);
+    return { anzahl: ids.length };
+  }
+
+  /** Wartet, bis die Warteschlange leer ist (Tests, Herunterfahren). */
+  async leerlauf(): Promise<void> {
+    while (this.lauf) await this.lauf;
+  }
+
+  /** Im Modus „automatisch“ lokal nicht erkannte Belege einreihen, solange der Monatsdeckel nicht erreicht ist. */
   private nachAufnahme(id: number): void {
-    void id;
+    const e = leseBelegeingangEinstellungen(this.db);
+    if (e.modus !== 'automatisch' || this.row(id).status !== 'nicht_erkannt') return;
+    if (this.anmeldungFehlt()) return this.setzeHinweis(id, 'Keine Anmeldung');
+    if (this.kostenMonat() >= e.deckelUsd) return this.setzeHinweis(id, 'Deckel erreicht');
+    this.einreihen(id);
+  }
+
+  private setzeHinweis(id: number, hinweis: string): void {
+    this.db.prepare('UPDATE beleg_eingang SET hinweis = ? WHERE id = ?').run(hinweis, id);
+  }
+
+  private einreihen(id: number): void {
+    this.db.prepare(`UPDATE beleg_eingang SET status = 'wird_gelesen', hinweis = NULL WHERE id = ?`).run(id);
+    this.warteschlange.push(id);
+    this.starte();
+  }
+
+  private starte(): void {
+    if (this.lauf) return;
+    this.lauf = this.abarbeiten().finally(() => {
+      this.lauf = null;
+      // Während des Abschlusses eingereihte Belege nicht liegen lassen.
+      if (this.warteschlange.length > 0) this.starte();
+    });
+  }
+
+  /** Nacheinander, ein Lauf zur Zeit. */
+  private async abarbeiten(): Promise<void> {
+    for (let id = this.warteschlange.shift(); id !== undefined; id = this.warteschlange.shift()) {
+      try {
+        await this.leseEinen(id);
+      } catch {
+        // Datenbank geschlossen (Herunterfahren) oder Zeile weg: nächster Beleg.
+      }
+    }
+  }
+
+  private async leseEinen(id: number): Promise<void> {
+    const r = this.db.prepare('SELECT * FROM beleg_eingang WHERE id = ?').get(id) as Row | undefined;
+    if (!r || r.status !== 'wird_gelesen') return;
+    const { modell } = leseBelegeingangEinstellungen(this.db);
+    let ergebnis: BelegLesenErgebnis;
+    try {
+      ergebnis = await this.o.leser({ pfad: this.o.belege.pfad(r.sha256, r.mime), modell, maxBudgetUsd: MAX_BUDGET_JE_LAUF_USD });
+    } catch (e) {
+      ergebnis = { ok: false, code: 'SDK', nachricht: e instanceof Error ? e.message : String(e), kostenUsd: 0 };
+    }
+    const status = this.uebernehme(id, ergebnis);
+    this.db.prepare('INSERT INTO belegeingang_lauf (zeitpunkt, sha256, modell, kosten_usd, ergebnis) VALUES (?, ?, ?, ?, ?)').run(new Date(this.o.jetzt()).toISOString(), r.sha256, modell, ergebnis.kostenUsd, status);
+  }
+
+  /** Trägt das Ergebnis ein, falls die Zeile noch da ist. Handwerte bleiben; Claude füllt dort nur leere Felder. */
+  private uebernehme(id: number, e: BelegLesenErgebnis): 'erkannt' | 'nicht_erkannt' | 'fehler' {
+    const r = this.db.prepare('SELECT * FROM beleg_eingang WHERE id = ?').get(id) as Row | undefined;
+    if (!e.ok) {
+      if (e.code === FEHLER_ANMELDUNG_FEHLT) this.anmeldungFehltSeitLauf = true;
+      if (r) this.db.prepare(`UPDATE beleg_eingang SET status = 'fehler', hinweis = ? WHERE id = ?`).run(e.nachricht, id);
+      return 'fehler';
+    }
+    this.anmeldungFehltSeitLauf = false;
+    const w = e.werte;
+    const fremd = w.waehrung !== null && w.waehrung.toUpperCase() !== 'EUR';
+    const hand = r?.erkannt_durch === 'hand';
+    const neu = <T>(alt: T | null, wert: T | null): T | null => (hand ? (alt ?? wert) : (wert ?? alt));
+    const datum = neu(r?.datum ?? null, w.datum && istGueltigesIsoDatum(w.datum) ? w.datum : null);
+    // Fremdwährung: den Betrag nicht übernehmen, sonst passt er zufällig zu einer Euro-Buchung.
+    const betrag = fremd ? (hand ? (r?.betrag_cent ?? null) : null) : neu(r?.betrag_cent ?? null, w.bruttoCent);
+    const status = fremd ? 'nicht_erkannt' : datum !== null && betrag !== null ? 'erkannt' : 'nicht_erkannt';
+    if (!r) return status;
+    const hinweis = fremd ? 'Fremdwährung' : status === 'erkannt' ? null : 'Claude hat Datum oder Betrag nicht gefunden';
+    this.db
+      .prepare(`UPDATE beleg_eingang SET status = ?, hinweis = ?, datum = ?, betrag_cent = ?, steuer_cent = ?, aussteller = ?, rechnungsnummer = ?, erkannt_durch = ? WHERE id = ?`)
+      .run(status, hinweis, datum, betrag, neu(r.steuer_cent, w.steuerCent), neu(r.aussteller, w.aussteller), neu(r.rechnungsnummer, w.rechnungsnummer), hand ? 'hand' : 'claude', id);
+    return status;
   }
 
   private mappe(r: Row, z: Zuordnung, doppelt: number | null, kostenUsd: number): BelegEingang {

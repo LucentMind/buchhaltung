@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { schreibeBelegeingangEinstellungen } from '../src/dienste/belegeingangEinstellungen';
+import { pdfMitZeilen } from './belegPdf';
+import { aufbauEingang, CLAUDE_OK, PNG } from './belegeingangHelfer';
+
+let t: ReturnType<typeof aufbauEingang>;
+afterEach(() => t.aufraeumen());
+
+/** Ein PNG je Variante (andere Bytes, andere Prüfsumme). */
+async function foto(variante = 0) {
+  const r = await t.eingang.aufnehmen(`foto-${variante}.png`, Buffer.concat([PNG, Buffer.from([variante])]));
+  if (r.art !== 'aufgenommen') throw new Error('nicht aufgenommen');
+  return r.eintrag;
+}
+const automatisch = (deckelUsd = 2) => schreibeBelegeingangEinstellungen(t.db, { modus: 'automatisch', deckelUsd, modell: 'claude-sonnet-5-5' });
+const laeufe = () => t.db.prepare('SELECT sha256, modell, kosten_usd, ergebnis FROM belegeingang_lauf ORDER BY id').all();
+const lauf = (zeitpunkt: string, kosten: number) => t.db.prepare(`INSERT INTO belegeingang_lauf (zeitpunkt, sha256, modell, kosten_usd, ergebnis) VALUES (?, 'x', 'm', ?, 'erkannt')`).run(zeitpunkt, kosten);
+
+describe('Lesen mit Claude', () => {
+  it('manuell: nur per Knopf; Ergebnis, Kosten und Lauf werden gespeichert', async () => {
+    t = aufbauEingang();
+    const e = await foto();
+    expect(t.leser).not.toHaveBeenCalled();
+    expect(t.eingang.lesen(e.id).status).toBe('wird_gelesen');
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledWith({ pfad: expect.stringMatching(new RegExp(`${e.sha256}\\.png$`)), modell: 'claude-sonnet-5-5', maxBudgetUsd: 0.25 });
+    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'erkannt', erkanntDurch: 'claude', datum: '2025-03-03', betragCent: 11_900, steuerCent: 1_900, aussteller: 'Muster Software GmbH', rechnungsnummer: 'R-2025-0042', kostenUsd: 0.03 });
+    expect(t.eingang.liste().kostenMonatUsd).toBeCloseTo(0.03);
+    expect(laeufe()).toEqual([{ sha256: e.sha256, modell: 'claude-sonnet-5-5', kosten_usd: 0.03, ergebnis: 'erkannt' }]);
+  });
+
+  it('automatisch: nicht erkannte Belege kommen in die Warteschlange, erkannte nicht', async () => {
+    t = aufbauEingang();
+    automatisch();
+    await foto();
+    await t.eingang.aufnehmen('r.pdf', pdfMitZeilen(['Firma', 'Datum 01.04.2025', 'Total 20,00']));
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(1);
+  });
+
+  it('Deckel: Vormonat zählt nicht, darüber kein automatischer Lauf, der Knopf geht trotzdem', async () => {
+    t = aufbauEingang();
+    automatisch(2);
+    lauf('2026-09-30T23:00:00.000Z', 5);
+    const a = await foto(1);
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(1);
+    expect(t.eingang.eintrag(a.id).status).toBe('erkannt');
+    lauf('2026-10-01T08:00:00.000Z', 2);
+    const b = await foto(2);
+    expect(t.eingang.eintrag(b.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Deckel erreicht' });
+    expect(t.leser).toHaveBeenCalledTimes(1);
+    t.eingang.lesen(b.id);
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(2);
+  });
+
+  it('Fehler des Laufs: Status fehler mit Meldung, Kosten zählen', async () => {
+    t = aufbauEingang();
+    t.leser.mockResolvedValueOnce({ ok: false, code: 'SDK', nachricht: 'Dienst überlastet', kostenUsd: 0.01 });
+    const e = await foto();
+    t.eingang.lesen(e.id);
+    await t.eingang.leerlauf();
+    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'fehler', hinweis: 'Dienst überlastet', kostenUsd: 0.01 });
+    expect(laeufe()).toEqual([expect.objectContaining({ ergebnis: 'fehler', kosten_usd: 0.01 })]);
+  });
+
+  it('fehlende Anmeldung: wird gemeldet, automatische Läufe unterbleiben', async () => {
+    t = aufbauEingang();
+    automatisch();
+    t.leser.mockResolvedValueOnce({ ok: false, code: 'ANMELDUNG_FEHLT', nachricht: 'Anmeldung fehlt', kostenUsd: 0 });
+    await foto(1);
+    await t.eingang.leerlauf();
+    expect(t.eingang.liste().anmeldungFehlt).toBe(true);
+    const b = await foto(2);
+    expect(t.eingang.eintrag(b.id).hinweis).toBe('Keine Anmeldung');
+    expect(t.leser).toHaveBeenCalledTimes(1);
+  });
+
+  it('Anmeldung fehlt laut Assistent: ebenfalls gemeldet', () => {
+    t = aufbauEingang();
+    t.anmeldung.fehlt = true;
+    expect(t.eingang.liste().anmeldungFehlt).toBe(true);
+  });
+
+  it('Fremdwährung: nicht erkannt, Betrag wird nicht übernommen', async () => {
+    t = aufbauEingang();
+    if (!CLAUDE_OK.ok) throw new Error('Testdaten');
+    t.leser.mockResolvedValueOnce({ ...CLAUDE_OK, werte: { ...CLAUDE_OK.werte, waehrung: 'USD' } });
+    const e = await foto();
+    t.eingang.lesen(e.id);
+    await t.eingang.leerlauf();
+    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Fremdwährung', betragCent: null, datum: '2025-03-03' });
+  });
+
+  it('Handwerte bleiben, leere Felder werden ergänzt', async () => {
+    t = aufbauEingang();
+    const e = await foto();
+    t.eingang.aendern(e.id, { betragCent: 500 });
+    t.eingang.lesen(e.id);
+    await t.eingang.leerlauf();
+    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'erkannt', erkanntDurch: 'hand', betragCent: 500, datum: '2025-03-03' });
+  });
+
+  it('verworfen während des Laufs: kein Fehler, der Lauf zählt', async () => {
+    t = aufbauEingang();
+    let freigeben!: () => void;
+    t.leser.mockImplementationOnce(() => new Promise((ok) => { freigeben = () => ok(CLAUDE_OK); }));
+    const e = await foto();
+    t.eingang.lesen(e.id);
+    await new Promise((r) => setTimeout(r, 0));
+    t.eingang.verwerfen(e.id);
+    freigeben();
+    await t.eingang.leerlauf();
+    expect(t.eingang.anzahl()).toBe(0);
+    expect(laeufe()).toHaveLength(1);
+  });
+
+  it('beimStart setzt hängende Läufe zurück; lesenAlle reiht alle offenen ein', async () => {
+    t = aufbauEingang();
+    const a = await foto(1);
+    await foto(2);
+    t.db.prepare(`UPDATE beleg_eingang SET status = 'wird_gelesen' WHERE id = ?`).run(a.id);
+    expect(t.eingang.beimStart()).toBe(1);
+    expect(t.eingang.eintrag(a.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Lesen unterbrochen' });
+    expect(t.eingang.lesenAlle()).toEqual({ anzahl: 2 });
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(2);
+  });
+});
