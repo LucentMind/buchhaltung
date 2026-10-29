@@ -190,7 +190,7 @@ describe('Ist-Schlüssel UST19_NF/UST7_NF', () => {
   it('nur der Rechnungsdienst darf sie buchen', () => {
     const { buchungen } = aufbau();
     expect(() => buchungen.erstellen(erloes('UST19_NF'))).toThrow(/UST19_NF ist Rechnungen vorbehalten/);
-    expect(() => buchungen.erstellen({ art: 'manuell', datum: '2026-01-10', text: 'x', zeilen: [{ konto: '1400', seite: 'soll', betragCent: 107, steuerschluessel: null }, { konto: '8300', seite: 'haben', betragCent: 100, steuerschluessel: 'UST7_NF' }, { konto: '1761', seite: 'haben', betragCent: 7, steuerschluessel: null, erzeugtDurchSteuer: true }] }))
+    expect(() => buchungen.erstellen({ art: 'manuell', datum: '2026-01-10', text: 'x', zeilen: [{ konto: '1400', seite: 'soll', betragCent: 107, steuerschluessel: null, erzeugtDurchSteuer: false }, { konto: '8300', seite: 'haben', betragCent: 100, steuerschluessel: 'UST7_NF', erzeugtDurchSteuer: false }, { konto: '1761', seite: 'haben', betragCent: 7, steuerschluessel: null, erzeugtDurchSteuer: true }] }))
       .toThrow(/UST7_NF ist Rechnungen vorbehalten/);
     const b = buchungen.erstellen(erloes('UST19_NF'), 'manuell', null, { rechnungsdienst: true });
     expect(b.zeilen.map((z) => z.steuerschluessel)).toContain('UST19_NF');
