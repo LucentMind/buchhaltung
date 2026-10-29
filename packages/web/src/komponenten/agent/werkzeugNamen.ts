@@ -11,7 +11,7 @@ const LESE_NAMEN: Record<string, string> = {
   geschaeftsjahre: 'Geschäftsjahre', konten_liste: 'Kontenplan', saldenliste: 'Saldenliste', kontenblatt: 'Kontenblatt', buchungen_suchen: 'Buchungssuche',
   buchung_lesen: 'Buchung', belegnummer_vorschlag: 'Belegnummer', buchung_vorschau: 'Buchungsvorschau', dashboard: 'Übersicht', pruefungen: 'Prüfungen',
   abschluss_status: 'Abschlussstatus', auswertung: 'Auswertung', vorlagen_liste: 'Vorlagen', anlagen_liste: 'Anlagen', afa_plan: 'AfA-Plan', klaerung_liste: 'Klärungen',
-  fristen: 'Fristen', protokoll: 'Protokoll', einstellungen_lesen: 'Steuerparameter', stammdaten_lesen: 'Stammdaten', anhaenge_liste: 'Anhänge',
+  fristen: 'Fristen', ustva: 'Voranmeldung', protokoll: 'Protokoll', einstellungen_lesen: 'Steuerparameter', stammdaten_lesen: 'Stammdaten', anhaenge_liste: 'Anhänge',
   Read: 'Datei lesen', AskUserQuestion: 'Rückfrage',
 };
 

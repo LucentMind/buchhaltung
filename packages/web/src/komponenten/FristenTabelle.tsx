@@ -59,7 +59,7 @@ export function FristenTabelle({ fristen, onSetzen }: { fristen: FristEintrag[];
                       return (
                         <tr key={f.art} className={f.erledigtAm ? 'erledigt' : undefined}>
                           <td className="frist-haken">
-                            <label className="frist-haken-ziel"><input type="checkbox" checked={Boolean(f.erledigtAm)} disabled={laeuft} aria-label={`${f.name} ${f.jahr} erledigt`} onChange={() => void setzen(f.jahr, f.art, f.erledigtAm ? null : heuteIso())} /></label>
+                            <label className="frist-haken-ziel"><input type="checkbox" checked={Boolean(f.erledigtAm)} disabled={laeuft} aria-label={`${f.name} ${f.jahr} erledigt`} onChange={() => void setzen(f.jahr, f.art as FristArt, f.erledigtAm ? null : heuteIso())} /></label>
                           </td>
                           <td>
                             <span className="frist-name">{f.name}</span>

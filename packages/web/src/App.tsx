@@ -22,6 +22,7 @@ import { Elster } from './seiten/Elster';
 import { Exporte } from './seiten/Exporte';
 import { Konten } from './seiten/Konten';
 import { Protokoll } from './seiten/Protokoll';
+import { Voranmeldung } from './seiten/Voranmeldung';
 
 export function App() {
   const [menueOffen, setMenueOffen] = useState(false);
@@ -110,6 +111,7 @@ export function App() {
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/buchen" element={<Buchen />} />
                 <Route path="/bank-import" element={<BankImport />} />
+                <Route path="/voranmeldung" element={<Voranmeldung />} />
                 <Route path="/konten" element={<Konten />} />
                 <Route path="/anlagen" element={<Anlagen />} />
                 <Route path="/auswertungen" element={<Auswertungen />} />

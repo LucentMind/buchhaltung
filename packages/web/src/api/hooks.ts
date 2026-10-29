@@ -1,4 +1,4 @@
-import type { AfaJahr, Anlage, Ausfuellhilfe, BankimportProfil, Bilanz, Buchung, Einstellungen, ElsterArt, FristArt, Geschaeftsjahr, GeschaeftsjahrStatus, Guv, Konto, KontoSaldo, KontoTyp, Stammdaten, SteuerschluesselCode, Vorlage, ZeileEingabe } from '@buchhaltung/shared';
+import type { AfaJahr, Anlage, Ausfuellhilfe, BankimportProfil, Bilanz, Buchung, Einstellungen, ElsterArt, FristArt, Geschaeftsjahr, GeschaeftsjahrStatus, Guv, Konto, KontoSaldo, KontoTyp, Stammdaten, SteuerschluesselCode, UstvaDetail, UstvaFristArt, UstvaJahresuebersicht, UstvaZeitraum, Vorlage, ZeileEingabe } from '@buchhaltung/shared';
 import type { TaxonomiePosition } from '@buchhaltung/shared/taxonomie';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
@@ -37,7 +37,7 @@ export const useBilanz = (jahr: number, aktiv = true) => useQuery({ queryKey: ['
 export const useGuv = (jahr: number, aktiv = true) => useQuery({ queryKey: ['guv', jahr], queryFn: () => api<Guv>(`/auswertungen/guv?jahr=${jahr}`), enabled: aktiv });
 export const useUst = (jahr: number) => useQuery({ queryKey: ['ust', jahr], queryFn: () => api<UstUebersicht>(`/auswertungen/ust?jahr=${jahr}`) });
 
-export interface FristEintrag { jahr: number; art: FristArt; name: string; faelligAm: string; erledigtAm: string | null; notiz: string; ueberfaellig: boolean; hinweis: string | null }
+export interface FristEintrag { jahr: number; art: FristArt | UstvaFristArt; name: string; faelligAm: string; erledigtAm: string | null; notiz: string; ueberfaellig: boolean; hinweis: string | null; zeitraum?: UstvaZeitraum | null; ziel?: string | null }
 export interface ExportDatei { name: string; groesseBytes: number; geaendertAm: string }
 export interface EbilanzKonto { konto: string; name: string; typ: KontoTyp; saldoCent: number; position: string | null; teil: 'bilanz' | 'guv' }
 export interface EbilanzPruefung { jahr: number; version: string; status: 'E' | 'V'; fehler: { code: string; text: string; konto?: string }[]; warnungen: string[]; konten: EbilanzKonto[] }
@@ -48,6 +48,9 @@ export const useFristen = () => useQuery({ queryKey: ['fristen'], queryFn: () =>
 export const useExportDateien = () => useQuery({ queryKey: ['exporte'], queryFn: () => api<ExportDatei[]>('/exporte') });
 export const useEbilanzPruefung = (jahr: number) => useQuery({ queryKey: ['ebilanz', jahr], queryFn: () => api<EbilanzPruefung>(`/exporte/ebilanz/${jahr}`) });
 export const useAusfuellhilfe = (art: ElsterArt, jahr: number) => useQuery({ queryKey: ['elster', art, jahr], queryFn: () => api<Ausfuellhilfe>(`/elster/${art}/${jahr}`) });
+export const useUstva = (jahr: number) => useQuery({ queryKey: ['ustva', jahr], queryFn: () => api<UstvaJahresuebersicht>(`/ustva/${jahr}`) });
+export const useUstvaZeitraum = (jahr: number, zeitraum: UstvaZeitraum | null) =>
+  useQuery({ queryKey: ['ustva', jahr, zeitraum], queryFn: () => api<UstvaDetail>(`/ustva/${jahr}/${zeitraum}`), enabled: zeitraum !== null });
 export const useTaxonomieSuche = (version: string, suche: string) =>
   useQuery({ queryKey: ['taxonomie', version, suche], queryFn: () => api<TaxonomiePosition[]>(`/taxonomie/${version}?suche=${encodeURIComponent(suche)}`), enabled: suche.trim().length >= 2 });
 export const useTaxonomieBezeichnungen = (version: string | undefined) =>
@@ -56,7 +59,7 @@ export const useSkr03Suche = (suche: string) =>
   useQuery({ queryKey: ['skr03', suche], queryFn: () => api<Skr03Treffer[]>(`/skr03?suche=${encodeURIComponent(suche)}`), enabled: suche.trim().length >= 2 });
 
 /** Alle Query-Keys, die sich nach einer Buchungsänderung ändern können. */
-export const BUCHUNGS_KEYS = ['buchungen', 'saldenliste', 'kontenblatt', 'dashboard', 'protokoll', 'geschaeftsjahre', 'anpassungsvorschlag', 'bilanz', 'guv', 'ust', 'anlagenspiegel', 'abschluss', 'pruefungen', 'ergebnisuebernahme', 'kontoauszug-saldo', 'klaerung', 'ebilanz', 'elster', 'fristen'] as const;
+export const BUCHUNGS_KEYS = ['buchungen', 'saldenliste', 'kontenblatt', 'dashboard', 'protokoll', 'geschaeftsjahre', 'anpassungsvorschlag', 'bilanz', 'guv', 'ust', 'anlagenspiegel', 'abschluss', 'pruefungen', 'ergebnisuebernahme', 'kontoauszug-saldo', 'klaerung', 'ebilanz', 'elster', 'fristen', 'ustva'] as const;
 
 export interface CsvErkennung { trennzeichen: ';' | ',' | '\t'; kodierung: 'utf-8' | 'windows-1252'; kopfzeilenUeberspringen: number; kopfzeile: string[]; zeilen: string[][]; zeilenGesamt: number }
 export interface VorschauZeile { nr: number; datum: string | null; betragCent: number | null; text: string; saldoCent: number | null; gegenpartei: string; entgeltCent: number; notiz: string; vorschlag: { quelle: 'vorlage' | 'historie' | 'land'; vorlageId: number | null; name: string; gegenkonto: string | null; steuerschluessel: SteuerschluesselCode } | null; duplikat: boolean; moeglichesDuplikat: string | null; fehler: string | null }
