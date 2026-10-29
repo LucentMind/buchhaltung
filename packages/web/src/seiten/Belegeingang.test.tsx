@@ -2,6 +2,7 @@
 import type { BelegEingang, BelegeingangListe } from '@buchhaltung/shared';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ErfassungKontext } from '../kontext/ErfassungKontext';
 import { huelle } from '../test/attrappen';
 import { Belegeingang } from './Belegeingang';
 
@@ -107,5 +108,23 @@ describe('Seite Belegeingang', () => {
     const zeile = await screen.findByRole('listitem', { name: 'foto.png' });
     expect((within(zeile).getByRole('button', { name: 'Mit Claude lesen' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Keine Anmeldung für Claude/)).toBeTruthy();
+  });
+
+  it('Buchung anlegen öffnet die Schublade vorbelegt und ordnet danach zu', async () => {
+    const f = stubEingang();
+    f.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/belegeingang/2/buchungsvorschlag') return json({ datum: '2025-03-03', text: 'Tankstelle', bruttoCent: 5_000, richtung: 'ausgabe', finanzkonto: '1200', gegenkonto: '4530', steuerschluessel: 'VST19', quelle: 'Vorlage Kfz' });
+      if (url === '/api/belegeingang/2/zuordnen') return json({ belege: [], hingSchon: false });
+      if (url === '/api/belegeingang' && (init?.method ?? 'GET') === 'GET') return json(LISTE);
+      return json({});
+    });
+    const oeffne = vi.fn();
+    render(<ErfassungKontext.Provider value={oeffne}>{huelle(<Belegeingang />, { pfad: '/belegeingang' })}</ErfassungKontext.Provider>);
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'foto.png' })).getByRole('button', { name: 'Buchung anlegen' }));
+    await waitFor(() => expect(oeffne).toHaveBeenCalled());
+    const start = oeffne.mock.calls[0]![0];
+    expect(start).toMatchObject({ titel: 'Buchung aus „foto.png“ (Kontierung Vorlage Kfz)', vorbelegung: { datum: '2025-03-03', text: 'Tankstelle', betrag: '50,00', richtung: 'ausgabe', finanzkonto: '1200', gegenkonto: '4530', steuerschluessel: 'VST19' } });
+    await start.nachBuchen({ id: 12 });
+    expect(f.mock.calls.some(([u]) => u === '/api/belegeingang/2/zuordnen')).toBe(true);
   });
 });

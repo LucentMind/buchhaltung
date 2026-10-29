@@ -3,11 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type DragEvent } from 'react';
 import { belegeingangApi, useBelegeingang } from '../api/belegeingang';
 import { BUCHUNGS_KEYS } from '../api/hooks';
-import { aufnahmeMeldung, FILTER, passt, usd, type BelegFilter } from '../komponenten/belegeingang/belegeingangHelfer';
+import { aufnahmeMeldung, centAlsEingabe, FILTER, passt, usd, type BelegFilter } from '../komponenten/belegeingang/belegeingangHelfer';
 import { BelegZeile } from '../komponenten/belegeingang/BelegZeile';
 import { BuchungWaehlen } from '../komponenten/belegeingang/BuchungWaehlen';
+import { OhneBelegKarte } from '../komponenten/belegeingang/OhneBelegKarte';
 import { Chip, StatusText } from '../komponenten/ui/Chip';
 import { Seitenkopf } from '../komponenten/ui/Seitenkopf';
+import { useErfassung } from '../kontext/ErfassungKontext';
 
 export function Belegeingang() {
   const { data, isLoading, error } = useBelegeingang();
@@ -17,6 +19,7 @@ export function Belegeingang() {
   const [fehler, setFehler] = useState<string | null>(null);
   const [ziehen, setZiehen] = useState(false);
   const [waehlenFuer, setWaehlenFuer] = useState<BelegEingang | null>(null);
+  const oeffneErfassung = useErfassung();
 
   const aktualisieren = () => Promise.all([...BUCHUNGS_KEYS].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
   const ausfuehren = async (aktion: () => Promise<unknown>) => {
@@ -29,6 +32,26 @@ export function Belegeingang() {
       await aktualisieren();
     }
   };
+  /** Öffnet die Buchungs-Schublade vorbelegt; nach dem Buchen wird der Beleg zugeordnet. */
+  const anlegen = (e: BelegEingang) => void ausfuehren(async () => {
+    const v = await belegeingangApi.buchungsvorschlag(e.id);
+    oeffneErfassung({
+      titel: `Buchung aus „${e.dateiname}“${v.quelle ? ` (Kontierung ${v.quelle})` : ''}`,
+      vorbelegung: {
+        ...(v.datum ? { datum: v.datum } : {}),
+        text: v.text,
+        ...(v.bruttoCent !== null ? { betrag: centAlsEingabe(v.bruttoCent) } : {}),
+        richtung: v.richtung,
+        finanzkonto: v.finanzkonto,
+        ...(v.gegenkonto ? { gegenkonto: v.gegenkonto } : {}),
+        steuerschluessel: v.steuerschluessel,
+      },
+      nachBuchen: async (b) => {
+        await belegeingangApi.zuordnen(e.id, b.id);
+        await aktualisieren();
+      },
+    });
+  });
   /** Nacheinander hochladen; jede Datei meldet ihr eigenes Ergebnis. */
   const hochladen = async (dateien: File[]) => {
     const neu: string[] = [];
@@ -97,11 +120,13 @@ export function Belegeingang() {
                   onWaehlen={() => setWaehlenFuer(e)}
                   onLesen={async () => { await belegeingangApi.lesen(e.id); await aktualisieren(); }}
                   onVerwerfen={async () => { await belegeingangApi.verwerfen(e.id); await aktualisieren(); }}
+                  onAnlegen={() => anlegen(e)}
                 />
               ))}
             </ul>
           )}
         </section>
+        <OhneBelegKarte />
       </div>
       <BuchungWaehlen eintrag={waehlenFuer} onWahl={async (buchungId) => { if (waehlenFuer) await belegeingangApi.zuordnen(waehlenFuer.id, buchungId); await aktualisieren(); }} onSchliessen={() => setWaehlenFuer(null)} />
     </section>

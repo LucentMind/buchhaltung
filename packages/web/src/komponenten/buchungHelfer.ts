@@ -1,4 +1,4 @@
-import type { Buchung } from '@buchhaltung/shared';
+import type { Buchung, SteuerschluesselCode } from '@buchhaltung/shared';
 
 const FINANZKONTEN = ['1000', '1200', '1360'];
 const ABSCHLUSS_SCHRITTE = ['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung'];
@@ -22,8 +22,8 @@ export function buchungsBetrag(b: Buchung): number {
   return b.zeilen.filter((z) => z.seite === 'soll' && !z.erzeugtDurchSteuer).reduce((s, z) => s + z.betragCent, 0);
 }
 
-/** Felder, mit denen andere Seiten die Erfassung über `?neu=1&…` vorbelegen (z. B. „Zahlung buchen“ der Voranmeldung). */
-export interface BuchungVorbelegung { datum?: string; text?: string; betrag?: string; richtung?: 'ausgabe' | 'einnahme'; gegenkonto?: string }
+/** Startwerte einer neuen Buchung (aus `?neu=1&…` oder vom Belegeingang); Finanzkonto und Steuerschlüssel nur programmatisch, nicht über die URL. */
+export interface BuchungVorbelegung { datum?: string; text?: string; betrag?: string; richtung?: 'ausgabe' | 'einnahme'; gegenkonto?: string; finanzkonto?: string; steuerschluessel?: SteuerschluesselCode }
 export const VORBELEGUNG_PARAMETER = ['datum', 'text', 'betrag', 'richtung', 'gegenkonto'] as const;
 
 export function vorbelegungAusUrl(p: URLSearchParams): BuchungVorbelegung | null {

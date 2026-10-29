@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AgentProvider } from '../kontext/AgentKontext';
+import { ErfassungKontext } from '../kontext/ErfassungKontext';
 import { JahrProvider } from '../kontext/JahrKontext';
 import { SperrProvider } from '../kontext/SperrKontext';
 
@@ -18,6 +19,12 @@ export function stubApi(antworten: Record<string, unknown>) {
   return f;
 }
 
+/** Leerer Erfassungs-Kontext, falls der Test keinen eigenen bereitstellt. */
+function ErfassungRahmen({ children }: { children: ReactNode }) {
+  const vorhanden = useContext(ErfassungKontext);
+  return vorhanden ? <>{children}</> : <ErfassungKontext.Provider value={() => undefined}>{children}</ErfassungKontext.Provider>;
+}
+
 /** Provider wie in main.tsx; das Geschäftsjahr steht vorher im localStorage. */
 export function huelle(kind: ReactNode, { pfad = '/', jahr = 2026 }: { pfad?: string; jahr?: number } = {}) {
   localStorage.setItem('buchhaltung.jahr', String(jahr));
@@ -25,7 +32,7 @@ export function huelle(kind: ReactNode, { pfad = '/', jahr = 2026 }: { pfad?: st
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <JahrProvider>
         <MemoryRouter initialEntries={[pfad]}>
-          <SperrProvider><AgentProvider>{kind}</AgentProvider></SperrProvider>
+          <SperrProvider><AgentProvider><ErfassungRahmen>{kind}</ErfassungRahmen></AgentProvider></SperrProvider>
         </MemoryRouter>
       </JahrProvider>
     </QueryClientProvider>

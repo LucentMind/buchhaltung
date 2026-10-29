@@ -139,4 +139,13 @@ describe('BuchungsMaske', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }));
     await waitFor(() => expect(onBelegAnhaengen).toHaveBeenCalledWith(42, datei));
   });
+
+  it('übernimmt Finanzkonto und Steuerschlüssel aus der Vorbelegung (Belegeingang)', async () => {
+    const onSpeichern = vi.fn(async () => ({ id: 9 }) as unknown as Buchung);
+    render(<BuchungsMaske konten={konten} jahr={2026} vorbelegung={{ datum: '2025-03-03', text: 'Muster Software · Rechnung R-1', betrag: '119,00', richtung: 'ausgabe', finanzkonto: '1360', gegenkonto: '4970', steuerschluessel: 'VST19' }} onSpeichern={onSpeichern} />);
+    expect((screen.getByLabelText('Finanzkonto') as HTMLSelectElement).value).toBe('1360');
+    expect((screen.getByLabelText('Steuerschlüssel') as HTMLSelectElement).value).toBe('VST19');
+    fireEvent.click(screen.getByRole('button', { name: 'Buchen' }));
+    await waitFor(() => expect(onSpeichern).toHaveBeenCalledWith(expect.objectContaining({ art: 'einfach', datum: '2025-03-03', bruttoCent: 11_900, finanzkonto: '1360', gegenkonto: '4970', steuerschluessel: 'VST19' })));
+  });
 });
