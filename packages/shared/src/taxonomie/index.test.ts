@@ -45,8 +45,27 @@ describe('Taxonomie-Auszug', () => {
     }
   });
 
+  it('kein Vorschlag liegt auf einer Oberposition, deren Unterpositionen in der XBRL-Datei stehen', () => {
+    // Steht eine Unterposition (auch als NIL-Mussfeld) in der Datei, errechnet eBilanz-Online die Oberposition daraus neu.
+    const ausgegeben = new Set(['muss', 'mussKontennachweis', 'summenmuss']);
+    const nummern = [...SKR03_VORBELEGT.map((k) => [k.nummer, k.typ] as const)];
+    for (let n = 0; n <= 8999; n += 7) for (const typ of ['aktiv', 'passiv', 'aufwand', 'ertrag', 'steuer'] as const) nummern.push([String(n).padStart(4, '0'), typ]);
+    for (const v of TAXONOMIE_VERSIONEN) {
+      const a = taxonomieAuszug(v);
+      for (const [nummer, typ] of nummern) {
+        const vorschlag = taxonomieVorschlag(nummer, typ);
+        if (!vorschlag) continue;
+        const kinder = a.positionen.filter((p) => p.oberposition === vorschlag && p.kennzeichen && ausgegeben.has(p.kennzeichen)).map((p) => p.name);
+        expect(kinder, `${v}: ${nummer}/${typ} → ${vorschlag}`).toEqual([]);
+      }
+    }
+  });
+
   it('ordnet die Kernkonten wie erwartet zu', () => {
     expect(taxonomieVorschlag('1200', 'aktiv')).toBe('bs.ass.currAss.cashEquiv.bank');
+    expect(taxonomieVorschlag('1400', 'aktiv')).toBe('bs.ass.currAss.receiv.trade.other');
+    expect(taxonomieVorschlag('1450', 'aktiv')).toBe('bs.ass.currAss.receiv.trade.other');
+    expect(taxonomieVorschlag('1600', 'passiv')).toBe('bs.eqLiab.liab.trade.genOther');
     expect(taxonomieVorschlag('0868', 'eigenkapital_ergebnis')).toBe('bs.eqLiab.equity.retainedEarnings');
     expect(taxonomieVorschlag('8400', 'ertrag')).toBe('is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.generalRateVAT');
     expect(taxonomieVorschlag('1776', 'steuer')).toBe('bs.ass.currAss.receiv.other.vat');

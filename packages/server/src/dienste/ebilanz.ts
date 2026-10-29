@@ -104,11 +104,12 @@ function pruefe(db: Db, jahre: Geschaeftsjahre, jahr: number): { pruefung: Ebila
   let xbrl: XbrlWert[] = [];
   if (!fehler.some((f) => f.code === 'ZUORDNUNG')) {
     const eingaben = eingabenFuer(db, jahr, konten);
-    // Oberposition = Σ Unterpositionen: ein direkter Betrag auf der Oberposition widerspräche der Rechenregel.
+    // Oberposition = Σ Unterpositionen: ein direkter Betrag auf der Oberposition widerspräche der Rechenregel, sobald eine
+    // Unterposition in der Datei steht (auch als NIL).
     for (const ober of bebuchteOberpositionen(auszug, eingaben)) {
       const betroffen = konten.filter((k) => k.position === ober);
       const text = (konto: string) =>
-        `Konto ${konto} ist auf die Oberposition ${ober} gebucht, deren Unterpositionen ebenfalls Werte haben; Konto einer Unterposition zuordnen`;
+        `Konto ${konto} ist auf die Oberposition ${ober} gebucht, die eBilanz-Online aus ihren Unterpositionen errechnet; Konto einer Unterposition zuordnen`;
       if (betroffen.length === 0) fehler.push({ code: 'ZUORDNUNG', text: text('(Jahresergebnis)') });
       for (const k of betroffen) fehler.push({ code: 'ZUORDNUNG', text: text(k.konto), konto: k.konto });
     }
