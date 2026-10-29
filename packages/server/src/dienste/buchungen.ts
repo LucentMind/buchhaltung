@@ -4,6 +4,7 @@ import {
   istAbschlussSchritt,
   jahrVon,
   pruefeAusgeglichen,
+  steuerschluesselNachCode,
   type Buchung,
   type BuchungEingabe,
   type Herkunft,
@@ -35,6 +36,14 @@ export interface ErstellOptionen {
   sperreUmgehen?: boolean;
   /** Protokoll-Begründung; wenn gesetzt, wird auch in offenen Jahren protokolliert (Aktionen des Assistenten). */
   begruendung?: string;
+  /** Nur der Rechnungsdienst bucht die Ist-Schlüssel UST19_NF/UST7_NF. */
+  rechnungsdienst?: boolean;
+}
+
+/** Ist-Schlüssel (nicht fällige USt) entstehen nur beim Festschreiben einer Rechnung; sonst fehlte der offene Posten, der sie fällig stellt. */
+function pruefeKeineRechnungsschluessel(zeilen: ZeileEingabe[]): void {
+  const z = zeilen.find((x) => x.steuerschluessel && steuerschluesselNachCode(x.steuerschluessel).nurRechnung);
+  if (z) throw new ValidierungsFehler(`Steuerschlüssel ${z.steuerschluessel} ist Rechnungen vorbehalten (Ist-Versteuerung); Ausgangsrechnungen über die Seite „Rechnungen“ schreiben`);
 }
 
 interface BuchungRow {
@@ -98,6 +107,7 @@ export class Buchungen {
     optionen: ErstellOptionen,
   ): Buchung {
     const zeilen = zeilenAus(eingabe);
+    if (!optionen.rechnungsdienst) pruefeKeineRechnungsschluessel(zeilen);
     const jahr = jahrVon(eingabe.datum);
     const gj = optionen.sperreUmgehen ? this.jahre.sicherstellen(jahr) : this.jahre.pruefeSchreibzugriff(jahr);
     return this.db.transaction(() => {
@@ -124,6 +134,7 @@ export class Buchungen {
     this.pruefeKeineAbschlussbuchung(vorher);
     this.pruefeKeinRechnungsbezug(id);
     const zeilen = zeilenAus(eingabe);
+    pruefeKeineRechnungsschluessel(zeilen);
     const gjAlt = this.jahre.pruefeSchreibzugriff(vorher.jahr);
     const neuesJahr = jahrVon(eingabe.datum);
     const gjNeu = neuesJahr === vorher.jahr ? gjAlt : this.jahre.pruefeSchreibzugriff(neuesJahr);
@@ -206,7 +217,7 @@ export class Buchungen {
         'manuell',
         null,
         id,
-        { begruendung },
+        { begruendung, ...(optionen.rechnungsdienst ? { rechnungsdienst: true } : {}) },
       ),
     )();
   }

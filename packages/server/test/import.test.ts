@@ -256,6 +256,10 @@ describe('zeilenMitSteuer', () => {
     expect(zeilenMitSteuer('0490', '1200', 1000, 'XYZ')).toEqual({ fehler: 'Unbekannter Steuerschlüssel XYZ' });
   });
 
+  it('Ist-Schlüssel der Rechnungsstellung werden nicht importiert', () => {
+    expect(zeilenMitSteuer('1200', '8400', 11_900, 'UST19_NF')).toEqual({ fehler: 'Steuerschlüssel UST19_NF ist Rechnungen vorbehalten (Ist-Versteuerung)' });
+  });
+
   it('Steuerschlüssel mit zwei Finanzkonten oder keinem ergibt einen Fehler', () => {
     const fehler = { fehler: 'Steuerschlüssel nur mit genau einem Finanzkonto (1000/1200/1360) möglich' };
     expect(zeilenMitSteuer('1200', '1000', 1000, 'VST19')).toEqual(fehler);

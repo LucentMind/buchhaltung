@@ -54,6 +54,7 @@ export function zeilenMitSteuer(sollkonto: string, habenkonto: string, bruttoCen
   }
   if (!(STEUERSCHLUESSEL_CODES as string[]).includes(code)) return { fehler: `Unbekannter Steuerschlüssel ${steuer}` };
   const schluessel = steuerschluesselNachCode(code as SteuerschluesselCode);
+  if (schluessel.nurRechnung) return { fehler: `Steuerschlüssel ${code} ist Rechnungen vorbehalten (Ist-Versteuerung)` };
 
   const sollIstFinanz = FINANZKONTEN.has(sollkonto);
   if (sollIstFinanz === FINANZKONTEN.has(habenkonto)) return { fehler: 'Steuerschlüssel nur mit genau einem Finanzkonto (1000/1200/1360) möglich' };

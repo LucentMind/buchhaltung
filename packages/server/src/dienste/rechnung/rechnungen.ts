@@ -172,7 +172,7 @@ export class Rechnungen {
         ? this.o.buchungen.erstellen({
             art: 'manuell', datum: e.rechnungsdatum, belegnummer: e.nummer, text: `${kunde.name} · ${e.nummer} (Altposten)`.slice(0, 200),
             zeilen: forderungsZeilen({ positionen: e.saetze.map((s) => ({ erloeskonto: s.erloeskonto, steuersatz: s.satz, nettoCent: s.nettoCent })), steuer, bruttoCent: netto + st, versteuerung, gegen: false }),
-          })
+          }, 'manuell', null, { rechnungsdienst: true })
         : null;
       const info = this.db
         .prepare(`INSERT INTO rechnung (art, nummer, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, faellig_am, preisart, format, netto_cent, steuer_cent, brutto_cent,
@@ -260,7 +260,7 @@ export class Rechnungen {
         const buchung = this.o.buchungen.erstellen({
           art: 'manuell', datum: row.rechnungsdatum, belegnummer: nummer, text: `${daten.kunde.name} · ${nummer}`.slice(0, 200),
           zeilen: forderungsZeilen({ positionen: daten.positionen, steuer: daten.steuer, bruttoCent: daten.bruttoCent, versteuerung: daten.versteuerung, gegen: row.art !== 'rechnung' }),
-        });
+        }, 'manuell', null, { rechnungsdienst: true });
         for (const a of abgelegt) this.o.belege.verknuepfen(buchung.id, a);
         this.db
           .prepare(`UPDATE rechnung SET nummer = ?, status = 'festgeschrieben', faellig_am = ?, versteuerung = ?, daten_json = ?, buchung_id = ?, datei_sha256 = ?, sichtkopie_sha256 = ?,

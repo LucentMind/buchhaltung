@@ -62,3 +62,13 @@ describe('API Vorlagen', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/vorlagen/${id}` })).statusCode).toBe(204);
   });
 });
+
+describe('Vorlagen mit Ist-Schlüssel', () => {
+  it('lehnt UST19_NF und UST7_NF ab', () => {
+    const db = testDb();
+    const v = { name: 'Erlös', textMuster: 'Zahlung', gegenkonto: '8400', finanzkonto: '1200', richtung: 'einnahme', steuerschluessel: 'UST19_NF', importRegex: null } as const;
+    expect(() => erstelleVorlage(db, v)).toThrow(/UST19_NF ist Rechnungen vorbehalten/);
+    const ok = erstelleVorlage(db, { ...v, steuerschluessel: 'UST19' });
+    expect(() => aendereVorlage(db, ok.id, { ...v, steuerschluessel: 'UST7_NF' })).toThrow(ValidierungsFehler);
+  });
+});

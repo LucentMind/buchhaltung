@@ -182,3 +182,19 @@ describe('Buchungen.liste und hole', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM buchungszeile').get() as { n: number }).n).toBe(0);
   });
 });
+
+describe('Ist-Schlüssel UST19_NF/UST7_NF', () => {
+  const erloes = (steuerschluessel: 'UST19_NF' | 'UST7_NF') =>
+    ({ art: 'einfach', vorlageId: null, datum: '2026-01-10', text: 'Erlös', richtung: 'einnahme', bruttoCent: 11_900, finanzkonto: '1200', gegenkonto: '8400', steuerschluessel }) as const;
+
+  it('nur der Rechnungsdienst darf sie buchen', () => {
+    const { buchungen } = aufbau();
+    expect(() => buchungen.erstellen(erloes('UST19_NF'))).toThrow(/UST19_NF ist Rechnungen vorbehalten/);
+    expect(() => buchungen.erstellen({ art: 'manuell', datum: '2026-01-10', text: 'x', zeilen: [{ konto: '1400', seite: 'soll', betragCent: 107, steuerschluessel: null }, { konto: '8300', seite: 'haben', betragCent: 100, steuerschluessel: 'UST7_NF' }, { konto: '1761', seite: 'haben', betragCent: 7, steuerschluessel: null, erzeugtDurchSteuer: true }] }))
+      .toThrow(/UST7_NF ist Rechnungen vorbehalten/);
+    const b = buchungen.erstellen(erloes('UST19_NF'), 'manuell', null, { rechnungsdienst: true });
+    expect(b.zeilen.map((z) => z.steuerschluessel)).toContain('UST19_NF');
+    const normal = buchungen.erstellen({ ...erloes('UST19_NF'), steuerschluessel: 'UST19' });
+    expect(() => buchungen.aendern(normal.id, erloes('UST19_NF'))).toThrow(ValidierungsFehler);
+  });
+});
