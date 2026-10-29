@@ -148,4 +148,12 @@ describe('BuchungsMaske', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }));
     await waitFor(() => expect(onSpeichern).toHaveBeenCalledWith(expect.objectContaining({ art: 'einfach', datum: '2025-03-03', bruttoCent: 11_900, finanzkonto: '1360', gegenkonto: '4970', steuerschluessel: 'VST19' })));
   });
+
+  it('bietet das Sammelkonto 9990 nicht als Gegenkonto an', () => {
+    const mitSammelkonto: Konto[] = [...konten, { id: 6, nummer: '9990', name: 'Sammelkonto Jahresergebnis', typ: 'eigenkapital_ergebnis', taxonomiePosition: null, aktiv: true }];
+    render(<BuchungsMaske konten={mitSammelkonto} jahr={2025} onSpeichern={async () => {}} />);
+    const optionen = [...(screen.getByLabelText('Gegenkonto') as HTMLSelectElement).options].map((o) => o.value);
+    expect(optionen).not.toContain('9990');
+    expect(optionen).toContain('4970');
+  });
 });

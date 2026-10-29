@@ -59,4 +59,17 @@ describe('Auswertungen', () => {
     expect(tabellen.length).toBe(2);
     tabellen.forEach((t) => expect(t.closest('.tabelle-rahmen')).not.toBeNull());
   });
+
+  it('zeigt einen Ladefehler statt endlos „Lade …“', async () => {
+    stubs();
+    render(huelle(<Auswertungen />, { jahr: 2025, pfad: '/auswertungen?reiter=ust' }));
+    expect(await screen.findByText(/Auswertung konnte nicht geladen werden/)).toBeTruthy();
+  });
+
+  it('der Anlagenspiegel meldet einen Ladefehler statt „Keine Anlagen“', async () => {
+    stubs();
+    render(huelle(<Auswertungen />, { jahr: 2025, pfad: '/auswertungen?reiter=anlagenspiegel' }));
+    expect(await screen.findByText(/Auswertung konnte nicht geladen werden/)).toBeTruthy();
+    expect(screen.queryByText(/Keine Anlagen/)).toBeNull();
+  });
 });

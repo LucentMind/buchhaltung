@@ -1,4 +1,4 @@
-import { STEUERSCHLUESSEL, erzeugeZeilen, istSelbstberechnend, steuerschluesselNachCode, parseBetrag, type Buchung, type BuchungEingabe, type Konto, type SteuerschluesselCode, type Vorlage } from '@buchhaltung/shared';
+import { SAMMELKONTO_ERGEBNIS, STEUERSCHLUESSEL, erzeugeZeilen, istSelbstberechnend, steuerschluesselNachCode, parseBetrag, type Buchung, type BuchungEingabe, type Konto, type SteuerschluesselCode, type Vorlage } from '@buchhaltung/shared';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { istEinfach, type BuchungVorbelegung } from './buchungHelfer';
@@ -177,7 +177,8 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
               <select value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
                 <option value="">– wählen –</option>
                 {/* Steuerkonten bucht die App selbst; nur ein vorbelegtes (z. B. 1780 bei „Zahlung buchen“) bleibt wählbar. */}
-                {konten.filter((k) => k.typ !== 'steuer' || (!vorlage && k.nummer === vorbelegung?.gegenkonto)).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
+                {/* 9990 bucht nur der Abschluss; 0867 ist inaktiv und fehlt in der Liste aktiver Konten. */}
+                {konten.filter((k) => k.nummer !== SAMMELKONTO_ERGEBNIS && (k.typ !== 'steuer' || (!vorlage && k.nummer === vorbelegung?.gegenkonto))).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
               </select>
             </label>
             <div className="voll split-vorschau" data-testid="split-vorschau">

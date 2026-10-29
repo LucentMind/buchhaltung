@@ -17,6 +17,10 @@ type ReiterWert = 'bilanz' | 'guv' | 'ust' | 'anlagenspiegel';
 const REITER: { wert: ReiterWert; name: string }[] = [{ wert: 'bilanz', name: 'Bilanz' }, { wert: 'guv', name: 'GuV' }, { wert: 'ust', name: 'Umsatzsteuer' }, { wert: 'anlagenspiegel', name: 'Anlagenspiegel' }];
 const istReiter = (w: string | null): w is ReiterWert => REITER.some((r) => r.wert === w);
 
+function Ladefehler({ fehler }: { fehler: Error }) {
+  return <p><StatusText ton="fehler">Auswertung konnte nicht geladen werden: {fehler.message}</StatusText></p>;
+}
+
 export function Auswertungen() {
   const { jahr } = useJahr();
   const [params, setParams] = useSearchParams();
@@ -50,8 +54,9 @@ export function Auswertungen() {
 }
 
 export function BilanzAnsicht({ jahr, vorjahr = false, nullAusblenden = false }: { jahr: number; vorjahr?: boolean; nullAusblenden?: boolean }) {
-  const { data: b, isLoading } = useBilanz(jahr);
+  const { data: b, isLoading, error } = useBilanz(jahr);
   const { data: vj } = useBilanz(jahr - 1, vorjahr);
+  if (error) return <Ladefehler fehler={error} />;
   if (isLoading || !b) return <p>Lade …</p>;
   const anteile = bilanzAnteile(b);
   const anteilText = anteile.map((z) => `${z.name} ${z.teile.map((t) => `${t.name} ${zahl(t.cent)}`).join(', ')}`).join('; ');
@@ -80,8 +85,9 @@ export function BilanzAnsicht({ jahr, vorjahr = false, nullAusblenden = false }:
 }
 
 export function GuvAnsicht({ jahr, vorjahr = false, nullAusblenden = false }: { jahr: number; vorjahr?: boolean; nullAusblenden?: boolean }) {
-  const { data: g, isLoading } = useGuv(jahr);
+  const { data: g, isLoading, error } = useGuv(jahr);
   const { data: vj } = useGuv(jahr - 1, vorjahr);
+  if (error) return <Ladefehler fehler={error} />;
   if (isLoading || !g) return <p>Lade …</p>;
   const ergebnisLabel = g.jahresergebnisCent >= 0 ? 'Jahresüberschuss' : 'Jahresfehlbetrag';
   return (
@@ -98,7 +104,8 @@ export function GuvAnsicht({ jahr, vorjahr = false, nullAusblenden = false }: { 
 }
 
 function UstAnsicht({ jahr }: { jahr: number }) {
-  const { data: u, isLoading } = useUst(jahr);
+  const { data: u, isLoading, error } = useUst(jahr);
+  if (error) return <Ladefehler fehler={error} />;
   if (isLoading || !u) return <p>Lade …</p>;
   const max = Math.max(1, u.umsatzsteuerCent, u.vorsteuerCent, Math.abs(u.zahllastCent));
   const balken = (cent: number, klasse: string) => <div className="ust-spur"><div className={`ust-balken ${klasse}`} style={{ width: `${(Math.abs(cent) / max) * 100}%` }} /></div>;
@@ -130,7 +137,8 @@ function UstAnsicht({ jahr }: { jahr: number }) {
 }
 
 function AnlagenspiegelAnsicht({ jahr }: { jahr: number }) {
-  const { data: zeilen = [], isLoading } = useAnlagenspiegel(jahr);
+  const { data: zeilen = [], isLoading, error } = useAnlagenspiegel(jahr);
+  if (error) return <Ladefehler fehler={error} />;
   if (isLoading) return <p>Lade …</p>;
   if (zeilen.length === 0) return <p className="leerzustand">Keine Anlagen im Bestand {jahr}.</p>;
   const summe = (f: keyof (typeof zeilen)[number]) => zeilen.reduce((s, z) => s + (z[f] as number), 0);
