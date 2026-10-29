@@ -146,6 +146,11 @@ describe('Vorlagen-Regex', () => {
     expect(ihk?.importRegex).not.toBeNull();
     expect(new RegExp(ihk!.importRegex as string, 'i').test('IHK Beitrag 2025')).toBe(true);
   });
+  it('Auslagenerstattung erkennt den Verwendungszweck nur bei der Bank-Vorlage', () => {
+    const bank = VORLAGEN_VORBELEGT.find((v) => v.name === 'Auslagenerstattung (Bank)');
+    expect(new RegExp(bank!.importRegex as string, 'i').test('Max Muster Auslagen Oktober')).toBe(true);
+    expect(VORLAGEN_VORBELEGT.find((v) => v.name === 'Auslagenerstattung (Kasse)')?.importRegex).toBeNull();
+  });
   it('Bankgebühren-Vorlage erkennt Kontoführungsentgelt', () => {
     const bank = VORLAGEN_VORBELEGT.find((v) => v.name === 'Bankgebühren');
     expect(bank?.importRegex).not.toBeNull();

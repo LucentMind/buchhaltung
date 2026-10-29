@@ -52,6 +52,7 @@ export const SKR03_VORBELEGT: KontoVorlage[] = [
   k('1576', 'Abziehbare Vorsteuer 19 %', 'steuer'),
   k('1577', 'Abziehbare Vorsteuer nach § 13b UStG 19 %', 'steuer'),
   k('1600', 'Verbindlichkeiten aus Lieferungen und Leistungen', 'passiv'),
+  k('1700', 'Sonstige Verbindlichkeiten', 'passiv'),
   k('1770', 'Umsatzsteuer (Altkonto, Import)', 'steuer'),
   k('1771', 'Umsatzsteuer 7 %', 'steuer'),
   k('1774', 'Umsatzsteuer aus innergemeinschaftlichem Erwerb 19 %', 'steuer'),
