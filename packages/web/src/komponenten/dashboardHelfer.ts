@@ -42,8 +42,8 @@ const jeDatum = (fristen: FristEintrag[]) => {
   return [...karte].sort(([a], [b]) => a.localeCompare(b));
 };
 
-/** Überfällige Fristen (je Fälligkeitstag), Prüffehler, fehlende Ergebnisübernahme, Buchungen ohne Beleg. */
-export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute }: { fristen: FristEintrag[]; pruefungen: Pruefung[]; uebernahmeJahre: number[]; heute: string }): Aufgabe[] {
+/** Überfällige Fristen (je Fälligkeitstag), Prüffehler, fehlende Ergebnisübernahme, Belege im Eingang, Buchungen ohne Beleg. */
+export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute, belegeImEingang = 0 }: { fristen: FristEintrag[]; pruefungen: Pruefung[]; uebernahmeJahre: number[]; heute: string; belegeImEingang?: number }): Aufgabe[] {
   const aufgaben: Aufgabe[] = [];
   for (const [datum, liste] of jeDatum(fristen.filter((f) => !f.erledigtAm && f.faelligAm < heute))) {
     aufgaben.push({ schluessel: `frist-${datum}`, ton: 'fehler', marke: 'überfällig', text: `${liste.map((f) => `${f.name} ${f.jahr}`).join(', ')}, fällig ${datumDe(datum)}`, nebentext: `seit ${-tageZwischen(heute, datum)} Tagen`, ziel: '/exporte', zielText: 'Zu den Fristen' });
@@ -56,9 +56,12 @@ export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute }: { f
   if (uebernahmeJahre.length > 0) {
     aufgaben.push({ schluessel: 'uebernahme', ton: 'warnung', marke: 'Übernahme', text: `Migrierte Jahre ${uebernahmeJahre.join(', ')} ohne Ergebnisbuchung`, ziel: '/abschluss', zielText: 'Ergebnisübernahme' });
   }
+  if (belegeImEingang > 0) {
+    aufgaben.push({ schluessel: 'eingang', ton: 'warnung', marke: 'Eingang', text: belegeImEingang === 1 ? '1 Beleg im Eingang' : `${belegeImEingang} Belege im Eingang`, ziel: '/belegeingang', zielText: 'Belege zuordnen' });
+  }
   const ohneBeleg = pruefungen.filter((p) => p.code === 'BELEG_FEHLT').length;
   if (ohneBeleg > 0) {
-    aufgaben.push({ schluessel: 'belege', ton: 'warnung', marke: ohneBeleg === 1 ? '1 Hinweis' : `${ohneBeleg} Hinweise`, text: ohneBeleg === 1 ? '1 Buchung ohne Beleg' : `${ohneBeleg} Buchungen ohne Beleg`, ziel: '/buchen?ohneBeleg=1', zielText: 'Belege zuordnen' });
+    aufgaben.push({ schluessel: 'belege', ton: 'warnung', marke: ohneBeleg === 1 ? '1 Hinweis' : `${ohneBeleg} Hinweise`, text: ohneBeleg === 1 ? '1 Buchung ohne Beleg' : `${ohneBeleg} Buchungen ohne Beleg`, ziel: '/belegeingang', zielText: 'Zum Belegeingang' });
   }
   return aufgaben;
 }

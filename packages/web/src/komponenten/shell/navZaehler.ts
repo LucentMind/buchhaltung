@@ -1,14 +1,15 @@
 import { useDashboard, useFristen, type Dashboard, type FristEintrag } from '../../api/hooks';
 import { useJahr } from '../../kontext/JahrKontext';
 
-export interface NavZaehler { fehler: number; fristen: number; klaerungen: number }
+export interface NavZaehler { fehler: number; fristen: number; klaerungen: number; belege: number }
 
-/** Zähler der Seitenleiste: Prüffehler des gewählten Jahres, überfällige offene Fristen aller Jahre, offene Klärungen. */
+/** Zähler der Seitenleiste: Prüffehler des gewählten Jahres, überfällige offene Fristen aller Jahre, offene Klärungen, Belege im Eingang. */
 export function navZaehler(dashboard: Dashboard | undefined, fristen: FristEintrag[]): NavZaehler {
   return {
     fehler: dashboard?.pruefungen.fehler ?? 0,
     fristen: fristen.filter((f) => !f.erledigtAm && f.ueberfaellig).length,
     klaerungen: dashboard?.offeneKlaerungen ?? 0,
+    belege: dashboard?.belegeImEingang ?? 0,
   };
 }
 

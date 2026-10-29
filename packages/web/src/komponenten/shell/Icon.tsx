@@ -2,6 +2,7 @@
 const PFADE = {
   uebersicht: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 9h8V3h-8z',
   buchen: 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4',
+  eingang: 'M3 13h5l1.5 3h5L16 13h5M5.5 5h13L21 13v6H3v-6z',
   bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z',
   konten: 'M4 6h16M4 12h16M4 18h10',
   anlagen: 'M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4',

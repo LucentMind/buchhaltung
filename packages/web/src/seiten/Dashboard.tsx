@@ -73,7 +73,7 @@ export function Dashboard() {
   const bankStand = data.kontostaende.find((k) => k.konto === '1200');
   const kasse = data.kontostaende.find((k) => k.konto === '1000');
   const pruefungen = abschluss?.pruefungen ?? [];
-  const aufgaben = [...zuErledigen({ fristen, pruefungen, uebernahmeJahre: data.ergebnisuebernahmeJahre, heute }), ...sicherungsAufgaben(sicherung, Date.now())];
+  const aufgaben = [...zuErledigen({ fristen, pruefungen, uebernahmeJahre: data.ergebnisuebernahmeJahre, heute, belegeImEingang: data.belegeImEingang }), ...sicherungsAufgaben(sicherung, Date.now())];
   const offeneFristen = fristen.filter((f) => !f.erledigtAm).sort((a, b) => a.faelligAm.localeCompare(b.faelligAm));
   const leiste = abschluss ? schrittleiste(abschluss) : [];
   const naechster = leiste.find((s) => s.naechster);
