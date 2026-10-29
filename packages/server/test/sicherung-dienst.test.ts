@@ -1,14 +1,29 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { leseManifest } from '../src/sicherung/archiv';
+import { alsAppFehler } from '../src/sicherung/dienst';
 import { STATUS_DATEI } from '../src/sicherung/status';
 import { buche, dienst, haengeAn, START, umgebung, type Umgebung } from './sicherungHelfer';
 
+/** Haken vor statSync des Produktivcodes (ESM-Import von node:fs); null = unverändert. */
+const statHaken = vi.hoisted(() => ({ vorher: null as ((pfad: string) => void) | null }));
+vi.mock('node:fs', async (importOriginal) => {
+  const echt = await importOriginal<typeof import('node:fs')>();
+  const statSync = ((pfad: Parameters<typeof echt.statSync>[0], ...rest: unknown[]) => {
+    statHaken.vorher?.(String(pfad));
+    return (echt.statSync as (...a: unknown[]) => unknown)(pfad, ...rest);
+  }) as typeof echt.statSync;
+  return { ...echt, statSync };
+});
+
 let u: Umgebung;
 beforeEach(async () => { u = await umgebung(); });
-afterEach(async () => u.aufraeumen());
+afterEach(async () => {
+  statHaken.vorher = null;
+  await u.aufraeumen();
+});
 
 const archive = () => readdirSync(u.zielOrdner).filter((n) => n.endsWith('.zip')).sort();
 const spaeter = (ms = 60_000) => { u.uhr.ms += ms; };
@@ -136,6 +151,21 @@ describe('Sichern', () => {
   });
 });
 
+describe('alsAppFehler', () => {
+  const fsFehler = (code: string, pfad?: string, ziel?: string) => Object.assign(new Error(`${code}: kaputt`), { code, path: pfad, dest: ziel });
+
+  it('meldet Dateisystemfehler nur im Zielordner als ZIEL_NICHT_ERREICHBAR', () => {
+    const ziel = join('C:', 'ziel');
+    for (const code of ['ENOENT', 'EACCES', 'EPERM']) {
+      expect(alsAppFehler(fsFehler(code, join(ziel, 'x.zip')), ziel)).toMatchObject({ code: 'ZIEL_NICHT_ERREICHBAR', status: 409 });
+      expect(alsAppFehler(fsFehler(code, join('C:', 'daten', 'tmp'), join(ziel, 'x.zip')), ziel)).toMatchObject({ code: 'ZIEL_NICHT_ERREICHBAR' });
+      expect(alsAppFehler(fsFehler(code, join('C:', 'daten', 'belege', 'a.pdf')), ziel)).toMatchObject({ code: 'SICHERUNG_FEHLGESCHLAGEN', status: 500, message: `Sicherung fehlgeschlagen: ${code}: kaputt` });
+      expect(alsAppFehler(fsFehler(code), ziel)).toMatchObject({ code: 'SICHERUNG_FEHLGESCHLAGEN' });
+      expect(alsAppFehler(fsFehler(code, join(ziel, 'x.zip')), null)).toMatchObject({ code: 'SICHERUNG_FEHLGESCHLAGEN' });
+    }
+  });
+});
+
 describe('Prüfen, Archive, Aufräumen', () => {
   it('prüft beim Start schnell und auf Knopfdruck voll', async () => {
     const s = dienst(u);
@@ -158,6 +188,19 @@ describe('Prüfen, Archive, Aufräumen', () => {
     expect((await s.archivPruefen('buchhaltung-2026-01-01T000000.zip')).sperrgrund).toMatch(/Archiv nicht lesbar/);
     await expect(s.archivPruefen('../daten/buchhaltung.sqlite')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN' });
     expect(readdirSync(join(u.datenOrdner, '.wiederherstellung'))).toEqual([]);
+  });
+
+  it('überspringt Archive, die beim Auflisten verschwinden', async () => {
+    const s = dienst(u);
+    s.zielordnerSetzen(u.zielOrdner);
+    await s.sichern();
+    const weg = join(u.zielOrdner, 'buchhaltung-2026-01-01T000000.zip');
+    writeFileSync(weg, 'kein zip');
+    // Zwischen readdirSync und statSync gelöscht (etwa durch die Synchronisierung).
+    statHaken.vorher = (pfad) => {
+      if (pfad === weg) rmSync(weg, { force: true });
+    };
+    expect((await s.archive()).map((a) => a.name)).toEqual(['buchhaltung-2026-10-28T180311.zip']);
   });
 
   it('räumt beim Start alte Temp- und Wiederherstellungsordner weg', () => {

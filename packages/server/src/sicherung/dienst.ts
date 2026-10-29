@@ -66,12 +66,17 @@ function rueckgaengigTexte(e: unknown): string {
   return liste?.length ? ` [${liste.map((r) => r.text).join('; ')}]` : '';
 }
 
-function alsAppFehler(e: unknown): AppFehler {
+/**
+ * Übersetzt einen Fehler eines Sicherungslaufs. Fehlende Datei oder fehlende Rechte gelten nur als „Zielordner nicht
+ * erreichbar“, wenn der betroffene Pfad im Zielordner liegt; im Datenordner ist es ein allgemeiner Sicherungsfehler.
+ */
+export function alsAppFehler(e: unknown, ziel: string | null): AppFehler {
   if (e instanceof AppFehler) return e;
-  const code = (e as NodeJS.ErrnoException).code;
+  const { code, path, dest } = e as NodeJS.ErrnoException & { dest?: string };
   const text = (e as Error).message;
   if (code === 'ENOSPC') return new AppFehler('ZIEL_VOLL', 'Im Zielordner ist nicht genug Platz', 507);
-  if (code === 'ENOENT' || code === 'EACCES' || code === 'EPERM') return new AppFehler('ZIEL_NICHT_ERREICHBAR', `Zielordner nicht erreichbar: ${text}`, 409);
+  const imZiel = ziel !== null && [path, dest].some((p) => typeof p === 'string' && liegtIn(p, ziel));
+  if ((code === 'ENOENT' || code === 'EACCES' || code === 'EPERM') && imZiel) return new AppFehler('ZIEL_NICHT_ERREICHBAR', `Zielordner nicht erreichbar: ${text}`, 409);
   return new AppFehler('SICHERUNG_FEHLGESCHLAGEN', `Sicherung fehlgeschlagen: ${text}`, 500);
 }
 
@@ -226,7 +231,7 @@ export class Datensicherung {
       this.speichernSofort();
       return lauf;
     } catch (e) {
-      const fehler = alsAppFehler(e);
+      const fehler = alsAppFehler(e, this.datei.zielordner);
       this.datei = { ...this.datei, letzterFehler: { zeitpunkt: new Date(beginn).toISOString(), anlass, nachricht: fehler.message } };
       this.speichernSofort();
       throw fehler;
@@ -352,7 +357,14 @@ export class Datensicherung {
     const infos: ArchivInfo[] = [];
     for (const a of liste) {
       const pfad = join(ziel, a.name);
-      const bytes = statSync(pfad).size;
+      let bytes: number;
+      try {
+        bytes = statSync(pfad).size;
+      } catch (e) {
+        // Inzwischen verschwunden (Aufbewahrung, Synchronisierung): nicht auflisten.
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        throw e;
+      }
       try {
         const m = await leseManifest(pfad);
         infos.push({ name: a.name, bytes, lesbar: true, erstellt: m.erstellt, anlass: m.anlass, jahre: m.jahre, belege: m.belege, pruefungOk: m.pruefung.ok });
