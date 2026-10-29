@@ -1,3 +1,6 @@
+import type { UstvaZeitraum, UstvaZeitraumArt } from './ustva/typen';
+import { ustvaZeitraeume, zeitraumGrenzen } from './ustva/zeitraum';
+
 export const FRIST_ARTEN = ['ust', 'kst', 'gewst', 'ebilanz', 'offenlegung'] as const;
 export type FristArt = (typeof FRIST_ARTEN)[number];
 
@@ -42,3 +45,23 @@ export function fristen(jahr: number, beratung: boolean): { art: FristArt; datum
     { art: 'offenlegung', datum: `${jahr + 1}-12-31` },
   ];
 }
+
+/** Fristen der Voranmeldung; erledigt ergibt sich aus der Übermittlung, nicht aus frist_status. */
+export type UstvaFristArt = 'ustva' | 'ustva_svz';
+
+/** 10. Tag des Monats, der `abstand` Monate nach dem Monat `monat` (1–12) des Jahres liegt. */
+function zehnterNach(jahr: number, monat: number, abstand: number): string {
+  const index = jahr * 12 + (monat - 1) + abstand;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-10`;
+}
+
+/** Abgabefrist je Zeitraum: 10. nach Ablauf (§ 18 Abs. 1 UStG), mit Dauerfristverlängerung einen Monat später (§ 46 UStDV). */
+export function ustvaFristen(jahr: number, art: UstvaZeitraumArt, dauerfrist: boolean): { zeitraum: UstvaZeitraum; datum: string }[] {
+  return ustvaZeitraeume(art).map((zeitraum) => {
+    const letzterMonat = Number(zeitraumGrenzen(jahr, zeitraum).bis.slice(5, 7));
+    return { zeitraum, datum: naechsterWerktag(zehnterNach(jahr, letzterMonat, dauerfrist ? 2 : 1)) };
+  });
+}
+
+/** Anmeldung und Zahlung der Sondervorauszahlung mit dem Antrag auf Dauerfristverlängerung (§ 48 UStDV). */
+export const svzFrist = (jahr: number): string => naechsterWerktag(`${jahr}-02-10`);
