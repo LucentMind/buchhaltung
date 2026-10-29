@@ -257,7 +257,9 @@ ol.protokoll li:last-child { border-bottom: 0; }
 .protokoll-daten { font-size: 0.75rem; max-height: 240px; overflow: auto; background: var(--flaeche-2); padding: 8px; border-radius: 6px; }
 
 /* USt-Voranmeldung: Zeitraumliste links, Detail rechts; schmal untereinander. */
-.ustva-raster { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin: 1.5rem 0; }
+.ustva-raster { display: grid; grid-template-columns: minmax(22rem, 28rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin: 1.5rem 0; }
+form.maske.ustva-einstellung { grid-template-columns: minmax(0, 1fr); }
+.ustva-einstellung .ustva-dauerfrist { align-self: end; min-height: 36px; }
 .ustva-zeitraeume tr.gewaehlt td { background: var(--akzent-zart); }
 .ustva-zeitraeume .textknopf { background: none; border: 0; padding: 0; color: var(--akzent-text); font: inherit; cursor: pointer; text-align: left; }
 .ustva-zeitraeume .textknopf[aria-pressed='true'] { font-weight: 600; }

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { JahrProvider } from '../kontext/JahrKontext';
+import { JahrProvider, useJahr } from '../kontext/JahrKontext';
 import { Voranmeldung } from './Voranmeldung';
 
 afterEach(() => {
@@ -31,17 +31,25 @@ const detail = {
   },
 };
 
-function zeige(antworten: Record<string, unknown>) {
+const abgabe = { jahr: 2026, zeitraum: '41', version: 2, uebermitteltAm: '2026-04-09', kennzahlen: { '81': 20_000, '83': 3_800 }, kz83Cent: 3_800, notiz: '', erstelltAm: 'x' };
+
+function JahrWahl() {
+  const { jahr, setJahr } = useJahr();
+  return <button type="button" onClick={() => setJahr(2025)}>Jahr {jahr}</button>;
+}
+
+function zeige(antworten: Record<string, unknown>, start = '/voranmeldung') {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const pfad = url.replace(/^.*\/api/, '');
-    if (init?.method && init.method !== 'GET') return new Response(null, { status: init.method === 'POST' ? 201 : 204 });
+    if (init?.method === 'POST') return new Response(JSON.stringify(abgabe), { status: 201 });
+    if (init?.method && init.method !== 'GET') return new Response(null, { status: 204 });
     return new Response(JSON.stringify(antworten[pfad] ?? []), { status: 200 });
   });
   vi.stubGlobal('fetch', fetch);
   localStorage.setItem('buchhaltung.jahr', '2026');
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/voranmeldung']}><JahrProvider><Voranmeldung /></JahrProvider></MemoryRouter>
+      <MemoryRouter initialEntries={[start]}><JahrProvider><JahrWahl /><Voranmeldung /></JahrProvider></MemoryRouter>
     </QueryClientProvider>,
   );
   return fetch;
@@ -74,5 +82,26 @@ describe('Voranmeldung', () => {
     fireEvent.change(screen.getByLabelText('Übermittelt am'), { target: { value: '2026-04-09' } });
     fireEvent.click(screen.getByRole('button', { name: 'Festhalten' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/ustva/2026/41/abgaben') && init?.method === 'POST' && JSON.parse(String(init.body)).uebermitteltAm === '2026-04-09')).toBe(true));
+    // Erfolg: Formular schließt und die Daten werden neu geladen.
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Übermittlung festhalten' })).toBeNull());
+    await waitFor(() => expect(fetch.mock.calls.filter(([url, init]) => String(url).endsWith('/ustva/2026/41') && !init?.method).length).toBeGreaterThan(1));
+    expect(screen.queryByText(/Antwort ist kein JSON/)).toBeNull();
+  });
+
+  it('Markierung zurücknehmen nach Bestätigung', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const fetch = zeige({ '/ustva/2026': uebersicht(), '/ustva/2026/41': detail });
+    fireEvent.click(await screen.findByRole('button', { name: 'Markierung zurücknehmen' }));
+    expect(window.confirm).toHaveBeenCalledOnce();
+    await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/ustva/2026/41/abgaben/letzte') && init?.method === 'DELETE')).toBe(true));
+  });
+
+  it('nimmt ?jahr= einmal als globales Jahr, danach bleibt die Jahreswahl frei', async () => {
+    zeige({ '/ustva/2026': uebersicht(), '/ustva/2026/42': { ...detail, status: 'laufend', abgaben: [], abweichungen: [] }, '/ustva/2025': uebersicht({ jahr: 2025, zeitraeume: [] }) }, '/voranmeldung?jahr=2026&zeitraum=42');
+    expect(await screen.findByRole('button', { name: 'Jahr 2026' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Jahr 2026' }));
+    expect(await screen.findByRole('button', { name: 'Jahr 2025' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Jahr 2025' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /USt-Voranmeldung 2025/ })).toBeTruthy();
   });
 });

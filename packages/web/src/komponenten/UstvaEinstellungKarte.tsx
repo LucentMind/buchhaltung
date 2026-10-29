@@ -46,7 +46,7 @@ export function UstvaEinstellungKarte({ uebersicht, onSpeichern }: { uebersicht:
             {USTVA_ZEITRAUM_ARTEN.map((a) => <option key={a} value={a}>{USTVA_ART_NAMEN[a]}</option>)}
           </select>
         </label>
-        <label className="sp-2 haken-feld">
+        <label className="sp-2 schalter ustva-dauerfrist">
           <input type="checkbox" checked={dauerfrist && zeitraum !== 'keine'} disabled={gesperrt || zeitraum === 'keine'} onChange={(e) => setDauerfrist(e.target.checked)} /> Dauerfristverlängerung
         </label>
         {mitSvz && (

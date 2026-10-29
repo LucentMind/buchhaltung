@@ -1,6 +1,6 @@
 import { formatEuro, type UstvaEinstellung, type UstvaZeitraum } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useUstva } from '../api/hooks';
@@ -20,9 +20,13 @@ export function Voranmeldung() {
   const ort = useLocation();
   const queryClient = useQueryClient();
   // Verweise aus den Fristen tragen ?jahr=; das globale Jahr folgt.
+  // Der URL-Wert wird nur einmal übernommen, danach gilt wieder die globale Jahreswahl.
   const jahrParam = Number(params.get('jahr'));
+  const uebernommen = useRef<number | null>(null);
   useEffect(() => {
-    if (jahrParam >= 2000 && jahrParam <= 2100 && jahrParam !== jahr) setJahr(jahrParam);
+    if (jahrParam < 2000 || jahrParam > 2100 || uebernommen.current === jahrParam) return;
+    uebernommen.current = jahrParam;
+    if (jahrParam !== jahr) setJahr(jahrParam);
   }, [jahrParam, jahr, setJahr]);
   const { data: u, isLoading, error } = useUstva(jahr);
 
