@@ -1,8 +1,11 @@
 import type { FristArt } from '@buchhaltung/shared';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { FristEintrag } from '../api/hooks';
 import { datumDe, fristStatus, heuteIso, tageZwischen } from './anzeige';
 import { StatusText } from './ui/Chip';
+
+const schluessel = (f: FristEintrag) => `${f.art}-${f.zeitraum ?? ''}`;
 
 /** Steuerjahre mit einer offenen Frist innerhalb dieser Tage (oder überfällig) sind aufgeklappt. */
 const NAH_TAGE = 90;
@@ -47,7 +50,7 @@ export function FristenTabelle({ fristen, onSetzen }: { fristen: FristEintrag[];
               <span className="frist-titel">Steuerjahr {j}</span>
               <span className="leise">{erledigt === liste.length ? `alle ${liste.length} erledigt` : `${erledigt} von ${liste.length} erledigt`}</span>
               <span className="segmente frist-segmente" aria-hidden="true">
-                {liste.map((f) => <span key={f.art} className={`segment segment-${f.erledigtAm ? 'erledigt' : fristStatus(f, heute).ton === 'fehler' ? 'fehler' : 'offen'}`} />)}
+                {liste.map((f) => <span key={schluessel(f)} className={`segment segment-${f.erledigtAm ? 'erledigt' : fristStatus(f, heute).ton === 'fehler' ? 'fehler' : 'offen'}`} />)}
               </span>
             </button>
             {offen && (
@@ -57,13 +60,15 @@ export function FristenTabelle({ fristen, onSetzen }: { fristen: FristEintrag[];
                     {liste.map((f) => {
                       const s = fristStatus(f, heute);
                       return (
-                        <tr key={f.art} className={f.erledigtAm ? 'erledigt' : undefined}>
+                        <tr key={schluessel(f)} className={f.erledigtAm ? 'erledigt' : undefined}>
                           <td className="frist-haken">
-                            <label className="frist-haken-ziel"><input type="checkbox" checked={Boolean(f.erledigtAm)} disabled={laeuft} aria-label={`${f.name} ${f.jahr} erledigt`} onChange={() => void setzen(f.jahr, f.art as FristArt, f.erledigtAm ? null : heuteIso())} /></label>
+                            {f.ziel ? null : (
+                              <label className="frist-haken-ziel"><input type="checkbox" checked={Boolean(f.erledigtAm)} disabled={laeuft} aria-label={`${f.name} ${f.jahr} erledigt`} onChange={() => void setzen(f.jahr, f.art as FristArt, f.erledigtAm ? null : heuteIso())} /></label>
+                            )}
                           </td>
                           <td>
                             <span className="frist-name">{f.name}</span>
-                            <div className="leise klein">fällig {datumDe(f.faelligAm)}{f.hinweis ? ` · ${f.hinweis}` : ''}{f.notiz ? ` · ${f.notiz}` : ''}</div>
+                            <div className="leise klein">fällig {datumDe(f.faelligAm)}{f.hinweis ? ` · ${f.hinweis}` : ''}{f.notiz ? ` · ${f.notiz}` : ''}{f.ziel && <> · <Link to={f.ziel}>Zur Voranmeldung</Link></>}</div>
                           </td>
                           <td className="zahl"><StatusText ton={s.ton}>{s.text}</StatusText></td>
                         </tr>

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FristEintrag } from '../api/hooks';
 import { FristenTabelle } from './FristenTabelle';
@@ -75,5 +76,21 @@ describe('FristenTabelle', () => {
     expect(screen.queryByRole('checkbox', { name: 'Umsatzsteuererklärung 2024 erledigt' })).toBeNull();
     fireEvent.click(kopf2024);
     expect(haken('Umsatzsteuererklärung 2024 erledigt').checked).toBe(true);
+  });
+
+  it('Voranmeldungen ohne Haken, mit Verweis auf die Seite und eindeutigen Zeilen', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-04-20T10:00:00Z'));
+    render(
+      <MemoryRouter>
+        <FristenTabelle onSetzen={vi.fn()} fristen={[
+          frist({ jahr: 2026, art: 'ustva', zeitraum: '02', name: 'USt-Voranmeldung Februar', faelligAm: '2026-03-10', erledigtAm: '2026-03-09', ziel: '/voranmeldung?jahr=2026&zeitraum=02' }),
+          frist({ jahr: 2026, art: 'ustva', zeitraum: '03', name: 'USt-Voranmeldung März', faelligAm: '2026-04-10', ueberfaellig: true, ziel: '/voranmeldung?jahr=2026&zeitraum=03' }),
+        ]} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getAllByRole('link', { name: 'Zur Voranmeldung' }).map((a) => a.getAttribute('href'))).toEqual(['/voranmeldung?jahr=2026&zeitraum=03', '/voranmeldung?jahr=2026&zeitraum=02']);
+    expect(screen.getByText('10 Tage überfällig')).toBeTruthy();
   });
 });

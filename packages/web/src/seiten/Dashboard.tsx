@@ -127,7 +127,7 @@ export function Dashboard() {
                     {offeneFristen.slice(0, 4).map((f) => {
                       const s = fristStatus(f, heute);
                       return (
-                        <tr key={`${f.jahr}-${f.art}`}>
+                        <tr key={`${f.jahr}-${f.art}-${f.zeitraum ?? ''}`}>
                           <td className="zahl links">{datumDe(f.faelligAm)}</td>
                           <td>{f.name} {f.jahr}{f.hinweis && <span className="leise"> · {f.hinweis}</span>}</td>
                           <td className="zahl"><StatusText ton={s.ton}>{s.text}</StatusText></td>
