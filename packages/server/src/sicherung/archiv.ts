@@ -119,7 +119,7 @@ export async function schreibeArchiv(ziel: string, db: { datei: string; quelle: 
     return manifest;
   } catch (e) {
     // Zieldatei schließen, damit der Aufrufer die Temp-Datei entfernen kann.
-    zip.outputStream.destroy();
+    (zip.outputStream as Readable).destroy();
     await schreiben.catch(() => undefined);
     throw e;
   }
