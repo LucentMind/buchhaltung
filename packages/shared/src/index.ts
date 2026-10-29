@@ -14,4 +14,5 @@ export * from './steuernummer';
 export * from './firma';
 export * from './elster/index';
 export * from './fristen';
+export * from './ustva/index';
 export * from './agent';
