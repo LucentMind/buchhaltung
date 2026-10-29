@@ -51,8 +51,9 @@ describe('bebuchteOberpositionen', () => {
         { name: 'bs.ass.bank.tages', bezeichnung: 'Tagesgeld', teil: 'bilanz', oberposition: 'bs.ass.bank', gewicht: 1, saldo: 'debit', periode: 'instant', kennzeichen: 'muss' },
       ],
     };
-    // Nur die Oberposition bebucht; Mussfeld-Unterposition bleibt NIL, kein Widerspruch.
-    expect(bebuchteOberpositionen(auszug, [{ position: 'bs.ass.bank', saldoCent: 4_000 }])).toEqual([]);
+    // Nur die Oberposition bebucht: die Mussfeld-Unterposition wird als NIL ausgegeben, und eBilanz-Online rechnet die
+    // Oberposition dann aus den Unterpositionen neu (0) und verwirft den direkten Betrag.
+    expect(bebuchteOberpositionen(auszug, [{ position: 'bs.ass.bank', saldoCent: 4_000 }])).toEqual(['bs.ass.bank']);
     // Oberposition und Unterposition bebucht: Widerspruch zur Summenregel.
     expect(
       bebuchteOberpositionen(auszug, [
@@ -67,5 +68,16 @@ describe('bebuchteOberpositionen', () => {
   it('wertet ein Summenmussfeld mit 0 als Unterposition mit Wert', () => {
     // bs.ass direkt bebucht: bs.ass.other (summenmuss) wird mit 0 ausgegeben und widerspricht dem direkten Betrag.
     expect(bebuchteOberpositionen(mini, [{ position: 'bs.ass', saldoCent: 1 }])).toEqual(['bs.ass']);
+  });
+
+  it('lässt eine direkt bebuchte Oberposition zu, wenn keine Unterposition ausgegeben wird', () => {
+    const auszug: TaxonomieAuszug = {
+      ...mini,
+      positionen: [
+        ...mini.positionen,
+        { name: 'bs.ass.bank.giro', bezeichnung: 'Giro', teil: 'bilanz', oberposition: 'bs.ass.bank', gewicht: 1, saldo: 'debit', periode: 'instant', kennzeichen: 'rechnerisch' },
+      ],
+    };
+    expect(bebuchteOberpositionen(auszug, [{ position: 'bs.ass.bank', saldoCent: 4_000 }])).toEqual([]);
   });
 });

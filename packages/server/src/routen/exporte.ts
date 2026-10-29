@@ -1,4 +1,4 @@
-import { KontoNummerSchema } from '@buchhaltung/shared';
+import { KontoNummerSchema, REVISIONS_STATUS_ARTEN } from '@buchhaltung/shared';
 import type { FastifyPluginCallback } from 'fastify';
 import { createReadStream, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +20,7 @@ const AuswertungParams = z.object({ art: z.enum(AUSWERTUNGS_ARTEN), format: z.en
 const AuswertungQuery = z.object({ jahr: JahrSchema, konto: KontoNummerSchema.optional() });
 const JahrParam = z.object({ jahr: JahrSchema });
 const ElsterParams = z.object({ art: z.enum(['ust', 'kst', 'gewst']), jahr: JahrSchema });
+const EbilanzBody = z.object({ revisionStatus: z.enum(REVISIONS_STATUS_ARTEN).default('E') });
 
 const TYPEN: Record<string, string> = {
   xbrl: 'application/xml',
@@ -82,8 +83,9 @@ export const exporteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, 
 
   app.post('/exporte/ebilanz/:jahr', async (req) => {
     const { jahr } = JahrParam.parse(req.params);
+    const { revisionStatus } = EbilanzBody.parse(req.body ?? {});
     const pruefung = pruefeEbilanz(dienste.db, dienste.jahre, jahr);
-    const ergebnis = await uebertragung.ebilanz(jahr);
+    const ergebnis = await uebertragung.ebilanz(jahr, revisionStatus);
     return { ...ergebnis, pruefung };
   });
 

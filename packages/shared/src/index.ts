@@ -19,3 +19,4 @@ export * from './agent';
 export * from './sicherung';
 export * from './belegeingang';
 export * from './abschluss';
+export * from './ebilanz';

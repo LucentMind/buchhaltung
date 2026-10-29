@@ -1,4 +1,4 @@
-import { bundesfinanzamtsnummer, steuernummer13, type Cent } from '@buchhaltung/shared';
+import { REVISIONS_STATUS_NAMEN, bundesfinanzamtsnummer, steuernummer13, type Cent } from '@buchhaltung/shared';
 import type { EbilanzDaten } from '../dienste/ebilanz';
 import { datumBerlin } from '../zeit';
 import { XmlWriter } from './xml';
@@ -69,7 +69,7 @@ export function xbrlInstanz(d: EbilanzDaten): string {
   // Art des Berichts: in Taxonomie 6.8 Mussfeld, ab 6.9 laut GCD-Shell „nicht zulässig für Einreichung an Finanzverwaltung“.
   if (d.version === '6.8') auswahl('genInfo.report.id.reportType', [['genInfo.report.id.reportType.reportType.JA', 'Jahresabschluss']]);
   auswahl('genInfo.report.id.reportStatus', [[`genInfo.report.id.reportStatus.reportStatus.${d.status}`, d.status === 'E' ? 'endgültig' : 'vorläufig']]);
-  auswahl('genInfo.report.id.revisionStatus', [['genInfo.report.id.revisionStatus.revisionStatus.E', 'erstmalig']]);
+  auswahl('genInfo.report.id.revisionStatus', [[`genInfo.report.id.revisionStatus.revisionStatus.${d.revisionStatus}`, REVISIONS_STATUS_NAMEN[d.revisionStatus]]]);
   auswahl('genInfo.report.id.reportElement', [
     ['genInfo.report.id.reportElement.reportElements.B', 'Bilanz'],
     ...GUV_BESTANDTEILE,

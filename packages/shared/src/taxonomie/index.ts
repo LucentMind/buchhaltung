@@ -82,16 +82,16 @@ function direkteBetraege(auszug: TaxonomieAuszug, eingaben: XbrlEingabe[]): Map<
 }
 
 /**
- * Positionen mit direktem Betrag ≠ 0, von denen zugleich eine Unterposition mit Wert ausgegeben wird (auch 0 eines
- * Summenmussfelds). Die Rechenlinkbase verlangt Oberposition = Σ Unterpositionen; der direkte Betrag bräche diese Regel.
- * Reihenfolge wie im Auszug.
+ * Positionen mit direktem Betrag ≠ 0, von denen zugleich eine Unterposition ausgegeben wird (mit Wert, 0 eines
+ * Summenmussfelds oder NIL eines Mussfelds). Die Rechenlinkbase verlangt Oberposition = Σ Unterpositionen; eBilanz-Online
+ * errechnet die Oberposition dann aus den Unterpositionen neu und verwirft den direkten Betrag. Reihenfolge wie im Auszug.
  */
 export function bebuchteOberpositionen(auszug: TaxonomieAuszug, eingaben: XbrlEingabe[]): string[] {
   const direkt = direkteBetraege(auszug, eingaben);
-  const mitWert = new Set(xbrlWerte(auszug, eingaben).filter((w) => w.wertCent !== null).map((w) => w.position.name));
+  const ausgegeben = new Set(xbrlWerte(auszug, eingaben).map((w) => w.position.name));
   const konflikt = new Set<string>();
   for (const p of auszug.positionen) {
-    if (p.oberposition && mitWert.has(p.name) && (direkt.get(p.oberposition) ?? 0) !== 0) konflikt.add(p.oberposition);
+    if (p.oberposition && ausgegeben.has(p.name) && (direkt.get(p.oberposition) ?? 0) !== 0) konflikt.add(p.oberposition);
   }
   return auszug.positionen.filter((p) => konflikt.has(p.name)).map((p) => p.name);
 }
@@ -117,8 +117,9 @@ const EINZEL: Record<string, string> = {
   '1000': 'bs.ass.currAss.cashEquiv.cash',
   '1200': 'bs.ass.currAss.cashEquiv.bank',
   '1360': 'bs.ass.currAss.cashEquiv.bank',
-  '1400': 'bs.ass.currAss.receiv.trade',
-  '1600': 'bs.eqLiab.liab.trade',
+  // Nicht die Oberposition „Forderungen aus L+L“: deren Mussfeld „gegen Gesellschafter“ steht als NIL in der Datei.
+  '1400': 'bs.ass.currAss.receiv.trade.other',
+  '1600': 'bs.eqLiab.liab.trade.genOther',
   '2200': 'is.netIncome.tax.kst',
   '2208': 'is.netIncome.tax.soli',
   '4320': 'is.netIncome.tax.gewst',
@@ -150,7 +151,7 @@ export function taxonomieVorschlag(nummer: string, typ: KontoTyp): string | null
     if (zwischen(n, 400, 499)) return 'bs.ass.fixAss.tan.otherEquipm.otherbga';
     if (zwischen(n, 1000, 1099)) return 'bs.ass.currAss.cashEquiv.cash';
     if (zwischen(n, 1100, 1399)) return 'bs.ass.currAss.cashEquiv.bank';
-    if (zwischen(n, 1400, 1499)) return 'bs.ass.currAss.receiv.trade';
+    if (zwischen(n, 1400, 1499)) return 'bs.ass.currAss.receiv.trade.other';
     if (zwischen(n, 1500, 1599)) return 'bs.ass.currAss.receiv.other.other';
     return null;
   }
@@ -158,7 +159,7 @@ export function taxonomieVorschlag(nummer: string, typ: KontoTyp): string | null
     if (zwischen(n, 800, 809)) return 'bs.eqLiab.equity.subscribed.corp';
     if (zwischen(n, 840, 849)) return 'bs.eqLiab.equity.capRes';
     if (zwischen(n, 950, 959)) return 'bs.eqLiab.accruals.tax.kst';
-    if (zwischen(n, 1600, 1699)) return 'bs.eqLiab.liab.trade';
+    if (zwischen(n, 1600, 1699)) return 'bs.eqLiab.liab.trade.genOther';
     if (zwischen(n, 1700, 1769)) return 'bs.eqLiab.liab.other.other';
     return null;
   }

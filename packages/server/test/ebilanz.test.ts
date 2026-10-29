@@ -165,6 +165,29 @@ describe('E-Bilanz', () => {
     expect((await app.inject({ method: 'GET', url: '/api/exporte/dateien/..%2Fbuchhaltung.sqlite' })).statusCode).toBe(400);
   });
 
+  it('kennzeichnet die Übermittlung standardmäßig als erstmalig', () => {
+    const x = xbrlInstanz(ebilanzDaten(db, new Geschaeftsjahre(db), 2025, new Date(Date.UTC(2026, 2, 1))));
+    expect(x).toMatch(/<de-gcd:genInfo\.report\.id\.revisionStatus>\n\s*<de-gcd:genInfo\.report\.id\.revisionStatus\.revisionStatus\.E contextRef="D-AKTJAHR">erstmalig</);
+  });
+
+  it('POST übernimmt die gewählte Berichtigungskennung in die XBRL-Datei', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/exporte/ebilanz/2025', payload: { revisionStatus: 'B' } });
+    expect(res.statusCode, res.body).toBe(200);
+    const x = readFileSync(join(ordner, 'exports', 'ebilanz-2025.xbrl'), 'utf8');
+    expect(x).toContain('<de-gcd:genInfo.report.id.revisionStatus.revisionStatus.B contextRef="D-AKTJAHR">berichtigt</de-gcd:genInfo.report.id.revisionStatus.revisionStatus.B>');
+    expect(x).not.toContain('revisionStatus.revisionStatus.E');
+    const sk = xbrlInstanz(ebilanzDaten(db, new Geschaeftsjahre(db), 2025, new Date(Date.UTC(2026, 2, 1)), 'sK'));
+    expect(sk).toContain('<de-gcd:genInfo.report.id.revisionStatus.revisionStatus.sK contextRef="D-AKTJAHR">sonstige Korrektur</de-gcd:genInfo.report.id.revisionStatus.revisionStatus.sK>');
+  });
+
+  it('POST lehnt die Kennung „Korrektur durch Finanzverwaltung“ und unbekannte Werte ab', async () => {
+    for (const revisionStatus of ['K', 'X']) {
+      const res = await app.inject({ method: 'POST', url: '/api/exporte/ebilanz/2025', payload: { revisionStatus } });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await app.inject({ method: 'GET', url: '/api/exporte' })).json()).toEqual([]);
+  });
+
   it('POST mit Prüffehlern liefert 422 und keine Datei', async () => {
     db.prepare("UPDATE konto SET taxonomie_position = NULL WHERE nummer = '4970'").run();
     const res = await app.inject({ method: 'POST', url: '/api/exporte/ebilanz/2025' });
@@ -186,22 +209,27 @@ describe('E-Bilanz', () => {
     expect(zeilen).toContainEqual(['1200', 'Bank', 25084.1, 'bs.ass.currAss.cashEquiv.bank']);
   });
 
-  it('meldet Konten auf Oberpositionen, deren Unterpositionen ebenfalls Werte haben', async () => {
+  it('meldet Konten auf Oberpositionen, deren Unterpositionen ebenfalls ausgegeben werden', async () => {
     await buche('2025-05-01', 50_000, '1400', 'ausgabe');
     await buche('2025-05-02', 20_000, '1360', 'ausgabe');
+    db.prepare("UPDATE konto SET taxonomie_position = 'bs.ass.currAss.receiv.trade' WHERE nummer = '1400'").run();
     db.prepare("UPDATE konto SET taxonomie_position = 'bs.ass.currAss.receiv.trade.other' WHERE nummer = '1360'").run();
-    const p = pruefeEbilanz(db, new Geschaeftsjahre(db), 2025);
-    expect(p.fehler).toEqual([
-      {
-        code: 'ZUORDNUNG',
-        konto: '1400',
-        text: 'Konto 1400 ist auf die Oberposition bs.ass.currAss.receiv.trade gebucht, deren Unterpositionen ebenfalls Werte haben; Konto einer Unterposition zuordnen',
-      },
-    ]);
+    const text = 'Konto 1400 ist auf die Oberposition bs.ass.currAss.receiv.trade gebucht, die eBilanz-Online aus ihren Unterpositionen errechnet; Konto einer Unterposition zuordnen';
+    expect(pruefeEbilanz(db, new Geschaeftsjahre(db), 2025).fehler).toEqual([{ code: 'ZUORDNUNG', konto: '1400', text }]);
     expect(() => ebilanzDaten(db, new Geschaeftsjahre(db), 2025, new Date())).toThrow(/E-Bilanz/);
-    // Ohne die zweite Zuordnung ist 1400 allein auf der Oberposition zulässig (Unterpositionen bleiben NIL).
+    // Auch allein: das Mussfeld „gegen Gesellschafter“ wird als NIL ausgegeben, eBilanz-Online setzt die Summe dann auf 0.
     db.prepare("UPDATE konto SET taxonomie_position = 'bs.ass.currAss.cashEquiv.bank' WHERE nummer = '1360'").run();
+    expect(pruefeEbilanz(db, new Geschaeftsjahre(db), 2025).fehler).toEqual([{ code: 'ZUORDNUNG', konto: '1400', text }]);
+    db.prepare("UPDATE konto SET taxonomie_position = 'bs.ass.currAss.receiv.trade.other' WHERE nummer = '1400'").run();
     expect(pruefeEbilanz(db, new Geschaeftsjahre(db), 2025).fehler).toEqual([]);
+  });
+
+  it('ordnet 1400 den übrigen Forderungen zu, sodass die Summe der Forderungen aus den Unterpositionen entsteht', async () => {
+    await buche('2025-05-01', 50_000, '1400', 'ausgabe');
+    expect((db.prepare("SELECT taxonomie_position AS p FROM konto WHERE nummer = '1400'").get() as { p: string }).p).toBe('bs.ass.currAss.receiv.trade.other');
+    const x = xbrlInstanz(ebilanzDaten(db, new Geschaeftsjahre(db), 2025, new Date(Date.UTC(2026, 2, 1))));
+    expect(x).toContain('<de-gaap-ci:bs.ass.currAss.receiv.trade.other contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">500.00</de-gaap-ci:bs.ass.currAss.receiv.trade.other>');
+    expect(x).toContain('<de-gaap-ci:bs.ass.currAss.receiv.trade contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">500.00</de-gaap-ci:bs.ass.currAss.receiv.trade>');
   });
 
   it('liefert für ein abgeschlossenes Jahr Status E ohne Sammelkonto 9990', async () => {

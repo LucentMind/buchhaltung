@@ -90,3 +90,38 @@ describe('Fehlerbehandlung der Seite Exporte', () => {
     await waitFor(() => expect(pruefungsAbrufe()).toBe(2));
   });
 });
+
+describe('Kennung der E-Bilanz-Übermittlung', () => {
+  const jahr = new Date().getFullYear();
+  const gj = (ebilanzExportiertAm: string | null) => ({ id: 1, jahr, status: 'abgeschlossen', abgeschlossenAm: null, ebilanzExportiertAm, taxonomieVersion: '6.9' });
+  const stub = (exportiertAm: string | null) => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/exporte/ebilanz/') && init?.method === 'POST') return json(200, { dateien: [`ebilanz-${jahr}.xbrl`], pruefung: PRUEFUNG_OK });
+      if (url.startsWith('/api/exporte/ebilanz/')) return json(200, { ...PRUEFUNG_OK, jahr });
+      if (url === '/api/geschaeftsjahre') return json(200, [gj(exportiertAm)]);
+      return json(200, []);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return () => fetchMock.mock.calls.filter(([u, i]) => String(u).startsWith('/api/exporte/ebilanz/') && i?.method === 'POST').map(([, i]) => JSON.parse(String(i?.body)));
+  };
+
+  it('sendet standardmäßig „erstmalig“ und zeigt ohne früheren Export keinen Hinweis', async () => {
+    const posts = stub(null);
+    render(huelle(<Exporte />));
+    const auswahl = (await screen.findByRole('combobox', { name: /Kennung der Übermittlung/ })) as HTMLSelectElement;
+    expect(auswahl.value).toBe('E');
+    expect([...auswahl.options].map((o) => o.value)).toEqual(['E', 'B', 'G', 'BG', 'I', 'sK']);
+    expect(screen.queryByText(/wurde bereits am/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'XBRL-Datei erzeugen' }));
+    await waitFor(() => expect(posts()).toEqual([{ revisionStatus: 'E' }]));
+  });
+
+  it('weist nach einem früheren Export auf die Berichtigung hin und sendet die gewählte Kennung', async () => {
+    const posts = stub(`${jahr}-03-01T10:00:00.000Z`);
+    render(huelle(<Exporte />));
+    expect(await screen.findByText(new RegExp(`Für ${jahr} wurde bereits am 01\.03\.${jahr} eine E-Bilanz erzeugt.*„berichtigt“ wählen`))).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: /Kennung der Übermittlung/ }), { target: { value: 'B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'XBRL-Datei erzeugen' }));
+    await waitFor(() => expect(posts()).toEqual([{ revisionStatus: 'B' }]));
+  });
+});
