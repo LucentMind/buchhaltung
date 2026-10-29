@@ -2,7 +2,7 @@ import { ManifestSchema, type Manifest, type StandKennzahlen } from '@buchhaltun
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { PassThrough, type Readable } from 'node:stream';
+import { PassThrough, Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
@@ -69,28 +69,60 @@ export function sammleDateien(datenOrdner: string): ArchivDatei[] {
   return dateien.sort((a, b) => a.pfad.localeCompare(b.pfad));
 }
 
-async function hashDatei(pfad: string): Promise<{ bytes: number; sha256: string }> {
+/**
+ * Hängt eine Datei als Lesestrom an und hasht dabei genau die Bytes, die ins ZIP gehen. Das Versprechen erfüllt sich,
+ * wenn yazl den Strom vollständig gelesen hat.
+ */
+function haengeAn(zip: yazl.ZipFile, quelle: string, pfad: string, compress: boolean): Promise<{ bytes: number; sha256: string }> {
   const h = createHash('sha256');
   let bytes = 0;
-  for await (const stueck of createReadStream(pfad)) {
-    h.update(stueck as Buffer);
-    bytes += (stueck as Buffer).length;
-  }
-  return { bytes, sha256: h.digest('hex') };
+  const lesen = createReadStream(quelle);
+  const durch = new Transform({
+    transform(stueck: Buffer, _kodierung, weiter) {
+      h.update(stueck);
+      bytes += stueck.length;
+      weiter(null, stueck);
+    },
+  });
+  return new Promise((resolve, reject) => {
+    lesen.on('error', (fehler) => durch.destroy(fehler));
+    durch.on('error', reject);
+    durch.on('end', () => resolve({ bytes, sha256: h.digest('hex') }));
+    lesen.pipe(durch);
+    zip.addReadStream(durch, pfad, { compress });
+  });
 }
 
-/** Schreibt das ZIP: DB komprimiert, übrige Dateien ungepackt (PDF/JPEG sind schon komprimiert), Manifest zuletzt. */
+/**
+ * Schreibt das ZIP: DB komprimiert, übrige Dateien ungepackt (PDF/JPEG sind schon komprimiert), Manifest zuletzt.
+ * Jede Datei wird beim Schreiben gehasht; ändert sie sich währenddessen, passt das Manifest trotzdem zum Archiv.
+ * Die Dateien werden nacheinander angehängt, damit nicht für jede gleichzeitig ein Handle offen ist.
+ */
 export async function schreibeArchiv(ziel: string, db: { datei: string; quelle: string }, dateien: ArchivDatei[], kopf: Omit<Manifest, 'dateien' | 'datenbankDatei'>): Promise<Manifest> {
-  const liste: Manifest['dateien'] = [];
-  for (const e of [{ pfad: db.datei, quelle: db.quelle }, ...dateien]) liste.push({ pfad: e.pfad, ...(await hashDatei(e.quelle)) });
-  const manifest: Manifest = { ...kopf, datenbankDatei: db.datei, dateien: liste };
   const zip = new yazl.ZipFile();
-  zip.addFile(db.quelle, db.datei, { compress: true });
-  for (const d of dateien) zip.addFile(d.quelle, d.pfad, { compress: false });
-  zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'), MANIFEST, { compress: true });
-  zip.end();
-  await pipeline(zip.outputStream, createWriteStream(ziel));
-  return manifest;
+  const schreiben = pipeline(zip.outputStream, createWriteStream(ziel));
+  // Scheitert das Schreiben oder meldet yazl einen Fehler, liest yazl nicht weiter: dann nicht auf die Ströme warten.
+  const abbruch = new Promise<never>((_, reject) => {
+    zip.on('error', reject);
+    schreiben.catch(reject);
+  });
+  abbruch.catch(() => undefined);
+  try {
+    const liste: Manifest['dateien'] = [];
+    for (const e of [{ pfad: db.datei, quelle: db.quelle, compress: true }, ...dateien.map((d) => ({ ...d, compress: false }))]) {
+      liste.push({ pfad: e.pfad, ...(await Promise.race([haengeAn(zip, e.quelle, e.pfad, e.compress), abbruch])) });
+    }
+    const manifest: Manifest = { ...kopf, datenbankDatei: db.datei, dateien: liste };
+    zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'), MANIFEST, { compress: true });
+    zip.end();
+    await Promise.race([schreiben, abbruch]);
+    return manifest;
+  } catch (e) {
+    // Zieldatei schließen, damit der Aufrufer die Temp-Datei entfernen kann.
+    zip.outputStream.destroy();
+    await schreiben.catch(() => undefined);
+    throw e;
+  }
 }
 
 function oeffne(pfad: string): Promise<yauzl.ZipFile> {

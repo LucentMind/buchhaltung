@@ -8,6 +8,19 @@ import yazl from 'yazl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArchivFehler, entpacke, istErlaubterPfad, leseManifest, sammleDateien, schreibeArchiv } from '../src/sicherung/archiv';
 
+/** Lesestrom-Haken für Dateien, die der Produktivcode über den ESM-Import von node:fs öffnet (yazl/yauzl nutzen das echte fs). */
+const lesen = vi.hoisted(() => ({ beiEnde: null as ((pfad: string) => void) | null }));
+vi.mock('node:fs', async (importOriginal) => {
+  const echt = await importOriginal<typeof import('node:fs')>();
+  const createReadStream = ((...args: Parameters<typeof echt.createReadStream>) => {
+    const strom = echt.createReadStream(...args);
+    const haken = lesen.beiEnde;
+    if (haken) strom.once('end', () => haken(String(args[0])));
+    return strom;
+  }) as typeof echt.createReadStream;
+  return { ...echt, createReadStream };
+});
+
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 const KOPF: Omit<Manifest, 'dateien' | 'datenbankDatei'> = {
   format: 1, erstellt: '2026-10-28T17:03:11.000Z', anlass: 'manuell', appVersion: '0.1.0', schemaVersion: 7, seitengroesse: 4096,
@@ -72,6 +85,38 @@ describe('Archiv', () => {
     expect(readFileSync(join(ziel, 'belege', `${'a'.repeat(64)}.pdf`), 'utf8')).toBe('%PDF-beleg');
     expect(readFileSync(join(ziel, 'agent', 'arbeitsordner', '3', 'x.png'), 'utf8')).toBe('png');
     expect(existsSync(join(ziel, 'manifest.json'))).toBe(false);
+  });
+
+  it('bildet Prüfsumme und Größe aus den Bytes im Archiv, auch wenn sich eine Datei beim Schreiben ändert', async () => {
+    const zip = join(w, 'g.zip');
+    const beleg = join(daten, 'belege', `${'a'.repeat(64)}.pdf`);
+    const dateien = sammleDateien(daten);
+    // Nach dem ersten vollständigen Lesen des Belegs wird er überschrieben: gleiche Größe, anderer Inhalt.
+    let geaendert = false;
+    lesen.beiEnde = (pfad) => {
+      if (pfad !== beleg || geaendert) return;
+      geaendert = true;
+      writeFileSync(beleg, '%PDF-xxxxx');
+    };
+    let m: Manifest;
+    try {
+      m = await schreibeArchiv(zip, { datei: 'buchhaltung.sqlite', quelle: join(daten, 'buchhaltung.sqlite') }, dateien, KOPF);
+    } finally {
+      lesen.beiEnde = null;
+    }
+    expect(geaendert).toBe(true);
+    const ziel = join(w, 'g-ziel');
+    expect(await entpacke(zip, ziel)).toEqual(m);
+    const inhalt = readFileSync(join(ziel, 'belege', `${'a'.repeat(64)}.pdf`));
+    expect(m.dateien.find((d) => d.pfad === `belege/${'a'.repeat(64)}.pdf`)).toEqual({ pfad: `belege/${'a'.repeat(64)}.pdf`, bytes: 10, sha256: sha(inhalt) });
+  });
+
+  it('bricht ab, wenn eine Datei vor dem Lesen verschwindet, und gibt die Zieldatei frei', async () => {
+    const zip = join(w, 'h.zip');
+    const dateien = [...sammleDateien(daten), { pfad: 'exports/weg.txt', quelle: join(daten, 'exports', 'weg.txt') }];
+    await expect(schreibeArchiv(zip, { datei: 'buchhaltung.sqlite', quelle: join(daten, 'buchhaltung.sqlite') }, dateien, KOPF)).rejects.toMatchObject({ code: 'ENOENT' });
+    rmSync(zip);
+    expect(existsSync(zip)).toBe(false);
   });
 
   it('lehnt unbekanntes Format, fehlendes Manifest und unzulässige Pfade ab', async () => {
