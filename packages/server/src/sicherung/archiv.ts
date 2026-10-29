@@ -2,7 +2,7 @@ import { ManifestSchema, type Manifest, type StandKennzahlen } from '@buchhaltun
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { PassThrough, pipeline as pipelineCb, type Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
@@ -106,8 +106,14 @@ function leseStrom(zip: yauzl.ZipFile, e: yauzl.Entry): Promise<Readable> {
   return new Promise((resolve, reject) => {
     zip.openReadStream(e, (err, strom) => {
       if (err || !strom) reject(new ArchivFehler(`Eintrag ${e.fileName} nicht lesbar: ${err?.message ?? 'unbekannt'}`));
-      // Der Strom von yauzl für ungepackte Einträge liefert über `for await` nichts (der Iterator hängt); über einen PassThrough funktioniert es.
-      else resolve(pipelineCb(strom, new PassThrough(), () => {}));
+      else {
+        // Der Strom von yauzl für ungepackte Einträge liefert über `for await` nichts (der Iterator hängt); über einen PassThrough funktioniert es.
+        // Fehler der Quelle (zlib, Byte-Zählung) sind Archivfehler; Fehler auf der Zielseite bleiben unberührt.
+        const durch = new PassThrough();
+        strom.on('error', (fehler: Error) => durch.destroy(fehler instanceof AppFehler ? fehler : new ArchivFehler(`Archiv beschädigt: ${fehler.message}`)));
+        strom.pipe(durch);
+        resolve(durch);
+      }
     });
   });
 }

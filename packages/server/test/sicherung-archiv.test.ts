@@ -98,6 +98,22 @@ describe('Archiv', () => {
     await expect(entpacke(zip, join(w, 'z4'))).rejects.toThrow('Unzulässiger Eintrag belege/b.pdf');
   });
 
+  it('meldet beschädigte Archivdaten als ArchivFehler statt als allgemeinen Fehler', async () => {
+    const zip = join(w, 'k.zip');
+    writeFileSync(join(daten, 'buchhaltung.sqlite'), 'db-inhalt '.repeat(500));
+    await schreibeArchiv(zip, { datei: 'buchhaltung.sqlite', quelle: join(daten, 'buchhaltung.sqlite') }, sammleDateien(daten), KOPF);
+    const roh = readFileSync(zip);
+    // Der DB-Eintrag steht zuerst und ist deflate-komprimiert; sein Datenbereich beginnt hinter lokalem Header, Name und Extra-Feld.
+    expect(roh.readUInt32LE(0)).toBe(0x04034b50);
+    expect(roh.readUInt16LE(8)).toBe(8);
+    const datenStart = 30 + roh.readUInt16LE(26) + roh.readUInt16LE(28);
+    roh[datenStart] = 0xff; // BTYPE=11 ist im Deflate-Strom ungültig
+    writeFileSync(zip, roh);
+    const fehler = await entpacke(zip, join(w, 'k-ziel')).catch((e: unknown) => e);
+    expect(fehler).toBeInstanceOf(ArchivFehler);
+    expect((fehler as ArchivFehler).message).toContain('Archiv beschädigt');
+  });
+
   it('schreibt bei ../-Einträgen nichts außerhalb des Ziels (Zip-Slip)', async () => {
     const zip = join(w, 'd.zip');
     // Gleich lange Namen, damit sich die Rohbytes von Hand ersetzen lassen.
