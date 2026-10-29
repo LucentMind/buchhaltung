@@ -119,6 +119,35 @@ describe('Wiederherstellen', () => {
     await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN', status: 404 });
   });
 
+  it('hebt Entsperrungen nach dem Wiederherstellen und nach einem Rückfall auf, sonst nicht', async () => {
+    const s = dienst(u);
+    const aufheben = vi.spyOn(u.app.dienste.jahre, 'alleEntsperrungenAufheben');
+    const echt = s.einspielen;
+    // Fehlschlag ohne Änderung: kein Rückfall, nichts aufzuheben.
+    const v1 = await s.vorbereitenAusZiel(archiv);
+    mkdirSync(join(u.datenOrdner, '.wiederherstellung', v1.id, 'alt'));
+    await expect(s.ausfuehren(v1.id, '28.10.2026')).rejects.toMatchObject({ code: 'WIEDERHERSTELLUNG_FEHLGESCHLAGEN' });
+    expect(aufheben).not.toHaveBeenCalled();
+    // Fehlschlag mit Rückfall.
+    let erster = true;
+    s.einspielen = async (k: Einspielen, neu: string, dbDatei: string, alt: string) => {
+      if (erster) {
+        erster = false;
+        throw new Error('kaputt');
+      }
+      return echt(k, neu, dbDatei, alt);
+    };
+    const v2 = await s.vorbereitenAusZiel(archiv);
+    await expect(s.ausfuehren(v2.id, '28.10.2026')).rejects.toThrow('der vorherige Stand ist wieder eingespielt');
+    expect(aufheben).toHaveBeenCalledTimes(1);
+    // Erfolg.
+    s.einspielen = echt;
+    u.uhr.ms += 1000;
+    const v3 = await s.vorbereitenAusZiel(archiv);
+    await s.ausfuehren(v3.id, '28.10.2026');
+    expect(aufheben).toHaveBeenCalledTimes(2);
+  });
+
   it('meldet Erfolg, auch wenn das Aufräumen des Vorbereitungsordners scheitert', async () => {
     const s = dienst(u);
     s.ordnerLoeschen = () => { throw new Error('EBUSY'); };

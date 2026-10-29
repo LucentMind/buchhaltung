@@ -88,7 +88,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const agent = new Unterhaltungen(opt.db, dienste, new AgentSpeicher(opt.db), opt.laufzeitFabrik ?? echteLaufzeit, join(opt.datenOrdner ?? process.cwd(), 'agent', 'arbeitsordner'));
   dienste.agent = agent;
   dienste.sicherung = opt.datenOrdner
-    ? new Datensicherung({ db: opt.db, datenOrdner: opt.datenOrdner, dbPfad: opt.dbPfad ?? null, dbDatei: opt.dbPfad ? basename(opt.dbPfad) : DB_DATEI, jetzt: dienste.jetzt, beendeAssistent: () => agent.beendeAlle() })
+    ? new Datensicherung({ db: opt.db, datenOrdner: opt.datenOrdner, dbPfad: opt.dbPfad ?? null, dbDatei: opt.dbPfad ? basename(opt.dbPfad) : DB_DATEI, jetzt: dienste.jetzt, beendeAssistent: () => agent.beendeAlle(), nachEinspielen: () => jahre.alleEntsperrungenAufheben() })
     : null;
   app.decorate('dienste', dienste);
   app.addHook('onClose', async () => {

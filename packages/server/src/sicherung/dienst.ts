@@ -28,6 +28,8 @@ export interface DatensicherungOptionen {
   jetzt: () => number;
   /** Beendet laufende Assistenten-Sitzungen vor dem Wiederherstellen. */
   beendeAssistent: () => void;
+  /** Nach einem eingespielten Stand (Wiederherstellung oder Rückfall), z. B. Entsperrungen der Jahre aufheben. */
+  nachEinspielen: () => void;
 }
 
 /** Liegt `innen` in `aussen` oder ist es derselbe Ordner? */
@@ -485,6 +487,7 @@ export class Datensicherung {
           const rueck = join(v.ordner, `rueckfall-${randomBytes(4).toString('hex')}`);
           const m = await entpacke(join(this.opt.datenOrdner, ...sicher.split('/')), join(rueck, 'neu'));
           await this.einspielen(einspielen, join(rueck, 'neu'), m.datenbankDatei, join(rueck, 'alt'));
+          this.opt.nachEinspielen();
         } catch (fehler2) {
           wartungHalten = true;
           const nachricht = `Wiederherstellung fehlgeschlagen (${(fehler as Error).message}${rueckgaengigTexte(fehler)}) und Rückfall fehlgeschlagen (${(fehler2 as Error).message}${rueckgaengigTexte(fehler2)}). Daten ggf. in .wiederherstellung/${id}. Server stoppen und nach README „Notweg“ aus ${sicher} wiederherstellen.`;
@@ -496,6 +499,7 @@ export class Datensicherung {
       }
       this.vorbereitungen.delete(id);
       this.pruefung = null;
+      this.opt.nachEinspielen();
       const jetzt = this.iso();
       this.datei = {
         ...this.datei,
