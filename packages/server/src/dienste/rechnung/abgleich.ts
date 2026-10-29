@@ -18,7 +18,8 @@ export function namePasst(kunde: string, text: string): boolean {
 /** Position der Nummer im normalisierten Text; keine Treffer mitten in einer längeren Nummer. */
 function fundstelle(text: string, nummer: string): number {
   const n = normalisiereNummer(nummer);
-  const m = new RegExp(`${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`).exec(normalisiereNummer(text));
+  const davor = /^\d/.test(n) ? '(?<!\\d)' : '';
+  const m = new RegExp(`${davor}${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`).exec(normalisiereNummer(text));
   return m ? m.index : -1;
 }
 
@@ -43,8 +44,9 @@ export function gleicheAb(z: { betragCent: Cent; text: string; gegenpartei: stri
     const eigene = genannt.filter((p) => p.kundeId === kunde);
     const summe = eigene.reduce((s, p) => s + p.offenCent, 0);
     const name = namePasst(eigene[0]!.kundeName, `${z.gegenpartei} ${z.text}`);
+    const mehrereKunden = genannt.some((p) => p.kundeId !== kunde);
     const gruende = ['Rechnungsnummer im Verwendungszweck', ...(summe === z.betragCent ? ['Betrag gleich'] : []), ...(name ? ['Name passt'] : [])];
-    if (summe === z.betragCent) return { stufe: 'sicher', kundeId: kunde, teile: eigene.map((p) => ({ rechnungId: p.rechnungId, nummer: p.nummer, betragCent: p.offenCent })), gruende };
+    if (summe === z.betragCent && !mehrereKunden) return { stufe: 'sicher', kundeId: kunde, teile: eigene.map((p) => ({ rechnungId: p.rechnungId, nummer: p.nummer, betragCent: p.offenCent })), gruende };
     if (name) return { stufe: 'wahrscheinlich', kundeId: kunde, teile: verteile(z.betragCent, eigene), gruende };
     return null;
   }

@@ -127,12 +127,14 @@ describe('klaerungenMitKontoBuchen', () => {
       zeile({ nr: 1, vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' } }),
       zeile({ nr: 2, moeglichesDuplikat: '2025-02-003', vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' } }),
       zeile({ nr: 3 }),
+      zeile({ nr: 4, vorschlag: { quelle: 'rechnung', vorlageId: null, name: 'Zahlung zu R-00012', gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: { stufe: 'wahrscheinlich', kundeId: 1, teile: [{ rechnungId: 7, nummer: 'R-00012', betragCent: 100 }], gruende: [] } } }),
     ];
     const auswahl: ZeilenAuswahl[] = [
       { nr: 1, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 },
       { nr: 2, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 },
       { nr: 3, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null },
+      { nr: 4, aktion: 'klaerung', gegenkonto: '1400', steuerschluessel: 'KEIN', vorlageId: null },
     ];
-    expect(klaerungenMitKontoBuchen(v, auswahl).map((a) => a.aktion)).toEqual(['buchen', 'klaerung', 'klaerung']);
+    expect(klaerungenMitKontoBuchen(v, auswahl).map((a) => a.aktion)).toEqual(['buchen', 'klaerung', 'klaerung', 'klaerung']);
   });
 });

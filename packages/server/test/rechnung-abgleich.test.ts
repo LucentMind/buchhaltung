@@ -26,6 +26,19 @@ describe('gleicheAb', () => {
     expect(gleicheAb({ betragCent: 154_700, text: 'R-000120', gegenpartei: 'Andere AG' }, [P({})])).toBeNull();
   });
 
+  it('Nummer mit führender Ziffer matcht nicht mitten in einer längeren Nummer', () => {
+    const p = P({ nummer: '2024-001' });
+    expect(gleicheAb({ betragCent: 154_700, text: 'Rechnung 12024001', gegenpartei: 'Andere AG' }, [p])).toBeNull();
+    expect(gleicheAb({ betragCent: 154_700, text: 'Rechnung 2024-001', gegenpartei: 'Kundenfirma GmbH' }, [p])).toMatchObject({ stufe: 'sicher' });
+  });
+
+  it('Sammelzahlung über mehrere Kunden ist nie sicher', () => {
+    const posten = [P({}), P({ rechnungId: 2, kundeId: 2, kundeName: 'Zweitfirma GmbH', nummer: 'R-00013' })];
+    const mitName = gleicheAb({ betragCent: 154_700, text: 'Kundenfirma · R-00012, R-00013', gegenpartei: 'Kundenfirma GmbH' }, posten);
+    expect(mitName).toMatchObject({ stufe: 'wahrscheinlich', kundeId: 1, teile: [{ rechnungId: 1, betragCent: 154_700 }] });
+    expect(gleicheAb({ betragCent: 154_700, text: 'R-00012, R-00013', gegenpartei: 'Andere AG' }, posten)).toBeNull();
+  });
+
   it('Namensvergleich ohne Rechtsform und kurze Wörter', () => {
     expect(namePasst('Kundenfirma GmbH', 'KUNDENFIRMA GMBH & CO KG')).toBe(true);
     expect(namePasst('Muster Software GmbH', 'Muster Holding')).toBe(false);
@@ -50,6 +63,15 @@ describe('Bank-Import mit Rechnungszahlung', () => {
       const ueb = await ctx.app.inject({ method: 'POST', url: '/api/bankimport/uebernehmen', payload: { profilId: profil.id, zeilen: [{ datum: '2026-11-10', betragCent: 154_700, text: zeile.text, gegenkonto: '1400', steuerschluessel: 'KEIN', aktion: 'buchen', kundeId: 1, rechnungen: [{ rechnungId: r.id, betragCent: 154_700 }] }] } });
       expect(ueb.statusCode, ueb.body).toBe(200);
       expect((await ctx.app.inject({ method: 'GET', url: `/api/rechnungen/${r.id}` })).json()).toMatchObject({ offenCent: 0, zahlstatus: 'bezahlt' });
+
+      const zweite = await ctx.app.inject({
+        method: 'POST', url: `/api/bankimport/vorschau?profilId=${profil.id}`,
+        payload: Buffer.concat([Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="datei"; filename="k.csv"\r\nContent-Type: text/csv\r\n\r\n`), Buffer.from(csv), Buffer.from(`\r\n--${g}--\r\n`)]),
+        headers: { 'content-type': `multipart/form-data; boundary=${g}` },
+      });
+      const erneut = zweite.json()[0];
+      expect(erneut.duplikat).toBe(true);
+      expect(erneut.vorschlag?.rechnung).toBeUndefined();
     } finally {
       await ctx.aufraeumen();
     }

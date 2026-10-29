@@ -40,7 +40,8 @@ export function hinweisText(z: VorschauZeile): string {
 export function klaerungenMitKontoBuchen(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[]): ZeilenAuswahl[] {
   return auswahl.map((a) => {
     if (a.aktion !== 'klaerung' || !a.gegenkonto) return a;
-    if (vorschau.find((z) => z.nr === a.nr)?.moeglichesDuplikat) return a;
+    const z = vorschau.find((x) => x.nr === a.nr);
+    if (z?.moeglichesDuplikat || z?.vorschlag?.rechnung?.stufe === 'wahrscheinlich') return a;
     return { ...a, aktion: 'buchen' };
   });
 }
