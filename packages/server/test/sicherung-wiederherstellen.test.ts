@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,6 +98,25 @@ describe('Wiederherstellen', () => {
     expect(s.wartung).toBe(false);
     expect(existsSync(join(u.datenOrdner, '.wiederherstellung', v.id))).toBe(true);
     expect(anzahlBuchungen(u.db)).toBe(2);
+  });
+
+  it('spielt keinen Rückfall ein, wenn das Einspielen nachweislich nichts geändert hat', async () => {
+    const s = dienst(u);
+    const echt = s.einspielen;
+    const einspielen = vi.fn(echt);
+    s.einspielen = einspielen;
+    const v = await s.vorbereitenAusZiel(archiv);
+    // Ein vorhandener Ablageordner lässt spieleEin vor jeder Änderung abbrechen.
+    mkdirSync(join(u.datenOrdner, '.wiederherstellung', v.id, 'alt'));
+    const fehler = await s.ausfuehren(v.id, '28.10.2026').catch((e: unknown) => e);
+    expect(fehler).toMatchObject({ code: 'WIEDERHERSTELLUNG_FEHLGESCHLAGEN', status: 500 });
+    expect((fehler as Error).message).toMatch(/existiert bereits.*es wurde nichts geändert/);
+    expect((fehler as Error).message).not.toMatch(/wieder eingespielt/);
+    expect(einspielen).toHaveBeenCalledTimes(1);
+    expect(s.wartung).toBe(false);
+    expect(anzahlBuchungen(u.db)).toBe(2);
+    expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(true);
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'NICHT_GEFUNDEN', status: 404 });
   });
 
   it('meldet Erfolg, auch wenn das Aufräumen des Vorbereitungsordners scheitert', async () => {

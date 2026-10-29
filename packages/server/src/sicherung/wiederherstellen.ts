@@ -2,7 +2,7 @@ import type { Manifest, SicherungBefund } from '@buchhaltung/shared';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { setTimeout as warte } from 'node:timers/promises';
+import { setTimeout as pause } from 'node:timers/promises';
 import { hoechsteMigration, migrate, type Db } from '../db/connect';
 import { seed } from '../db/seed';
 import { BESTANDTEILE, leseKennzahlen } from './archiv';
@@ -38,19 +38,32 @@ export function pruefeEntpackt(neu: string, manifest: Manifest, live: Db): { bef
 }
 
 const SPERRCODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const MAX_PAUSE_MS = 2000;
 
-/** Umbenennen mit Wiederholung: unter Windows sperrt eine geöffnete Datei ihren Ordner kurzzeitig. */
-export async function umbenennen(von: string, nach: string, opt: { versuche?: number; pauseMs?: number; rename?: (von: string, nach: string) => void } = {}): Promise<void> {
-  const { versuche = 5, pauseMs = 200, rename = renameSync } = opt;
-  for (let i = 1; ; i++) {
+/**
+ * Umbenennen mit Wiederholung: unter Windows sperrt eine geöffnete Datei (Virenscanner, Indexdienst) ihren Ordner
+ * kurzzeitig. Standard: 8 Versuche, Pause ab 100 ms verdoppelnd, höchstens 2 s, zusammen gut 7 s.
+ */
+export async function umbenennen(
+  von: string,
+  nach: string,
+  opt: { versuche?: number; pauseMs?: number; rename?: (von: string, nach: string) => void; warte?: (ms: number) => Promise<unknown> } = {},
+): Promise<void> {
+  const { versuche = 8, pauseMs = 100, rename = renameSync, warte = pause } = opt;
+  for (let i = 1, ms = pauseMs; ; i++, ms = Math.min(ms * 2, MAX_PAUSE_MS)) {
     try {
       rename(von, nach);
       return;
     } catch (e) {
       if (i >= versuche || !SPERRCODES.has((e as NodeJS.ErrnoException).code ?? '')) throw e;
-      await warte(pauseMs);
+      await warte(ms);
     }
   }
+}
+
+/** Markiert einen Fehler, bei dem nachweislich nichts geändert wurde (Eigenschaft `nichtsGeaendert`). */
+function unveraendert(e: unknown): Error {
+  return Object.assign(e instanceof Error ? e : new Error(String(e)), { nichtsGeaendert: true });
 }
 
 export interface Einspielen {
@@ -79,12 +92,19 @@ export interface RueckgaengigFehler {
  * die offene Verbindung sieht danach den neuen Inhalt. Zum Schluss migrate und seed. Die Archiv-DB wird vor dem
  * Tausch geöffnet, damit eine unbrauchbare Datei vor jeder Änderung auffällt. Scheitert die DB-Kopie oder die
  * Migration, tauscht diese Funktion nicht zurück: Das übernimmt der Aufrufer mit der Sicherheitssicherung.
+ * Fehler, bei denen nachweislich nichts geändert wurde (Ablageordner vorhanden, Archiv-DB nicht lesbar, Tausch
+ * vollständig zurückgetauscht), tragen `nichtsGeaendert: true`; dann braucht es keinen Rückfall.
  */
 export async function spieleEin(k: Einspielen, neu: string, dbDatei: string, alt: string): Promise<void> {
-  if (existsSync(alt)) throw new Error(`Der Ablageordner ${alt} existiert bereits; es wurde nichts geändert.`);
+  if (existsSync(alt)) throw unveraendert(new Error(`Der Ablageordner ${alt} existiert bereits`));
   const opt = { pauseMs: k.pauseMs, rename: k.rename };
   const pfade = (b: string) => ({ ziel: join(k.datenOrdner, ...b.split('/')), quelle: join(neu, ...b.split('/')), ablage: join(alt, ...b.split('/')) });
-  const quelleDb = new Database(join(neu, dbDatei), { readonly: true });
+  let quelleDb: Database.Database;
+  try {
+    quelleDb = new Database(join(neu, dbDatei), { readonly: true });
+  } catch (e) {
+    throw unveraendert(e);
+  }
   try {
     // Je Bestandteil: was in diesem Lauf tatsächlich verschoben wurde.
     const stand = new Map<string, { abgelegt: boolean; eingesetzt: boolean }>();
@@ -114,7 +134,9 @@ export async function spieleEin(k: Einspielen, neu: string, dbDatei: string, alt
           offen.push({ bestandteil: b, fehler: re, text: `${b} konnte nicht zurückgetauscht werden (${(re as Error).message}); der Stand liegt noch in ${ablage} bzw. ${quelle}.` });
         }
       }
-      if (offen.length > 0 && e instanceof Error) Object.assign(e, { rueckgaengigFehler: offen });
+      // Alles zurückgetauscht und die DB noch nicht angefasst: Es wurde nichts geändert.
+      if (offen.length === 0) throw unveraendert(e);
+      if (e instanceof Error) Object.assign(e, { rueckgaengigFehler: offen });
       throw e;
     }
     await quelleDb.backup(k.dbPfad);

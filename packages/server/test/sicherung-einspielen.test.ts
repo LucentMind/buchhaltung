@@ -35,7 +35,25 @@ describe('umbenennen', () => {
     await expect(umbenennen('a', 'b', { pauseMs: 1, rename: fehlt })).rejects.toThrow('fehlt');
     expect(fehlt).toHaveBeenCalledTimes(1);
   });
+
+  it('versucht es standardmäßig achtmal mit wachsender Pause', async () => {
+    const gesperrt = Object.assign(new Error('gesperrt'), { code: 'EPERM' });
+    let n = 0;
+    const rename = vi.fn(() => { if (++n < 8) throw gesperrt; });
+    const pausen: number[] = [];
+    const warte = async (ms: number) => { pausen.push(ms); };
+    await umbenennen('a', 'b', { rename, warte });
+    expect(rename).toHaveBeenCalledTimes(8);
+    // 100 ms verdoppelnd, gedeckelt bei 2 s: zusammen gut 7 s.
+    expect(pausen).toEqual([100, 200, 400, 800, 1600, 2000, 2000]);
+    const immer = vi.fn(() => { throw gesperrt; });
+    await expect(umbenennen('a', 'b', { pauseMs: 1, rename: immer })).rejects.toThrow('gesperrt');
+    expect(immer).toHaveBeenCalledTimes(8);
+  });
 });
+
+/** Liest die Markierung, dass ein gescheitertes Einspielen nachweislich nichts geändert hat. */
+const nichtsGeaendert = (e: unknown): boolean => (e as { nichtsGeaendert?: boolean }).nichtsGeaendert === true;
 
 describe('pruefeEntpackt', () => {
   it('sperrt bei neuerer Schema-Version, abweichender Seitengröße und beschädigter DB', async () => {
@@ -104,7 +122,9 @@ describe('spieleEin', () => {
       if (von === join(neu, 'exports')) throw Object.assign(new Error('gesperrt'), { code: 'EBUSY' });
       renameSync(von, nach);
     };
-    await expect(spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, pauseMs: 1, rename }, neu, manifest.datenbankDatei, join(u.wurzel, 'alt'))).rejects.toThrow('gesperrt');
+    const fehler = await spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, pauseMs: 1, rename }, neu, manifest.datenbankDatei, join(u.wurzel, 'alt')).catch((e: unknown) => e);
+    expect(fehler).toMatchObject({ message: 'gesperrt' });
+    expect(nichtsGeaendert(fehler)).toBe(true);
     expect(anzahlBuchungen(u.db)).toBe(2);
     expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(true);
     expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(1);
@@ -120,7 +140,9 @@ describe('spieleEin', () => {
     mkdirSync(join(alt, 'exports'), { recursive: true });
     writeFileSync(join(alt, 'exports', 'alt.txt'), 'alt');
     const rename = vi.fn();
-    await expect(spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, rename }, neu, manifest.datenbankDatei, alt)).rejects.toThrow(/existiert bereits/);
+    const fehler = await spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, rename }, neu, manifest.datenbankDatei, alt).catch((e: unknown) => e);
+    expect((fehler as Error).message).toMatch(/existiert bereits/);
+    expect(nichtsGeaendert(fehler)).toBe(true);
     expect(rename).not.toHaveBeenCalled();
     expect(anzahlBuchungen(u.db)).toBe(2);
     expect(existsSync(join(u.datenOrdner, 'exports', 'neu.txt'))).toBe(true);
@@ -148,6 +170,7 @@ describe('spieleEin', () => {
     }
     if (!fehler) throw new Error('spieleEin hätte werfen müssen');
     expect(fehler.message).toBe('gesperrt');
+    expect(nichtsGeaendert(fehler)).toBe(false);
     expect(fehler.rueckgaengigFehler?.map((f) => f.bestandteil)).toEqual(['exports']);
     expect(fehler.rueckgaengigFehler?.[0]?.text).toContain(join(alt, 'exports'));
     // exports blieb in alt, belege ist zurückgetauscht.
@@ -155,5 +178,21 @@ describe('spieleEin', () => {
     expect(readdirSync(join(u.datenOrdner, 'belege'))).toHaveLength(1);
     expect(existsSync(join(neu, 'belege'))).toBe(true);
     expect(anzahlBuchungen(u.db)).toBe(2);
+  });
+
+  it('markiert eine nicht lesbare Archiv-DB als „nichts geändert“', async () => {
+    const { neu } = await gesichertUndEntpackt();
+    const rename = vi.fn();
+    const fehler = await spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: u.dbPfad, rename }, neu, 'fehlt.sqlite', join(u.wurzel, 'alt')).catch((e: unknown) => e);
+    expect(fehler).toBeInstanceOf(Error);
+    expect(nichtsGeaendert(fehler)).toBe(true);
+    expect(rename).not.toHaveBeenCalled();
+  });
+
+  it('markiert einen Fehler nach dem Tausch (DB-Kopie) nicht als „nichts geändert“', async () => {
+    const { neu, manifest } = await gesichertUndEntpackt();
+    const fehler = await spieleEin({ db: u.db, datenOrdner: u.datenOrdner, dbPfad: join(u.wurzel, 'gibt-es-nicht', 'x.sqlite') }, neu, manifest.datenbankDatei, join(u.wurzel, 'alt')).catch((e: unknown) => e);
+    expect(fehler).toBeInstanceOf(Error);
+    expect(nichtsGeaendert(fehler)).toBe(false);
   });
 });

@@ -432,7 +432,8 @@ export class Datensicherung {
 
   /**
    * Wartungsmodus, laufende Sicherung abwarten, Assistent beenden, Sicherheitssicherung, einspielen. Scheitert das
-   * Einspielen, wird die Sicherheitssicherung eingespielt; scheitert auch das, bleibt der Wartungsmodus an.
+   * Einspielen, wird die Sicherheitssicherung eingespielt (außer es wurde nachweislich nichts geändert); scheitert
+   * auch das, bleibt der Wartungsmodus an.
    */
   async ausfuehren(id: string, bestaetigung: string): Promise<SicherungStatus> {
     const v = this.vorbereitungen.get(id);
@@ -458,6 +459,10 @@ export class Datensicherung {
       } catch (fehler) {
         // Der Ordner bleibt liegen (kann noch Daten enthalten), die Vorbereitung gilt aber als verbraucht: neu vorbereiten.
         this.vorbereitungen.delete(id);
+        // Nachweislich nichts geändert: kein Rückfall nötig (er wäre selbst ein Risiko).
+        if ((fehler as { nichtsGeaendert?: boolean }).nichtsGeaendert) {
+          throw new AppFehler('WIEDERHERSTELLUNG_FEHLGESCHLAGEN', `Wiederherstellung fehlgeschlagen (${(fehler as Error).message}); es wurde nichts geändert.`, 500);
+        }
         try {
           const rueck = join(v.ordner, `rueckfall-${randomBytes(4).toString('hex')}`);
           const m = await entpacke(join(this.opt.datenOrdner, ...sicher.split('/')), join(rueck, 'neu'));
