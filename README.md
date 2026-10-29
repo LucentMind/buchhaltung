@@ -36,8 +36,38 @@ pnpm start          # baut die Oberfläche und startet http://127.0.0.1:3737
 
 Beim ersten Start sind die Stammdaten leer; unter „Einstellungen → Firma und Steuern“ Firma, Anschrift, Register,
 Bundesland und Steuernummer eintragen. Daten liegen in `./data/` (anders: Umgebungsvariable `BUCHHALTUNG_DATA`).
-Backup = Ordner kopieren. Bei jedem Start wird `buchhaltung.sqlite.bak-<Zeitstempel>` geschrieben; die neuesten 10
-bleiben erhalten.
+Bei jedem Start wird `buchhaltung.sqlite.bak-<Zeitstempel>` geschrieben; die neuesten 10 bleiben erhalten. Das schützt
+nur vor fehlerhaften Migrationen; für eine Sicherung außerhalb des Rechners siehe „Datensicherung“.
+
+## Datensicherung
+
+Unter „Einstellungen → Datensicherung“ einen Zielordner außerhalb des Datenordners eintragen, etwa auf einer externen
+Platte oder in einem von OneDrive/Dropbox synchronisierten Ordner. Die App selbst lädt nichts hoch.
+
+- **Wann:** Der Knopf „Jetzt sichern“ sichert immer. Automatisch gesichert wird beim Beenden des Servers und nach
+  Jahresabschluss, Excel-Import und Bank-Import-Übernahme, jeweils nur, wenn sich seit der letzten Sicherung etwas
+  geändert hat. Liegt die letzte Sicherung mehr als 7 Tage zurück, erscheint ein Hinweis auf der Übersicht.
+- **Beenden:** den Server mit Strg+C beenden; dann wartet er bis zu 20 Sekunden auf die Sicherung. Das Schließen des
+  Konsolenfensters ist nur ein Versuch: Windows beendet den Prozess dann nach wenigen Sekunden, eine längere Sicherung
+  kann dabei abbrechen.
+- **Was:** je Sicherung eine Datei `buchhaltung-JJJJ-MM-TTTHHMMSS.zip` mit Datenbank, `belege/`, `exports/`,
+  `agent/arbeitsordner/` und `manifest.json` (Prüfsummen, Jahre, Buchungszahlen). Nicht enthalten sind die
+  SDK-Transkripte des Assistenten unter `~/.claude/projects/`; ohne sie startet der Assistent nach einer
+  Wiederherstellung eine frische Sitzung, der sichtbare Verlauf bleibt.
+- **Aufbewahrung im Ziel:** die 10 neuesten, je Monat der letzten 12 Monate die letzte und je Jahr die letzte für immer.
+  Andere Dateien im Zielordner bleiben unberührt.
+- **Prüfen:** „Daten prüfen“ kontrolliert Datenbank und Belegdateien; jede Sicherung lässt sich in der Liste prüfen,
+  ohne sie wiederherzustellen.
+- **Wiederherstellen:** in der Liste „Wiederherstellen …“ oder ein Archiv hochladen; die Vorschau stellt Jahre und
+  Buchungszahlen gegenüber, zur Bestätigung das Datum der Sicherung eintippen. Ein Neustart ist nicht nötig.
+- **Sicherheitssicherung:** Vor dem Wiederherstellen und vor einem Excel-Import mit „ersetzen“ legt die App eine
+  Sicherheitssicherung im Datenordner unter `sicherungen/` an, die nie automatisch gelöscht wird. Ist der Zielordner
+  erreichbar, liegt zusätzlich eine Kopie dort.
+
+**Notweg ohne App** (wenn der Server etwa wegen einer beschädigten Datenbank nicht mehr startet): Server stoppen, im
+Datenordner `buchhaltung.sqlite`, `buchhaltung.sqlite-wal`, `buchhaltung.sqlite-shm` sowie die Ordner `belege/`,
+`exports/` und `agent/arbeitsordner/` beiseitelegen, das Archiv in den Datenordner entpacken, `manifest.json` löschen.
+Heißt die Datenbank im Archiv anders (ältere Stände), sie in `buchhaltung.sqlite` umbenennen. Dann `pnpm start`.
 
 ## Entwicklung
 

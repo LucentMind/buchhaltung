@@ -1,6 +1,7 @@
-import { formatEuro, type Geschaeftsjahr, type GeschaeftsjahrStatus } from '@buchhaltung/shared';
+import { formatEuro, type Geschaeftsjahr, type GeschaeftsjahrStatus, type SicherungStatus } from '@buchhaltung/shared';
 import type { FristEintrag, Kontenblatt, Pruefung, SaldenlisteZeile } from '../api/hooks';
 import { datumDe, fristStatus, MONATE, MONATE_LANG, tageZwischen, zahl } from './anzeige';
+import { tagDe } from './sicherung/sicherungHelfer';
 import type { LinienPunkt } from './diagramme/Linienverlauf';
 import type { RangEintrag } from './diagramme/Rangbalken';
 import type { ZeitPunkt } from './diagramme/Zeitleiste';
@@ -33,7 +34,7 @@ export function aufwandNachKonto(liste: SaldenlisteZeile[], max = 5): RangEintra
   return oben;
 }
 
-export interface Aufgabe { schluessel: string; ton: 'fehler' | 'warnung'; marke: string; text: string; nebentext?: string; ziel: string; zielText: string }
+export interface Aufgabe { schluessel: string; ton: 'fehler' | 'warnung'; marke: string; text: string; nebentext?: string; ziel: string; zielText: string; knopf?: 'sichern' }
 
 const jeDatum = (fristen: FristEintrag[]) => {
   const karte = new Map<string, FristEintrag[]>();
@@ -58,6 +59,31 @@ export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute }: { f
   const ohneBeleg = pruefungen.filter((p) => p.code === 'BELEG_FEHLT').length;
   if (ohneBeleg > 0) {
     aufgaben.push({ schluessel: 'belege', ton: 'warnung', marke: ohneBeleg === 1 ? '1 Hinweis' : `${ohneBeleg} Hinweise`, text: ohneBeleg === 1 ? '1 Buchung ohne Beleg' : `${ohneBeleg} Buchungen ohne Beleg`, ziel: '/buchen?ohneBeleg=1', zielText: 'Belege zuordnen' });
+  }
+  return aufgaben;
+}
+
+const WOCHE_MS = 7 * 86_400_000;
+
+/** Hinweise zur Datensicherung, nur bei Handlungsbedarf. */
+export function sicherungsAufgaben(s: SicherungStatus | undefined, jetztMs: number): Aufgabe[] {
+  if (!s) return [];
+  const ziel = '/einstellungen?bereich=sicherung';
+  const aufgaben: Aufgabe[] = [];
+  if (!s.zielordner) {
+    aufgaben.push({ schluessel: 'sicherung-ziel', ton: 'warnung', marke: 'Sicherung', text: 'Datensicherung einrichten: noch kein Zielordner', ziel, zielText: 'Einrichten' });
+  } else if (s.letzterFehler) {
+    aufgaben.push({ schluessel: 'sicherung-fehler', ton: 'fehler', marke: 'Sicherung', text: `Sicherung fehlgeschlagen: ${s.letzterFehler.nachricht}`, ziel, zielText: 'Zur Datensicherung', knopf: 'sichern' });
+  } else {
+    const letzte = s.letzteSicherung;
+    const geaendert = s.letzteAenderung !== null && (letzte === null || s.letzteAenderung > letzte.zeitpunkt);
+    const alt = letzte === null || jetztMs - Date.parse(letzte.zeitpunkt) > WOCHE_MS;
+    if (geaendert && alt) {
+      aufgaben.push({ schluessel: 'sicherung-alt', ton: 'warnung', marke: 'Sicherung', text: letzte ? `Letzte Sicherung vom ${tagDe(letzte.zeitpunkt)}` : 'Noch keine Sicherung', nebentext: 'seitdem geändert', ziel, zielText: 'Zur Datensicherung', knopf: 'sichern' });
+    }
+  }
+  if (s.pruefung?.befunde.some((b) => b.schwere === 'fehler')) {
+    aufgaben.push({ schluessel: 'sicherung-pruefung', ton: 'fehler', marke: 'Datenprüfung', text: 'Datenprüfung meldet Fehler', ziel, zielText: 'Befunde ansehen' });
   }
   return aufgaben;
 }

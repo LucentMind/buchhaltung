@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useAnpassungsvorschlag, useEinstellungen, useGeschaeftsjahre, useKonten, useStammdaten, useVorlagen } from '../api/hooks';
 import { AssistentEinstellungen } from '../komponenten/agent/AssistentEinstellungen';
+import { Datensicherung } from '../komponenten/sicherung/Datensicherung';
 import { datumDe } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
 import { StammdatenFormular } from '../komponenten/StammdatenFormular';
@@ -16,7 +17,7 @@ import { VorlagenVerwaltung } from '../komponenten/VorlagenVerwaltung';
 import { useJahr } from '../kontext/JahrKontext';
 import { useMitSperrpruefung } from '../kontext/SperrKontext';
 
-const BEREICHE = [['firma', 'Firma und Steuern'], ['ebilanz', 'E-Bilanz-Zuordnung'], ['vorlagen', 'Vorlagen'], ['assistent', 'Assistent'], ['import', 'Import und Migration']] as const;
+const BEREICHE = [['firma', 'Firma und Steuern'], ['ebilanz', 'E-Bilanz-Zuordnung'], ['vorlagen', 'Vorlagen'], ['assistent', 'Assistent'], ['sicherung', 'Datensicherung'], ['import', 'Import und Migration']] as const;
 type Bereich = (typeof BEREICHE)[number][0];
 const istBereich = (w: string | null): w is Bereich => BEREICHE.some(([b]) => b === w);
 
@@ -123,6 +124,7 @@ export function Einstellungen() {
             </section>
           )}
           {bereich === 'vorlagen' && <VorlagenVerwaltung konten={konten} vorlagen={vorlagen} onSpeichern={vorlageSpeichern} onLoeschen={vorlageLoeschen} />}
+          {bereich === 'sicherung' && <Datensicherung />}
           {bereich === 'import' && (
             <>
               <section className="karte gefahr-karte">

@@ -9,7 +9,7 @@ import type { Geschaeftsjahre } from './geschaeftsjahre';
 import { schreibeProtokoll } from './protokoll';
 
 export const BELEG_MAX_BYTES = 20 * 1024 * 1024;
-const ENDUNG: Record<BelegMime, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' };
+export const BELEG_ENDUNG: Record<BelegMime, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' };
 
 /** Dateityp an der Signatur erkennen, nicht an Endung oder Content-Type des Browsers. */
 export function erkenneMime(daten: Buffer): BelegMime | null {
@@ -85,7 +85,7 @@ export class Belege {
     if (this.db.prepare('SELECT 1 FROM beleg WHERE buchung_id = ? AND sha256 = ?').get(buchungId, sha256)) {
       throw new ValidierungsFehler('Dieser Beleg hängt bereits an der Buchung');
     }
-    const pfad = join(this.belegOrdner(), `${sha256}.${ENDUNG[mime]}`);
+    const pfad = join(this.belegOrdner(), `${sha256}.${BELEG_ENDUNG[mime]}`);
     if (!existsSync(pfad)) {
       // Atomar ablegen: erst unter temporärem Namen schreiben, dann umbenennen.
       const temp = `${pfad}.tmp-${randomBytes(6).toString('hex')}`;
@@ -98,7 +98,7 @@ export class Belege {
       }
     }
     const vorher = this.liste(buchungId);
-    const name = dateiname.replace(/[\\/]/g, '_').slice(0, 200) || `beleg.${ENDUNG[mime]}`;
+    const name = dateiname.replace(/[\\/]/g, '_').slice(0, 200) || `beleg.${BELEG_ENDUNG[mime]}`;
     try {
       this.db.transaction(() => {
         this.db.prepare('INSERT INTO beleg (buchung_id, sha256, dateiname_original, mime, groesse_bytes) VALUES (?, ?, ?, ?, ?)').run(buchungId, sha256, name, mime, daten.length);
@@ -134,7 +134,7 @@ export class Belege {
     if (!/^[0-9a-f]{64}$/.test(sha256)) throw new NichtGefundenFehler(`Beleg ${sha256}`);
     const r = this.db.prepare('SELECT * FROM beleg WHERE sha256 = ? ORDER BY id LIMIT 1').get(sha256) as Row | undefined;
     if (!r) throw new NichtGefundenFehler(`Beleg ${sha256}`);
-    const pfad = join(this.belegOrdner(), `${sha256}.${ENDUNG[r.mime]}`);
+    const pfad = join(this.belegOrdner(), `${sha256}.${BELEG_ENDUNG[r.mime]}`);
     if (!existsSync(pfad)) throw new NichtGefundenFehler(`Belegdatei ${sha256}`);
     return { pfad, mime: r.mime, dateiname: r.dateiname_original };
   }

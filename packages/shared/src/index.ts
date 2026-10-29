@@ -16,3 +16,4 @@ export * from './elster/index';
 export * from './fristen';
 export * from './ustva/index';
 export * from './agent';
+export * from './sicherung';

@@ -27,4 +27,11 @@ describe('Einstellungen', () => {
     render(huelle(<Einstellungen />, { pfad: '/einstellungen' }));
     expect(screen.getByRole('link', { name: 'Firma und Steuern' }).getAttribute('aria-current')).toBe('page');
   });
+
+  it('bietet den Bereich Datensicherung an', async () => {
+    stubApi({ '/stammdaten': null, '/einstellungen': null, '/geschaeftsjahre': [], '/konten': [], '/vorlagen': [], '/migration/anpassungsvorschlag': null, '/sicherung/status': { zielordner: null, zielErreichbar: false, letzteSicherung: null, letzterFehler: null, letzteAenderung: null, laeuft: false, wartung: false, pruefung: null, wiederherstellungen: [] } });
+    render(huelle(<Einstellungen />, { pfad: '/einstellungen?bereich=sicherung' }));
+    expect(screen.getByRole('link', { name: 'Datensicherung' }).getAttribute('aria-current')).toBe('page');
+    expect(await screen.findByRole('heading', { name: 'Zielordner' })).toBeTruthy();
+  });
 });

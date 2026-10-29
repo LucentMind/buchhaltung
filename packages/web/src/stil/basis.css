@@ -68,7 +68,7 @@ form.maske.einspaltig { grid-template-columns: 1fr; border: 0; padding: 0; margi
 
 /* Dialog */
 .dialog-hintergrund { position: fixed; inset: 0; background: var(--abdeckung); display: flex; align-items: center; justify-content: center; z-index: 50; }
-.dialog { background: var(--flaeche); border-radius: var(--radius-gross); padding: 24px; max-width: 560px; width: calc(100% - 32px); box-shadow: var(--schatten-pop); }
+.dialog { background: var(--flaeche); border-radius: var(--radius-gross); padding: 24px; max-width: 560px; width: calc(100% - 32px); box-shadow: var(--schatten-pop); max-height: calc(100vh - 32px); overflow-y: auto; }
 .dialog h2 { margin-bottom: 8px; }
 .dialog ul { padding-left: 1.2rem; }
 .dialog label { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 0.9rem; }

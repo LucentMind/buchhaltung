@@ -1,13 +1,15 @@
+import type { SicherungAnlass } from '@buchhaltung/shared';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { ZodError } from 'zod';
 import { AgentSpeicher } from './agent/speicher';
 import { echteLaufzeit, type LaufzeitFabrik } from './agent/laufzeit';
 import { Unterhaltungen } from './agent/unterhaltungen';
 import type { Db } from './db/connect';
+import { DB_DATEI } from './db/datei';
 import { Abschluss } from './dienste/abschluss';
 import { Anlagen } from './dienste/anlagen';
 import { Bankimport } from './dienste/bankimport';
@@ -15,6 +17,7 @@ import { Belege } from './dienste/belege';
 import { Buchungen } from './dienste/buchungen';
 import { Geschaeftsjahre } from './dienste/geschaeftsjahre';
 import { AppFehler } from './fehler';
+import { Datensicherung } from './sicherung/dienst';
 import { abschlussRouten } from './routen/abschluss';
 import { agentRouten } from './routen/agent';
 import { stammdatenRouten } from './routen/stammdaten';
@@ -26,6 +29,7 @@ import { exporteRouten } from './routen/exporte';
 import { geschaeftsjahreRouten } from './routen/geschaeftsjahre';
 import { kontenRouten } from './routen/konten';
 import { migrationRouten } from './routen/migration';
+import { sicherungRouten } from './routen/sicherung';
 import { sonstigeRouten } from './routen/sonstiges';
 import { ustvaRouten } from './routen/ustva';
 import { vorlagenRouten } from './routen/vorlagen';
@@ -39,6 +43,8 @@ export interface Dienste {
   abschluss: Abschluss;
   belege: Belege;
   agent: Unterhaltungen;
+  /** Datensicherung; null ohne Datenordner (nur in Tests). */
+  sicherung: Datensicherung | null;
   datenOrdner: string | null;
   /** Uhr der Anwendung (ms seit Epoche); in Tests fest. */
   jetzt: () => number;
@@ -50,6 +56,8 @@ export interface AppOptionen {
   webDist?: string;
   /** Datenordner für Exporte wie den Importbericht. */
   datenOrdner?: string;
+  /** Pfad der DB-Datei; ohne ist Wiederherstellen gesperrt (In-Memory-DB in Tests). */
+  dbPfad?: string;
   /** Port des Servers; bestimmt zusammen mit webPort die erlaubten Origins (Standard 3737). */
   port?: number;
   /** Port des Vite-Dev-Servers (Standard 5173). */
@@ -65,7 +73,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const jahre = new Geschaeftsjahre(opt.db, opt.jetzt);
   const buchungen = new Buchungen(opt.db, jahre);
   const anlagen = new Anlagen(opt.db, jahre);
-  const teilDienste: Omit<Dienste, 'agent'> = {
+  const teilDienste: Omit<Dienste, 'agent' | 'sicherung'> = {
     db: opt.db,
     jahre,
     buchungen,
@@ -80,8 +88,14 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const dienste = teilDienste as Dienste;
   const agent = new Unterhaltungen(opt.db, dienste, new AgentSpeicher(opt.db), opt.laufzeitFabrik ?? echteLaufzeit, join(opt.datenOrdner ?? process.cwd(), 'agent', 'arbeitsordner'));
   dienste.agent = agent;
+  dienste.sicherung = opt.datenOrdner
+    ? new Datensicherung({ db: opt.db, datenOrdner: opt.datenOrdner, dbPfad: opt.dbPfad ?? null, dbDatei: opt.dbPfad ? basename(opt.dbPfad) : DB_DATEI, jetzt: dienste.jetzt, beendeAssistent: () => agent.beendeAlle(), nachEinspielen: () => jahre.alleEntsperrungenAufheben() })
+    : null;
   app.decorate('dienste', dienste);
-  app.addHook('onClose', async () => agent.beendeAlle());
+  app.addHook('onClose', async () => {
+    agent.beendeAlle();
+    dienste.sicherung?.schliessen();
+  });
 
   // Schutz vor fremden Webseiten (DNS-Rebinding, Cross-Site-Anfragen an den lokalen Server).
   const port = opt.port ?? 3737;
@@ -99,6 +113,23 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
       return reply.status(403).send({ fehler: { code: 'ORIGIN', nachricht: 'Cross-Site-Anfrage abgelehnt' } });
     }
     return undefined;
+  });
+
+  // Während einer Wiederherstellung nimmt der Server nur Statusabfragen an.
+  app.addHook('onRequest', async (req, reply) => {
+    if (!dienste.sicherung?.wartung || !req.url.startsWith('/api/')) return undefined;
+    if (req.method === 'GET' && req.url.startsWith('/api/sicherung/status')) return undefined;
+    return reply.status(503).send({ fehler: { code: 'WARTUNG', nachricht: 'Wiederherstellung läuft, bitte kurz warten' } });
+  });
+
+  // Erfolgreiche schreibende Anfragen merken; Routen mit config.sicherungAnlass stoßen danach eine Sicherung an.
+  app.addHook('onResponse', async (req, reply) => {
+    const s = dienste.sicherung;
+    if (!s || reply.statusCode >= 400 || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/sicherung')) return;
+    s.aenderungMerken();
+    const anlass = req.routeOptions.config.sicherungAnlass;
+    if (anlass) s.anstossen(anlass);
   });
 
   app.removeContentTypeParser('application/json');
@@ -144,6 +175,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   app.register(exporteRouten, { prefix: '/api', dienste });
   app.register(ustvaRouten, { prefix: '/api', dienste });
   app.register(agentRouten, { prefix: '/api', dienste });
+  app.register(sicherungRouten, { prefix: '/api', dienste });
 
   if (opt.webDist && existsSync(opt.webDist)) {
     app.register(fastifyStatic, { root: opt.webDist, wildcard: false });
@@ -167,5 +199,9 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
 declare module 'fastify' {
   interface FastifyInstance {
     dienste: Dienste;
+  }
+  interface FastifyContextConfig {
+    /** Nach erfolgreicher Antwort eine Sicherung ins Ziel anstoßen (wenn seit der letzten etwas geändert wurde). */
+    sicherungAnlass?: SicherungAnlass;
   }
 }
