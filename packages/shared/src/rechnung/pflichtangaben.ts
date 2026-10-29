@@ -32,7 +32,7 @@ export function pruefePflichtangaben(e: PflichtangabenEingabe): Befund[] {
   if (leer(e.leistungVon)) b.push({ feld: 'leistungVon', text: 'Leistungsdatum fehlt', ziel: 'rechnung' });
   if (e.positionen.length === 0) b.push({ feld: 'positionen', text: 'Die Rechnung hat keine Position', ziel: 'rechnung' });
   const nullSatz = e.positionen.filter((p) => p.steuersatz === 0);
-  if (nullSatz.some((p) => leer(p.befreiungsgrund)) || new Set(nullSatz.map((p) => p.befreiungsgrund)).size > 1) {
+  if (nullSatz.some((p) => leer(p.befreiungsgrund)) || new Set(nullSatz.map((p) => p.befreiungsgrund.trim())).size > 1) {
     b.push({ feld: 'befreiungsgrund', text: 'Positionen mit 0 % brauchen denselben Befreiungsgrund', ziel: 'rechnung' });
   }
   if (e.positionen.length > 0 && e.bruttoCent <= 0) b.push({ feld: 'summe', text: 'Der Rechnungsbetrag muss größer als null sein', ziel: 'rechnung' });

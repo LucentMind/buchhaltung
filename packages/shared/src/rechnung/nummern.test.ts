@@ -41,4 +41,7 @@ describe('Platzhalter', () => {
   it('ersetzt bekannte, lässt unbekannte stehen', () => {
     expect(ersetzePlatzhalter('Bis {faellig_am}: {betrag} ({x})', { faellig_am: '03.11.2026', betrag: '1.547,00 €' })).toBe('Bis 03.11.2026: 1.547,00 € ({x})');
   });
+  it('ersetzt nur eigene Schlüssel, nicht die der Prototyp-Kette', () => {
+    expect(ersetzePlatzhalter('{constructor} {__proto__}', {})).toBe('{constructor} {__proto__}');
+  });
 });
