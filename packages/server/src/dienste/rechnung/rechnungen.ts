@@ -14,7 +14,7 @@ import { pruefeErloeskonto } from './artikel';
 import { forderungsZeilen } from './buchungszeilen';
 import { istKuenftigeRechnungsnummer, leseLogo, leseRechnungEinstellung, vergebeNummer, vorschauNummer } from './einstellung';
 import { leseKunde } from './kunden';
-import { detail, holeRow, liste, offenCent, offenJeSatz, posEingabe, steuerZeilen, type PosRow, type RechnungFilter, type RechnungRow } from './lesen';
+import { detail, holeRow, liste, offenCent, offenJeSatz, posEingabe, pruefeNichtVorRechnung, steuerZeilen, vorRechnungsdatum, type PosRow, type RechnungFilter, type RechnungRow } from './lesen';
 
 export interface RechnungenOptionen {
   db: Db;
@@ -93,6 +93,10 @@ export class Rechnungen {
       stammdaten: leseStammdaten(this.db), einstellung: leseRechnungEinstellung(this.db, jahr), kunde: leseKunde(this.db, row.kunde_id), format: row.format,
       kaeuferreferenz: row.kaeuferreferenz, leistungVon: row.leistung_von, positionen: pos, bruttoCent: s.bruttoCent,
     });
+    if ((row.art === 'korrektur' || row.art === 'storno') && row.bezug_id !== null) {
+      const vor = vorRechnungsdatum(holeRow(this.db, row.bezug_id), row.rechnungsdatum);
+      if (vor) befunde.push({ feld: 'rechnungsdatum', text: vor, ziel: 'rechnung' });
+    }
     if (row.art === 'korrektur' && row.bezug_id !== null) {
       const ursprung = holeRow(this.db, row.bezug_id);
       const bisher = (this.db.prepare(`SELECT COALESCE(SUM(brutto_cent), 0) AS s FROM rechnung WHERE art = 'korrektur' AND bezug_id = ? AND status = 'festgeschrieben' AND id <> ?`).get(ursprung.id, id) as { s: number }).s;
@@ -127,6 +131,7 @@ export class Rechnungen {
     const o = holeRow(this.db, id);
     if (o.status !== 'festgeschrieben' || o.art !== 'rechnung') throw new ValidierungsFehler('Stornieren lassen sich nur festgeschriebene Rechnungen, die noch nicht storniert sind');
     if (this.db.prepare('SELECT 1 FROM zahlung_zuordnung WHERE rechnung_id = ? LIMIT 1').get(id)) throw new ValidierungsFehler('Der Rechnung sind Zahlungen oder Korrekturen zugeordnet; erst Zuordnung lösen');
+    pruefeNichtVorRechnung(o, datum ?? this.o.heute());
     const sid = this.db.transaction(() => {
       const info = this.db
         .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz, kopftext)

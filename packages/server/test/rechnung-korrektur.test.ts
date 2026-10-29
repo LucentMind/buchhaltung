@@ -135,3 +135,18 @@ describe('Altposten', () => {
     expect(fest.json()).toMatchObject({ nummer: 'R-00013', status: 'festgeschrieben' });
   });
 });
+
+describe('Datum von Korrektur und Storno', () => {
+  it('nicht vor dem Datum der Ursprungsrechnung', async () => {
+    const r = await festeRechnung();
+    const s = await post(`/api/rechnungen/${r.id}/storno`, { datum: '2026-11-01' });
+    expect(s.statusCode).toBe(400);
+    expect(s.body).toContain('vor dem Rechnungsdatum');
+    const k = (await post(`/api/rechnungen/${r.id}/korrektur`)).json();
+    const pos = [{ text: 'Nachlass', mengeMilli: 1000, preisCent: 1_000, steuersatz: 19, erloeskonto: '8400' }];
+    expect((await ctx.app.inject({ method: 'PUT', url: `/api/rechnungen/${k.id}`, payload: { kundeId: 1, rechnungsdatum: '2026-11-01', leistungVon: '2026-10-01', preisart: 'netto', positionen: pos } })).statusCode).toBe(200);
+    const b = (await post(`/api/rechnungen/${k.id}/berechnen`)).json();
+    expect(b.befunde).toContainEqual({ feld: 'rechnungsdatum', text: 'Das Datum liegt vor dem Rechnungsdatum der Rechnung R-00012 (02.11.2026)', ziel: 'rechnung' });
+    expect((await post(`/api/rechnungen/${k.id}/festschreiben`)).statusCode).toBe(400);
+  });
+});

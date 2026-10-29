@@ -5,7 +5,7 @@ import type { Buchungen } from '../buchungen';
 import { kontoAnlegen } from '../konten';
 import { ausbuchungsZeilen, umbuchungsZeilen, zahlungsZeilen } from './buchungszeilen';
 import { leseRechnungEinstellung } from './einstellung';
-import { holeRow, offenCent, offenJeSatz, steuerZeilen, type RechnungRow } from './lesen';
+import { holeRow, offenCent, offenJeSatz, pruefeNichtVorRechnung, steuerZeilen, type RechnungRow } from './lesen';
 
 export interface ZahlungsTeil { rechnungId: number; betragCent: Cent }
 
@@ -46,6 +46,7 @@ export class Zahlungen {
       const teile = p.teile.map((t) => {
         const row = holeRow(this.db, t.rechnungId);
         if (row.kunde_id !== p.kundeId) throw new ValidierungsFehler(`Rechnung ${row.nummer} gehört zu einem anderen Kunden`);
+        pruefeNichtVorRechnung(row, p.datum);
         return { row, betragCent: t.betragCent, anteile: this.pruefeTeil(row, t.betragCent) };
       });
       const rest = p.betragCent - teile.reduce((s, t) => s + t.betragCent, 0);
@@ -89,6 +90,7 @@ export class Zahlungen {
       const row = holeRow(this.db, rechnungId);
       const b = this.buchungen.hole(e.buchungId);
       this.pruefeFremdenZahlungseingang(b.id, b.belegnummer, b.stornoFuerId);
+      pruefeNichtVorRechnung(row, b.datum);
       const haben1400 = b.zeilen.filter((z) => z.konto === '1400').reduce((s, z) => s + (z.seite === 'haben' ? z.betragCent : -z.betragCent), 0);
       const vergeben = (this.db.prepare(`SELECT COALESCE(SUM(betrag_cent), 0) AS s FROM zahlung_zuordnung WHERE buchung_id = ? AND art IN ('zahlung', 'zahlung_storno')`).get(e.buchungId) as { s: number }).s;
       if (e.betragCent > haben1400 - vergeben) throw new ValidierungsFehler(`Buchung ${b.belegnummer} hat nur ${haben1400 - vergeben} Cent auf 1400 frei`);
@@ -126,6 +128,7 @@ export class Zahlungen {
       const row = holeRow(this.db, rechnungId);
       const offen = offenCent(this.db, row);
       if (offen <= 0) throw new ValidierungsFehler(`Rechnung ${row.nummer} hat keinen offenen Betrag`);
+      pruefeNichtVorRechnung(row, e.datum);
       const grenze = leseRechnungEinstellung(this.db, Number(e.datum.slice(0, 4))).bagatellCent;
       if (e.art === 'rest' && offen > grenze) throw new ValidierungsFehler(`Der Rest von ${offen} Cent liegt über der Bagatellgrenze; als Forderungsverlust ausbuchen`);
       const anteile = offenJeSatz(this.db, row);
@@ -146,6 +149,7 @@ export class Zahlungen {
       if (this.guthaben(kundeId) < e.betragCent) throw new ValidierungsFehler('Das Guthaben reicht nicht');
       const row = holeRow(this.db, e.rechnungId);
       if (row.kunde_id !== kundeId) throw new ValidierungsFehler('Die Rechnung gehört zu einem anderen Kunden');
+      pruefeNichtVorRechnung(row, e.datum);
       const anteile = this.pruefeTeil(row, e.betragCent);
       const umbuchung = row.versteuerung === 'ist' && umbuchungsZeilen(anteile).length > 0
         ? this.buchungen.erstellen({ art: 'manuell', datum: e.datum, text: `Ist-Umbuchung USt · ${row.nummer} (Guthaben)`, zeilen: umbuchungsZeilen(anteile) })

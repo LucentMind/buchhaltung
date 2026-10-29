@@ -271,3 +271,22 @@ describe('Versteuerung bei Zahlungen', () => {
     expect(zeilen(storno)).toEqual([['1776', 'soll', 24_700], ['1766', 'haben', 24_700]]);
   });
 });
+
+describe('Datum nicht vor dem Rechnungsdatum', () => {
+  const vorDatum = (res: { statusCode: number; body: string }) => {
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.body).toContain('vor dem Rechnungsdatum');
+  };
+
+  it('Zahlung erfassen, zuordnen, ausbuchen und Guthaben verrechnen', async () => {
+    const r = await feste();
+    vorDatum(await post(`/api/rechnungen/${r.id}/zahlungen`, { art: 'erfassen', finanzkonto: '1200', datum: '2026-11-01', betragCent: 1_000 }));
+    const b = await post('/api/buchungen', { art: 'manuell', datum: '2026-11-01', text: 'Kundenfirma Zahlung', zeilen: [{ konto: '1200', seite: 'soll', betragCent: 1_000 }, { konto: '1400', seite: 'haben', betragCent: 1_000 }] });
+    vorDatum(await post(`/api/rechnungen/${r.id}/zahlungen`, { art: 'zuordnen', buchungId: b.json().id, betragCent: 1_000 }));
+    vorDatum(await post(`/api/rechnungen/${r.id}/ausbuchen`, { art: 'verlust', datum: '2026-11-01', begruendung: 'Insolvenz' }));
+    expect((await post(`/api/rechnungen/${r.id}/zahlungen`, { art: 'erfassen', finanzkonto: '1200', datum: '2026-11-02', betragCent: 155_700 })).statusCode).toBe(201);
+    const r2 = await feste(10_000);
+    vorDatum(await post('/api/kunden/1/guthaben/verrechnen', { rechnungId: r2.id, betragCent: 1_000, datum: '2026-11-01' }));
+    expect((await post('/api/kunden/1/guthaben/verrechnen', { rechnungId: r2.id, betragCent: 1_000, datum: '2026-11-02' })).statusCode).toBe(204);
+  });
+});

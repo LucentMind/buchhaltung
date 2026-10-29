@@ -125,6 +125,17 @@ describe('Bank-Import: Kundenzahlungen ohne Rechnungsbezug', () => {
     }
   });
 
+  it('schlägt keine Rechnung vor, die nach dem Zahlungstag datiert ist', async () => {
+    const { ctx, vorschau, festschreiben } = await vorbereiten();
+    try {
+      await festschreiben();
+      expect((await vorschau('01.11.2026;1547,00;KUNDENFIRMA GMBH R-00012')).vorschlag).toMatchObject({ quelle: 'kunde' });
+      expect((await vorschau('02.11.2026;1547,00;KUNDENFIRMA GMBH R-00012')).vorschlag).toMatchObject({ quelle: 'rechnung', rechnung: { stufe: 'sicher' } });
+    } finally {
+      await ctx.aufraeumen();
+    }
+  });
+
   it('lehnt eine gebuchte Zeile auf 1400 ohne Rechnungszuordnung ab', async () => {
     const { ctx, uebernehmen } = await vorbereiten();
     try {

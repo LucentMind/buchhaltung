@@ -4,7 +4,8 @@ import {
   type RechnungKopf, type RechnungStatus, type Rechnungsdaten, type SteuerZeile, type Versteuerung, type Zahlstatus, type Zuordnung, type ZuordnungArt,
 } from '@buchhaltung/shared';
 import type { Db } from '../../db/connect';
-import { NichtGefundenFehler } from '../../fehler';
+import { datumDe } from '../../export/csv';
+import { NichtGefundenFehler, ValidierungsFehler } from '../../fehler';
 
 export interface RechnungRow {
   id: number; art: RechnungArt; bezug_id: number | null; nummer: string | null; status: RechnungStatus; kunde_id: number; kunde_name: string; betreff: string;
@@ -27,6 +28,16 @@ export function holeRow(db: Db, id: number): RechnungRow {
   const r = db.prepare(`${RECHNUNG_SELECT} WHERE r.id = ?`).get(id) as RechnungRow | undefined;
   if (!r) throw new NichtGefundenFehler(`Rechnung ${id}`);
   return r;
+}
+
+/** Text, wenn ein Datum (Zahlung, Korrektur, Storno …) vor dem Rechnungsdatum liegt; sonst null. */
+export function vorRechnungsdatum(row: RechnungRow, datum: string): string | null {
+  return datum < row.rechnungsdatum ? `Das Datum liegt vor dem Rechnungsdatum der Rechnung ${row.nummer} (${datumDe(row.rechnungsdatum)})` : null;
+}
+
+export function pruefeNichtVorRechnung(row: RechnungRow, datum: string): void {
+  const text = vorRechnungsdatum(row, datum);
+  if (text) throw new ValidierungsFehler(text);
 }
 
 const posRows = (db: Db, rechnungId: number): PosRow[] => db.prepare('SELECT * FROM rechnung_position WHERE rechnung_id = ? ORDER BY pos').all(rechnungId) as PosRow[];

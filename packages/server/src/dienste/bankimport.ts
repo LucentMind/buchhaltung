@@ -287,7 +287,7 @@ export class Bankimport {
       const entgelt = fehler === null && ausgabe ? entgeltAusText(zelle(iText)) : 0;
       const entgeltCent = betragCent !== null && entgelt < Math.abs(betragCent) ? entgelt : 0;
       const vorschlag = fehler === null && betragCent !== null ? this.vorschlag(roh, kurz, gegenpartei, ausgabe ? 'ausgabe' : 'einnahme', historie) : null;
-      const rv = fehler === null && betragCent !== null && betragCent > 0 ? gleicheAb({ betragCent, text: buchungstext, gegenpartei }, posten) : null;
+      const rv = fehler === null && betragCent !== null && betragCent > 0 && datum !== null ? gleicheAb({ betragCent, text: buchungstext, gegenpartei }, posten.filter((x) => x.rechnungsdatum <= datum!)) : null;
       const kunde = !rv && fehler === null && betragCent !== null && betragCent > 0 ? posten.find((x) => namePasst(x.kundeName, `${gegenpartei} ${buchungstext}`)) : undefined;
       const vorschlagMitRechnung: Vorschlag | null = rv
         ? { quelle: 'rechnung', vorlageId: null, name: `Zahlung zu ${rv.teile.map((t) => t.nummer).join(', ')}`, gegenkonto: '1400', steuerschluessel: 'KEIN', rechnung: rv }
