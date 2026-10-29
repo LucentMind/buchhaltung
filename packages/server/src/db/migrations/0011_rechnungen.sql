@@ -142,6 +142,10 @@ CREATE TABLE zahlung_zuordnung (
   buchung_eigen INTEGER NOT NULL DEFAULT 1 CHECK (buchung_eigen IN (0, 1)),
   -- Eigene Buchung 1766 an 1776 (Ist), wenn die Umbuchung nicht in buchung_id steckt.
   umbuchung_id INTEGER REFERENCES buchung(id),
+  -- Gegenzeile beim Lösen: verweist auf die Zeile, die sie aufhebt; je Zeile höchstens einmal lösbar.
+  storno_fuer_zuordnung_id INTEGER REFERENCES zahlung_zuordnung(id),
+  -- 1: Verrechnung stammt aus dem Guthaben des Kunden (nicht aus Korrektur oder Storno).
+  aus_guthaben INTEGER NOT NULL DEFAULT 0 CHECK (aus_guthaben IN (0, 1)),
   erstellt_am TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   CHECK (art = 'guthaben' OR rechnung_id IS NOT NULL)
 );

@@ -102,7 +102,11 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     dienste.zahlungen.ausbuchen(IdParam.parse(req.params).id, AusbuchenEingabeSchema.parse(req.body));
     return reply.status(204).send();
   });
-  app.get('/kunden/:id/guthaben', async (req) => ({ guthabenCent: dienste.zahlungen.guthaben(IdParam.parse(req.params).id) }));
+  app.get('/kunden/:id/guthaben', async (req) => {
+    const { id } = IdParam.parse(req.params);
+    leseKunde(db, id);
+    return { guthabenCent: dienste.zahlungen.guthaben(id) };
+  });
   app.post('/kunden/:id/guthaben/verrechnen', SICHERN, async (req, reply) => {
     dienste.zahlungen.verrechnen(IdParam.parse(req.params).id, VerrechnenEingabeSchema.parse(req.body));
     return reply.status(204).send();

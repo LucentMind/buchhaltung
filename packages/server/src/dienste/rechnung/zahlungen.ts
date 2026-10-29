@@ -73,13 +73,24 @@ export class Zahlungen {
     return this.zahlungBuchen({ kundeId: row.kunde_id, finanzkonto: e.finanzkonto, datum: e.datum, betragCent: vorzeichen * e.betragCent, text, herkunft: 'manuell', teile: [{ rechnungId, betragCent: teil }] });
   }
 
+  /** Nur echte fremde Zahlungseingänge: keine Buchung des Rechnungsdienstes, kein Storno, nicht storniert. */
+  private pruefeFremdenZahlungseingang(id: number, belegnummer: string, stornoFuerId: number | null): void {
+    const hat = (sql: string) => this.db.prepare(sql).get(id) !== undefined;
+    if (hat('SELECT 1 FROM zahlung_zuordnung WHERE buchung_id = ? AND buchung_eigen = 1')) throw new ValidierungsFehler(`Buchung ${belegnummer} wurde vom Rechnungsdienst als Zahlung gebucht und lässt sich nicht zuordnen`);
+    if (hat('SELECT 1 FROM rechnung WHERE buchung_id = ?')) throw new ValidierungsFehler(`Buchung ${belegnummer} ist die Forderungsbuchung einer Rechnung und lässt sich nicht zuordnen`);
+    if (hat('SELECT 1 FROM zahlung_zuordnung WHERE umbuchung_id = ?')) throw new ValidierungsFehler(`Buchung ${belegnummer} ist eine Umbuchung des Rechnungsdienstes und lässt sich nicht zuordnen`);
+    if (stornoFuerId !== null) throw new ValidierungsFehler(`Buchung ${belegnummer} ist eine Stornobuchung und lässt sich nicht zuordnen`);
+    if (hat('SELECT 1 FROM buchung WHERE storno_fuer_id = ?')) throw new ValidierungsFehler(`Buchung ${belegnummer} ist storniert und lässt sich nicht zuordnen`);
+  }
+
   /** Ordnet eine vorhandene Buchung mit Haben auf 1400 zu; sie bleibt unverändert, die Ist-Umbuchung wird eigene Buchung. */
   zuordnen(rechnungId: number, e: { buchungId: number; betragCent: Cent }): void {
     this.db.transaction(() => {
       const row = holeRow(this.db, rechnungId);
       const b = this.buchungen.hole(e.buchungId);
+      this.pruefeFremdenZahlungseingang(b.id, b.belegnummer, b.stornoFuerId);
       const haben1400 = b.zeilen.filter((z) => z.konto === '1400').reduce((s, z) => s + (z.seite === 'haben' ? z.betragCent : -z.betragCent), 0);
-      const vergeben = (this.db.prepare('SELECT COALESCE(SUM(betrag_cent), 0) AS s FROM zahlung_zuordnung WHERE buchung_id = ?').get(e.buchungId) as { s: number }).s;
+      const vergeben = (this.db.prepare(`SELECT COALESCE(SUM(betrag_cent), 0) AS s FROM zahlung_zuordnung WHERE buchung_id = ? AND art IN ('zahlung', 'zahlung_storno')`).get(e.buchungId) as { s: number }).s;
       if (e.betragCent > haben1400 - vergeben) throw new ValidierungsFehler(`Buchung ${b.belegnummer} hat nur ${haben1400 - vergeben} Cent auf 1400 frei`);
       const anteile = this.pruefeTeil(row, e.betragCent);
       const umbuchung = row.versteuerung === 'ist' && umbuchungsZeilen(anteile).length > 0
@@ -94,20 +105,18 @@ export class Zahlungen {
     this.db.transaction(() => {
       const z = this.db.prepare('SELECT * FROM zahlung_zuordnung WHERE id = ?').get(zuordnungId) as ZuordnungRow | undefined;
       if (!z || z.art !== 'zahlung') throw new ValidierungsFehler('Nur Zahlungen lassen sich lösen');
-      // Eigene Zahlungen: ein zweites Storno lehnt Buchungen.stornieren ab. Fremde: Summe der Zuordnungen ist dann null.
-      const netto = (this.db.prepare(`SELECT COALESCE(SUM(betrag_cent), 0) AS s FROM zahlung_zuordnung WHERE buchung_id = ? AND rechnung_id = ? AND art IN ('zahlung', 'zahlung_storno')`).get(z.buchung_id, z.rechnung_id) as { s: number }).s;
-      if (z.buchung_eigen === 0 && netto === 0) throw new ValidierungsFehler('Die Zahlung ist bereits gelöst');
+      if (this.db.prepare('SELECT 1 FROM zahlung_zuordnung WHERE storno_fuer_zuordnung_id = ?').get(z.id)) throw new ValidierungsFehler('Die Zahlung ist bereits gelöst');
       const tag = datum ?? this.heute();
-      const ins = this.db.prepare(`INSERT INTO zahlung_zuordnung (buchung_id, rechnung_id, kunde_id, art, datum, betrag_cent, netto_json, buchung_eigen, umbuchung_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const ins = this.db.prepare(`INSERT INTO zahlung_zuordnung (buchung_id, rechnung_id, kunde_id, art, datum, betrag_cent, netto_json, buchung_eigen, umbuchung_id, storno_fuer_zuordnung_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       if (z.buchung_eigen === 1) {
         const alle = this.db.prepare('SELECT * FROM zahlung_zuordnung WHERE buchung_id = ?').all(z.buchung_id) as ZuordnungRow[];
         const guthaben = alle.filter((x) => x.art === 'guthaben').reduce((s, x) => s - x.betrag_cent, 0);
-        if (guthaben > 0 && this.guthaben(z.kunde_id) < guthaben) throw new ValidierungsFehler('Das Guthaben aus dieser Zahlung ist bereits verrechnet; erst die Verrechnung lösen');
+        if (guthaben > 0 && this.guthaben(z.kunde_id) < guthaben) throw new ValidierungsFehler('Das Guthaben aus dieser Zahlung ist bereits verrechnet; die Zahlung lässt sich nicht mehr lösen');
         const storno = this.buchungen.stornieren(z.buchung_id!, tag, 'Zuordnung gelöst', { rechnungsdienst: true });
-        for (const x of alle) ins.run(storno.id, x.rechnung_id, x.kunde_id, x.art === 'guthaben' ? 'guthaben' : 'zahlung_storno', storno.datum, -x.betrag_cent, JSON.stringify(negiert(JSON.parse(x.netto_json) as AnteilJeSatz[])), 1, null);
+        for (const x of alle) ins.run(storno.id, x.rechnung_id, x.kunde_id, x.art === 'guthaben' ? 'guthaben' : 'zahlung_storno', storno.datum, -x.betrag_cent, JSON.stringify(negiert(JSON.parse(x.netto_json) as AnteilJeSatz[])), 1, null, x.id);
       } else {
         const umbuchungStorno = z.umbuchung_id ? this.buchungen.stornieren(z.umbuchung_id, tag, 'Zuordnung gelöst', { rechnungsdienst: true }) : null;
-        ins.run(z.buchung_id, z.rechnung_id, z.kunde_id, 'zahlung_storno', umbuchungStorno?.datum ?? tag, -z.betrag_cent, JSON.stringify(negiert(JSON.parse(z.netto_json) as AnteilJeSatz[])), 0, umbuchungStorno?.id ?? null);
+        ins.run(z.buchung_id, z.rechnung_id, z.kunde_id, 'zahlung_storno', umbuchungStorno?.datum ?? tag, -z.betrag_cent, JSON.stringify(negiert(JSON.parse(z.netto_json) as AnteilJeSatz[])), 0, umbuchungStorno?.id ?? null, z.id);
       }
     })();
   }
@@ -141,9 +150,9 @@ export class Zahlungen {
       const umbuchung = row.versteuerung === 'ist' && umbuchungsZeilen(anteile).length > 0
         ? this.buchungen.erstellen({ art: 'manuell', datum: e.datum, text: `Ist-Umbuchung USt · ${row.nummer} (Guthaben)`, zeilen: umbuchungsZeilen(anteile) })
         : null;
-      const ins = this.db.prepare(`INSERT INTO zahlung_zuordnung (buchung_id, rechnung_id, kunde_id, art, datum, betrag_cent, netto_json, umbuchung_id) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)`);
-      ins.run(null, kundeId, 'guthaben', e.datum, e.betragCent, '[]', null);
-      ins.run(row.id, kundeId, 'verrechnung', e.datum, e.betragCent, JSON.stringify(anteile), umbuchung?.id ?? null);
+      const ins = this.db.prepare(`INSERT INTO zahlung_zuordnung (buchung_id, rechnung_id, kunde_id, art, datum, betrag_cent, netto_json, umbuchung_id, aus_guthaben) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      ins.run(null, kundeId, 'guthaben', e.datum, e.betragCent, '[]', null, 0);
+      ins.run(row.id, kundeId, 'verrechnung', e.datum, e.betragCent, JSON.stringify(anteile), umbuchung?.id ?? null, 1);
     })();
   }
 
