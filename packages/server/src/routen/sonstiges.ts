@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Dienste } from '../app';
 import { erledigeKlaerung, leseKlaerung, zaehleOffeneKlaerungen } from '../dienste/klaerung';
 import { leseProtokoll } from '../dienste/protokoll';
+import { zaehlePruefungen } from '../dienste/pruefungen';
 import { jahresergebnis, kontostaende } from '../dienste/salden';
 import { betroffeneJahre } from '../migration/ergebnisuebernahme';
 import { JahrSchema } from './schemas';
@@ -38,7 +39,7 @@ export const sonstigeRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app,
       jahre: dienste.jahre.alle(),
       offeneKlaerungen: zaehleOffeneKlaerungen(db, jahr),
       belegeImEingang: dienste.belegeingang.anzahl(),
-      pruefungen: { fehler: pruefungen.filter((p) => p.grad === 'fehler').length, hinweise: pruefungen.filter((p) => p.grad === 'hinweis').length },
+      ...zaehlePruefungen(pruefungen),
       ergebnisuebernahmeJahre: betroffeneJahre(db).map((j) => j.jahr),
     };
   });

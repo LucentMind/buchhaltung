@@ -12,7 +12,7 @@ const status = (teil: Partial<AbschlussStatus>): AbschlussStatus => ({
 
 describe('schrittleiste', () => {
   it('leitet acht Schritte ab und markiert den nächsten offenen', () => {
-    const l = schrittleiste(status({ pruefungen: [{ code: 'SCHRITT_OFFEN', grad: 'fehler', text: 'x' }, { code: 'SCHRITT_OFFEN', grad: 'fehler', text: 'y' }] }));
+    const l = schrittleiste(status({ pruefungen: [{ code: 'SCHRITT_OFFEN', grad: 'fehler', bereich: 'abschluss', text: 'x' }, { code: 'SCHRITT_OFFEN', grad: 'fehler', bereich: 'abschluss', text: 'y' }] }));
     expect(l.map((s) => [s.nr, s.name, s.zustand, s.text])).toEqual([
       [1, 'Prüfungen', 'fehler', '2 Fehler'], [2, 'AfA', 'entfaellt', 'entfällt'], [3, 'USt-Verrechnung', 'offen', 'offen'], [4, 'Rückstellungen', 'entfaellt', 'entfällt'],
       [5, 'Ergebnisbuchung', 'offen', 'offen'], [6, 'Ergebnisverwendung', 'offen', 'offen'], [7, 'Bilanz prüfen', 'erledigt', 'geht auf'], [8, 'Abschließen', 'gesperrt', 'gesperrt'],
@@ -38,7 +38,7 @@ describe('schrittleiste', () => {
 });
 
 describe('Prüfungen und Steuern', () => {
-  const p = (code: string, grad: Pruefung['grad'], text: string, extra: Partial<Pruefung> = {}): Pruefung => ({ code, grad, text, ...extra });
+  const p = (code: string, grad: Pruefung['grad'], text: string, extra: Partial<Pruefung> = {}): Pruefung => ({ code, grad, bereich: ['SCHRITT_OFFEN', 'SCHRITT_VERALTET', 'STEUERKONTEN_OFFEN'].includes(code) ? 'abschluss' : 'laufend', text, ...extra });
 
   it('trennt Fehler, Hinweise und fehlende Belege', () => {
     const g = pruefungsGruppen([

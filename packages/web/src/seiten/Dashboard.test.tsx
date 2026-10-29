@@ -28,7 +28,7 @@ const beispielSoftware: Buchung = {
 
 function stubs(extra: Record<string, unknown> = {}) {
   stubApi({
-    '/dashboard': { jahr: 2026, kontostaende: [{ konto: '1200', name: 'Bank', saldoCent: 479_215 }, { konto: '1000', name: 'Kasse', saldoCent: 1_462_318 }], ergebnisCent: 72_585, jahre: [gj(2025, 'abgeschlossen'), gj(2026, 'offen')], offeneKlaerungen: 0, pruefungen: { fehler: 1, hinweise: 2 }, ergebnisuebernahmeJahre: [] },
+    '/dashboard': { jahr: 2026, kontostaende: [{ konto: '1200', name: 'Bank', saldoCent: 479_215 }, { konto: '1000', name: 'Kasse', saldoCent: 1_462_318 }], ergebnisCent: 72_585, jahre: [gj(2025, 'abgeschlossen'), gj(2026, 'offen')], offeneKlaerungen: 0, pruefungen: { fehler: 0, hinweise: 2 }, abschlussFehler: 1, ergebnisuebernahmeJahre: [] },
     '/fristen': [
       { jahr: 2025, art: 'kst', name: 'Körperschaftsteuererklärung', faelligAm: '2026-07-31', erledigtAm: null, notiz: '', ueberfaellig: true, hinweis: null },
       { jahr: 2025, art: 'offenlegung', name: 'Offenlegung (Unternehmensregister)', faelligAm: '2026-12-31', erledigtAm: null, notiz: '', ueberfaellig: false, hinweis: null },
@@ -42,9 +42,9 @@ function stubs(extra: Record<string, unknown> = {}) {
       jahr: 2026, status: 'offen', abschliessbar: false, gruende: [],
       schritte: [schritt('afa', 'entfaellt'), schritt('ust', 'offen'), schritt('rueckstellung', 'entfaellt'), schritt('ergebnis', 'offen'), schritt('verwendung', 'offen')],
       pruefungen: [
-        { code: 'SCHRITT_OFFEN', grad: 'fehler', text: 'Abschlussschritt „Umsatzsteuer-Verrechnung“ ist noch nicht erzeugt' },
-        { code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung ohne Beleg', buchungId: 2 },
-        { code: 'KASSE_UNVERAENDERT', grad: 'hinweis', text: 'Kasse 1000 hat im Jahr 2026 keine Bewegung bei Bestand 14.623,18 €' },
+        { code: 'SCHRITT_OFFEN', grad: 'fehler', bereich: 'abschluss', text: 'Abschlussschritt „Umsatzsteuer-Verrechnung“ ist noch nicht erzeugt' },
+        { code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung ohne Beleg', buchungId: 2 },
+        { code: 'KASSE_UNVERAENDERT', grad: 'hinweis', bereich: 'laufend', text: 'Kasse 1000 hat im Jahr 2026 keine Bewegung bei Bestand 14.623,18 €' },
       ],
       bilanz: { differenzCent: 0 },
     },

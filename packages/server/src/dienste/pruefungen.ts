@@ -10,12 +10,29 @@ import { abweichendeZeitraeume } from './ustva';
 
 export type Schweregrad = 'fehler' | 'hinweis';
 
+export type PruefungBereich = 'laufend' | 'abschluss';
+
 export interface Pruefung {
   code: string;
   grad: Schweregrad;
+  /** laufend: jetzt beheben (Dashboard, Seitenleiste); abschluss: erst beim Jahresabschluss relevant (Schritte, Steuerkonten). */
+  bereich: PruefungBereich;
   text: string;
   buchungId?: number;
   konto?: string;
+}
+
+type PruefungOhneBereich = Omit<Pruefung, 'bereich'>;
+const ABSCHLUSS_CODES = new Set(['SCHRITT_OFFEN', 'SCHRITT_VERALTET', 'STEUERKONTEN_OFFEN']);
+const mitBereich = (p: PruefungOhneBereich): Pruefung => ({ ...p, bereich: ABSCHLUSS_CODES.has(p.code) ? 'abschluss' : 'laufend' });
+
+/** Zähler für Dashboard, Seitenleiste und Assistent: laufende Fehler und Hinweise, Fehler bis zum Abschluss getrennt. */
+export function zaehlePruefungen(p: Pruefung[]): { pruefungen: { fehler: number; hinweise: number }; abschlussFehler: number } {
+  const laufend = p.filter((x) => x.bereich === 'laufend');
+  return {
+    pruefungen: { fehler: laufend.filter((x) => x.grad === 'fehler').length, hinweise: laufend.filter((x) => x.grad === 'hinweis').length },
+    abschlussFehler: p.filter((x) => x.bereich === 'abschluss' && x.grad === 'fehler').length,
+  };
 }
 
 export interface SchrittStatusInfo {
@@ -51,8 +68,8 @@ export function istArchivjahr(db: Db, jahr: number): boolean {
 
 /** Alle Prüfungen für ein Jahr; `fehler` zuerst, dann `hinweis`. */
 export function pruefungen(db: Db, jahr: number, schritte: SchrittStatusInfo[] = []): Pruefung[] {
-  const fehler: Pruefung[] = [];
-  const hinweise: Pruefung[] = [];
+  const fehler: PruefungOhneBereich[] = [];
+  const hinweise: PruefungOhneBereich[] = [];
   const stichtag = `${jahr}-12-31`;
 
   // Strukturelle Fehler
@@ -190,5 +207,5 @@ export function pruefungen(db: Db, jahr: number, schritte: SchrittStatusInfo[] =
   for (const a of abweichendeZeitraeume(db, jahr)) {
     hinweise.push({ code: 'USTVA_ABWEICHUNG', grad: 'hinweis', text: `Voranmeldung ${zeitraumKurz(jahr, a.zeitraum)} weicht von den Büchern ab (Kz ${a.abweichungen.map((x) => x.kennzahl).join(', ')}); berichtigte Voranmeldung prüfen` });
   }
-  return [...fehler, ...hinweise];
+  return [...fehler, ...hinweise].map(mitBereich);
 }

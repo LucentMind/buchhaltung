@@ -163,6 +163,13 @@ describe('API Konten, Auswertungen, Dashboard', () => {
     expect((await app.inject({ method: 'GET', url: '/api/auswertungen/saldenliste' })).statusCode).toBe(400);
   });
 
+  it('Dashboard zählt nur laufende Fehler, Abschlussfehler getrennt', async () => {
+    await buche('2025-02-28');
+    const d = (await app.inject({ method: 'GET', url: '/api/dashboard?jahr=2025' })).json();
+    expect(d.pruefungen).toEqual({ fehler: 0, hinweise: expect.any(Number) });
+    expect(d.abschlussFehler).toBeGreaterThanOrEqual(2); // Ergebnis und Verwendung sind im laufenden Jahr offen
+  });
+
   it('unbekannte API-Route liefert 404 im Fehlerformat', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/gibtsnicht' });
     expect(res.statusCode).toBe(404);

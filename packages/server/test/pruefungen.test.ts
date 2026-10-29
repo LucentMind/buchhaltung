@@ -4,7 +4,7 @@ import { speichereKontoauszugSaldo } from '../src/dienste/bankimport';
 import { Buchungen } from '../src/dienste/buchungen';
 import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
 import { schreibeKlaerung } from '../src/dienste/klaerung';
-import { pruefungen } from '../src/dienste/pruefungen';
+import { pruefungen, zaehlePruefungen, type Pruefung } from '../src/dienste/pruefungen';
 import { testDb } from './helfer';
 
 const zeile = (konto: string, seite: 'soll' | 'haben', betragCent: number) => ({ konto, seite, betragCent, steuerschluessel: null, erzeugtDurchSteuer: false });
@@ -122,5 +122,23 @@ describe('pruefungen', () => {
     const p = pruefungen(db, 2025);
     expect(p.find((x) => x.code === 'KONTO_NICHT_ZUGEORDNET')).toMatchObject({ grad: 'hinweis', konto: '1950' });
     expect(p.find((x) => x.code === 'ANLAGE_ABGANG_RESTWERT')).toMatchObject({ grad: 'hinweis' });
+  });
+
+  it('kennzeichnet Schrittprüfungen als abschlussbezogen und alles andere als laufend', () => {
+    const { db } = aufbau();
+    const p = pruefungen(db, 2025, [{ schritt: 'ergebnis', status: 'offen' }, { schritt: 'afa', status: 'veraltet' }]);
+    expect(p.find((x) => x.code === 'SCHRITT_OFFEN')).toMatchObject({ bereich: 'abschluss', grad: 'fehler' });
+    expect(p.find((x) => x.code === 'SCHRITT_VERALTET')).toMatchObject({ bereich: 'abschluss' });
+    db.prepare(`UPDATE buchung SET datum = '2024-12-31' WHERE text = 'Bankgebühren'`).run();
+    expect(pruefungen(db, 2025).find((x) => x.code === 'DATUM_AUSSERHALB')).toMatchObject({ bereich: 'laufend' });
+  });
+
+  it('zaehlePruefungen trennt laufende Fehler von denen bis zum Abschluss', () => {
+    const p: Pruefung[] = [
+      { code: 'SCHRITT_OFFEN', grad: 'fehler', bereich: 'abschluss', text: 'a' },
+      { code: 'GELDTRANSIT', grad: 'fehler', bereich: 'laufend', text: 'b' },
+      { code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'c' },
+    ];
+    expect(zaehlePruefungen(p)).toEqual({ pruefungen: { fehler: 1, hinweise: 1 }, abschlussFehler: 1 });
   });
 });

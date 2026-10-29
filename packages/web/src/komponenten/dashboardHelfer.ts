@@ -48,7 +48,8 @@ export function zuErledigen({ fristen, pruefungen, uebernahmeJahre, heute, beleg
   for (const [datum, liste] of jeDatum(fristen.filter((f) => !f.erledigtAm && f.faelligAm < heute))) {
     aufgaben.push({ schluessel: `frist-${datum}`, ton: 'fehler', marke: 'überfällig', text: `${liste.map((f) => `${f.name} ${f.jahr}`).join(', ')}, fällig ${datumDe(datum)}`, nebentext: `seit ${-tageZwischen(heute, datum)} Tagen`, ziel: '/exporte', zielText: 'Zu den Fristen' });
   }
-  const fehler = pruefungen.filter((p) => p.grad === 'fehler');
+  // Offene Abschlussschritte zeigt die Schrittleiste; als Aufgabe zählen nur Fehler, die jetzt zu beheben sind.
+  const fehler = pruefungen.filter((p) => p.grad === 'fehler' && p.bereich === 'laufend');
   if (fehler.length > 0) {
     const text = fehler.slice(0, 3).map((p) => p.text).join(' · ') + (fehler.length > 3 ? ` · und ${fehler.length - 3} weitere` : '');
     aufgaben.push({ schluessel: 'pruef-fehler', ton: 'fehler', marke: `${fehler.length} Fehler`, text, ziel: '/abschluss', zielText: 'Zum Abschluss' });

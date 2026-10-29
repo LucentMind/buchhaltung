@@ -3,7 +3,7 @@ import { useJahr } from '../../kontext/JahrKontext';
 
 export interface NavZaehler { fehler: number; fristen: number; klaerungen: number; belege: number }
 
-/** Zähler der Seitenleiste: Prüffehler des gewählten Jahres, überfällige offene Fristen aller Jahre, offene Klärungen, Belege im Eingang. */
+/** Zähler der Seitenleiste: laufende Prüffehler des gewählten Jahres (ohne offene Abschlussschritte), überfällige offene Fristen aller Jahre, offene Klärungen, Belege im Eingang. */
 export function navZaehler(dashboard: Dashboard | undefined, fristen: FristEintrag[]): NavZaehler {
   return {
     fehler: dashboard?.pruefungen.fehler ?? 0,

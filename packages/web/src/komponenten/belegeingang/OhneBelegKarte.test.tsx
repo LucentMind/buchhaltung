@@ -12,7 +12,7 @@ afterEach(() => {
 describe('OhneBelegKarte', () => {
   it('listet Buchungen ohne Beleg und hängt eine gewählte Datei direkt an', async () => {
     const f = vi.fn(async (url: string) => {
-      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return new Response(JSON.stringify({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] }));
+      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return new Response(JSON.stringify({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] }));
       if (url.startsWith('/api/belegeingang?buchungId=4')) return new Response(JSON.stringify({ belege: [], hingSchon: false }), { status: 201 });
       return new Response('{}');
     });
@@ -26,7 +26,7 @@ describe('OhneBelegKarte', () => {
 
   it('nimmt eine auf die Zeile gezogene Datei an', async () => {
     const f = vi.fn(async (url: string) => {
-      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return new Response(JSON.stringify({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] }));
+      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return new Response(JSON.stringify({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] }));
       if (url.startsWith('/api/belegeingang?buchungId=4')) return new Response(JSON.stringify({ belege: [], hingSchon: false }), { status: 201 });
       return new Response('{}');
     });

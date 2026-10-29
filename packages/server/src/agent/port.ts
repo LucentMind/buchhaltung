@@ -14,6 +14,7 @@ import { fristenUebersicht, setzeFristStatus } from '../dienste/fristen';
 import { erledigeKlaerung, leseKlaerung, zaehleOffeneKlaerungen } from '../dienste/klaerung';
 import { kontoAendern, kontoAnlegen, leseKonten } from '../dienste/konten';
 import { leseProtokoll } from '../dienste/protokoll';
+import { zaehlePruefungen } from '../dienste/pruefungen';
 import { jahresergebnis, kontenblatt, kontostaende, saldenliste } from '../dienste/salden';
 import { leseStammdaten, schreibeStammdaten } from '../dienste/stammdaten';
 import { ustvaDetail } from '../dienste/ustva';
@@ -75,7 +76,7 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
         kontostaende: kontostaende(db, `${jahr}-12-31`),
         ergebnisCent: jahresergebnis(db, jahr),
         offeneKlaerungen: zaehleOffeneKlaerungen(db, jahr),
-        pruefungen: { fehler: pruefungen.filter((p) => p.grad === 'fehler').length, hinweise: pruefungen.filter((p) => p.grad === 'hinweis').length },
+        ...zaehlePruefungen(pruefungen),
         ergebnisuebernahmeJahre: betroffeneJahre(db).map((j) => j.jahr),
       };
     }),

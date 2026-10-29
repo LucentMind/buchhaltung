@@ -143,7 +143,7 @@ describe('Seite Belegeingang', () => {
     const f = stubEingang();
     const basis = f.getMockImplementation()!;
     f.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return json({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] });
+      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return json({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] });
       if (url.startsWith('/api/belegeingang?buchungId=4')) return json({ belege: [], hingSchon: false }, 201);
       return basis(url, init);
     });

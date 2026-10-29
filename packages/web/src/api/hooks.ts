@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
 export interface Kontostand { konto: string; name: string; saldoCent: number }
-export interface Dashboard { jahr: number; kontostaende: Kontostand[]; ergebnisCent: number; jahre: Geschaeftsjahr[]; offeneKlaerungen: number; belegeImEingang: number; pruefungen: { fehler: number; hinweise: number }; ergebnisuebernahmeJahre: number[] }
+export interface Dashboard { jahr: number; kontostaende: Kontostand[]; ergebnisCent: number; jahre: Geschaeftsjahr[]; offeneKlaerungen: number; belegeImEingang: number; pruefungen: { fehler: number; hinweise: number }; abschlussFehler: number; ergebnisuebernahmeJahre: number[] }
 export interface SaldenlisteZeile { konto: string; name: string; typ: Konto['typ']; ebCent: number; sollCent: number; habenCent: number; saldoCent: number }
 export interface KontenblattZeile { buchungId: number; datum: string; belegnummer: string; text: string; sollCent: number; habenCent: number; laufendCent: number }
 export interface Kontenblatt { konto: string; name: string; typ: Konto['typ']; ebCent: number; zeilen: KontenblattZeile[]; schlussCent: number }
@@ -72,7 +72,7 @@ export type SchrittStatus = 'offen' | 'aktuell' | 'veraltet' | 'entfaellt';
 export type SchrittName = 'afa' | 'ust' | 'rueckstellung' | 'ergebnis' | 'verwendung';
 export interface SollBuchung { datum: string; text: string; zeilen: ZeileEingabe[]; notiz?: string }
 export interface SchrittInfo { schritt: SchrittName; status: SchrittStatus; buchungen: Buchung[]; soll: SollBuchung[]; hinweis: string | null }
-export interface Pruefung { code: string; grad: 'fehler' | 'hinweis'; text: string; buchungId?: number; konto?: string }
+export interface Pruefung { code: string; grad: 'fehler' | 'hinweis'; bereich: 'laufend' | 'abschluss'; text: string; buchungId?: number; konto?: string }
 export interface SteuerKette { jahr: number; ergebnisCent: number; nichtAbziehbarCent: number; steuerlichesErgebnisCent: number; zvECent: number; kstCent: number; solzCent: number; gewstCent: number; verlustvortragKstNeuCent: number; verlustvortragGewstNeuCent: number }
 export interface Steuerbetraege { kstCent: number; solzCent: number; gewstCent: number }
 export interface SteuerHerleitung {

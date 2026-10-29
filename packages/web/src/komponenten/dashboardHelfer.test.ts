@@ -33,15 +33,16 @@ describe('dashboardHelfer', () => {
 
   it('sammelt, was zu erledigen ist', () => {
     const pruefungen: Pruefung[] = [
-      { code: 'SCHRITT_OFFEN', grad: 'fehler', text: 'Abschlussschritt „Ergebnisbuchung“ ist noch nicht erzeugt' },
-      { code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung ohne Beleg', buchungId: 3 },
-      { code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung ohne Beleg', buchungId: 4 },
+      { code: 'SCHRITT_OFFEN', grad: 'fehler', bereich: 'abschluss', text: 'Abschlussschritt „Ergebnisbuchung“ ist noch nicht erzeugt' },
+      { code: 'GELDTRANSIT', grad: 'fehler', bereich: 'laufend', text: 'Geldtransit 1360 steht zum 31.12. auf 10,00 €' },
+      { code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung ohne Beleg', buchungId: 3 },
+      { code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung ohne Beleg', buchungId: 4 },
     ];
     const fristen = [frist({}), frist({ art: 'gewst', name: 'Gewerbesteuererklärung' }), frist({ art: 'offenlegung', name: 'Offenlegung', faelligAm: '2026-12-31', ueberfaellig: false })];
     const a = zuErledigen({ fristen, pruefungen, uebernahmeJahre: [], heute: '2026-10-28', belegeImEingang: 5 });
     expect(a.map((x) => [x.marke, x.text, x.nebentext ?? null, x.ziel])).toEqual([
       ['überfällig', 'Körperschaftsteuererklärung 2025, Gewerbesteuererklärung 2025, fällig 31.07.2026', 'seit 89 Tagen', '/exporte'],
-      ['1 Fehler', 'Abschlussschritt „Ergebnisbuchung“ ist noch nicht erzeugt', null, '/abschluss'],
+      ['1 Fehler', 'Geldtransit 1360 steht zum 31.12. auf 10,00 €', null, '/abschluss'],
       ['Eingang', '5 Belege im Eingang', null, '/belegeingang'],
       ['2 Hinweise', '2 Buchungen ohne Beleg', null, '/belegeingang'],
     ]);

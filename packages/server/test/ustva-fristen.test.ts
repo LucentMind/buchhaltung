@@ -52,7 +52,7 @@ describe('Prüfung USTVA_ABWEICHUNG', () => {
     expect(pruefungen(db, 2026).some((p) => p.code === 'USTVA_ABWEICHUNG')).toBe(false);
     buche('2026-03-20', 11_900, '8400', 'einnahme', 'UST19');
     expect(pruefungen(db, 2026).find((p) => p.code === 'USTVA_ABWEICHUNG')).toEqual({
-      code: 'USTVA_ABWEICHUNG', grad: 'hinweis', text: 'Voranmeldung 03/2026 weicht von den Büchern ab (Kz 81, 83); berichtigte Voranmeldung prüfen',
+      code: 'USTVA_ABWEICHUNG', grad: 'hinweis', bereich: 'laufend', text: 'Voranmeldung 03/2026 weicht von den Büchern ab (Kz 81, 83); berichtigte Voranmeldung prüfen',
     });
   });
 });

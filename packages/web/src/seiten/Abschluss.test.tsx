@@ -27,8 +27,8 @@ const status = {
     { schritt: 'verwendung', status: 'offen', buchungen: [], soll: [], hinweis: null },
   ],
   pruefungen: [
-    { code: 'SCHRITT_OFFEN', grad: 'fehler', text: 'Abschlussschritt „Umsatzsteuer-Verrechnung“ ist noch nicht erzeugt' },
-    { code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung 2026-07-002 „Beispiel Software GmbH“ über 2.380,00 € hat keinen Beleg', buchungId: 7 },
+    { code: 'SCHRITT_OFFEN', grad: 'fehler', bereich: 'abschluss', text: 'Abschlussschritt „Umsatzsteuer-Verrechnung“ ist noch nicht erzeugt' },
+    { code: 'BELEG_FEHLT', grad: 'hinweis', bereich: 'laufend', text: 'Buchung 2026-07-002 „Beispiel Software GmbH“ über 2.380,00 € hat keinen Beleg', buchungId: 7 },
   ],
   steuern, bilanz: { differenzCent: 0 }, guv: {},
 };
