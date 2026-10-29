@@ -155,4 +155,21 @@ describe('Port-Adapter', () => {
     expect(() => port.rechnung(999)).toThrow(expect.objectContaining({ code: 'NICHT_GEFUNDEN' }));
     expect('rechnungFestschreiben' in port).toBe(false);
   });
+
+  it('rechnungEntwurfAendern behält nicht übergebene Felder', () => {
+    const { port, db } = aufbau();
+    setzeMusterStammdaten(db);
+    const kunde = port.kundeAnlegen({ typ: 'unternehmen', name: 'Kundenfirma GmbH' }) as { id: number };
+    const position = { text: 'Beratung', mengeMilli: 1000, preisCent: 100_000, steuersatz: 19, erloeskonto: '8400' };
+    const entwurf = { kundeId: kunde.id, betreff: 'Projekt', rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', leistungBis: '2026-10-31', preisart: 'netto', kopftext: 'Hallo', fusstext: 'Danke', zahlungstext: 'Bitte zahlen', kaeuferreferenz: 'PO-7', format: 'xrechnung', positionen: [position] };
+    const e = port.rechnungEntwurfAnlegen(entwurf) as { id: number };
+    const neu = port.rechnungEntwurfAendern(e.id, { positionen: [{ ...position, text: 'Workshop', mengeMilli: 2000 }] }) as {
+      kopftext: string; fusstext: string; zahlungstext: string; kaeuferreferenz: string; format: string; betreff: string; leistungBis: string; bruttoCent: number; positionen: { text: string }[];
+    };
+    expect(neu).toMatchObject({ kopftext: 'Hallo', fusstext: 'Danke', zahlungstext: 'Bitte zahlen', kaeuferreferenz: 'PO-7', format: 'xrechnung', betreff: 'Projekt', leistungBis: '2026-10-31', bruttoCent: 238_000 });
+    expect(neu.positionen.map((p) => p.text)).toEqual(['Workshop']);
+    const nurText = port.rechnungEntwurfAendern(e.id, { kopftext: 'Neu', fusstext: null }) as { kopftext: string; fusstext: string | null; positionen: unknown[] };
+    expect(nurText).toMatchObject({ kopftext: 'Neu', fusstext: null });
+    expect(nurText.positionen).toHaveLength(1);
+  });
 });

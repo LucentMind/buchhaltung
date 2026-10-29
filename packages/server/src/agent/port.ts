@@ -172,7 +172,20 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     einstellungenSchreiben: (e) => uebersetze(() => schreibeEinstellungen(db, EinstellungenSchema.parse(e))),
     stammdatenSchreiben: (teil) => uebersetze(() => schreibeStammdaten(db, StammdatenSchema.parse({ ...leseStammdaten(db), ...teil }), heute())),
     rechnungEntwurfAnlegen: (e) => uebersetze(() => dienste.rechnungen.entwurfAnlegen(e)),
-    rechnungEntwurfAendern: (id, e) => uebersetze(() => dienste.rechnungen.entwurfErsetzen(id, e)),
+    rechnungEntwurfAendern: (id, e) => uebersetze(() => {
+      // entwurfErsetzen ersetzt alles: nicht übergebene Felder behalten den Stand des Entwurfs.
+      const r = dienste.rechnungen.hole(id);
+      const bisher = {
+        kundeId: r.kundeId, betreff: r.betreff, rechnungsdatum: r.rechnungsdatum, leistungVon: r.leistungVon, leistungBis: r.leistungBis, preisart: r.preisart,
+        format: r.format, kaeuferreferenz: r.kaeuferreferenz, kopftext: r.kopftext, fusstext: r.fusstext, zahlungstext: r.zahlungstext,
+        positionen: r.positionen.map((p) => ({
+          artikelId: p.artikelId, text: p.text, mengeMilli: p.mengeMilli, einheit: p.einheit, preisCent: p.preisCent, steuersatz: p.steuersatz,
+          befreiungsgrund: p.befreiungsgrund, erloeskonto: p.erloeskonto,
+        })),
+      };
+      const aenderung = Object.fromEntries(Object.entries((e ?? {}) as Record<string, unknown>).filter(([, v]) => v !== undefined));
+      return dienste.rechnungen.entwurfErsetzen(id, { ...bisher, ...aenderung });
+    }),
     kundeAnlegen: (e) => uebersetze(() => kundeAnlegen(db, e, Number(heute().slice(0, 4)))),
   };
 }

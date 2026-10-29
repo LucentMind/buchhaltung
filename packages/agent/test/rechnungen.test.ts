@@ -1,8 +1,10 @@
+import { KundeEingabeSchema, RechnungEntwurfSchema } from '@buchhaltung/shared';
+import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { FreigabeBruecke } from '../src/freigaben';
 import { PortFehler } from '../src/port';
 import { systemPrompt } from '../src/prompt';
-import { rechnungsTools } from '../src/werkzeuge/rechnungen';
+import { EntwurfAendernZ, EntwurfAnlegenZ, KundeAnlegenZ, rechnungsTools } from '../src/werkzeuge/rechnungen';
 import { ALLOWED_TOOLS, erstelleWerkzeugServer } from '../src/werkzeuge/server';
 import { LESE_TOOLS, SCHREIB_TOOLS, STUFEN } from '../src/werkzeuge/stufen';
 import { FakePort } from './fakePort';
@@ -83,6 +85,20 @@ describe('Rechnungs-Werkzeuge', () => {
     expect(port.aufrufe[1]).toMatchObject({ methode: 'rechnungEntwurfAendern', args: [9, { kundeId: 1 }] });
     await hole(tools, 'kunde_anlegen').handler({ eingabe: { typ: 'unternehmen', name: 'Kundenfirma GmbH' } }, {});
     expect(port.aufrufe[2]).toMatchObject({ methode: 'kundeAnlegen', args: [{ typ: 'unternehmen', name: 'Kundenfirma GmbH' }] });
+  });
+
+  it('minimale Werkzeugeingaben passen durch das Werkzeugschema und die shared-Schemas', () => {
+    const minimal = { kundeId: 1, rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', preisart: 'netto', positionen: [{ text: 'Beratung', mengeMilli: 1000, preisCent: 100_000, steuersatz: 19, erloeskonto: '8400' }] };
+    const tool = z.object(EntwurfAnlegenZ).parse({ eingabe: minimal });
+    const entwurf = RechnungEntwurfSchema.parse(tool.eingabe);
+    expect(entwurf).toMatchObject({ betreff: '', leistungBis: null, format: null, kopftext: '', fusstext: null, positionen: [{ einheit: 'C62', befreiungsgrund: '', artikelId: null }] });
+    const kunde = z.object(KundeAnlegenZ).parse({ eingabe: { typ: 'unternehmen', name: 'Kundenfirma GmbH' } });
+    expect(KundeEingabeSchema.safeParse(kunde.eingabe).success).toBe(true);
+  });
+
+  it('rechnung_entwurf_aendern füllt weggelassene Felder nicht auf', () => {
+    const geaendert = z.object(EntwurfAendernZ).parse({ id: 1, eingabe: { betreff: 'Neu' } });
+    expect(geaendert.eingabe).toEqual({ betreff: 'Neu' });
   });
 
   it('Portfehler werden zum Fehlerergebnis', async () => {
