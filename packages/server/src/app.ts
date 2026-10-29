@@ -16,6 +16,7 @@ import { Anlagen } from './dienste/anlagen';
 import { Bankimport } from './dienste/bankimport';
 import { Belege } from './dienste/belege';
 import { Belegeingang, type BelegLeser } from './dienste/belegeingang';
+import { Eingangsordner } from './dienste/belegeingangOrdner';
 import { Buchungen } from './dienste/buchungen';
 import { Geschaeftsjahre } from './dienste/geschaeftsjahre';
 import { AppFehler } from './fehler';
@@ -72,6 +73,8 @@ export interface AppOptionen {
   laufzeitFabrik?: LaufzeitFabrik;
   /** Nur für Tests: Ersatz für liesBeleg (Claude). */
   belegLeser?: BelegLeser;
+  /** data/eingang/ überwachen (nur im echten Start, nicht in Tests). */
+  eingangUeberwachen?: boolean;
 }
 
 export function buildApp(opt: AppOptionen): FastifyInstance {
@@ -103,6 +106,10 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   });
   belegeingang.beimStart();
   dienste.belegeingang = belegeingang;
+  if (opt.eingangUeberwachen && opt.datenOrdner) {
+    const stoppen = new Eingangsordner(join(opt.datenOrdner, 'eingang'), belegeingang, dienste.jetzt, () => dienste.sicherung?.wartung ?? false).starte();
+    app.addHook('onClose', async () => stoppen());
+  }
   app.decorate('dienste', dienste);
   app.addHook('onClose', async () => {
     agent.beendeAlle();

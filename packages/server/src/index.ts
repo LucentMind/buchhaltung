@@ -18,6 +18,7 @@ const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 mkdirSync(join(datenOrdner, 'exports'), { recursive: true });
 mkdirSync(join(datenOrdner, 'belege'), { recursive: true });
 mkdirSync(join(datenOrdner, 'agent', 'arbeitsordner'), { recursive: true });
+mkdirSync(join(datenOrdner, 'eingang'), { recursive: true });
 
 /**
  * Sicherung vor dem Migrieren der DB; behält nur die 10 neuesten (Zeitstempel im Namen sortiert chronologisch).
@@ -39,7 +40,7 @@ const angewendet = migrate(db);
 seed(db);
 if (angewendet.length > 0) console.log(`Datenbank-Migrationen angewendet: ${angewendet.join(', ')}`);
 
-const app = buildApp({ db, datenOrdner, dbPfad, webDist, port: PORT, webPort: WEB_PORT, logger: process.env['NODE_ENV'] !== 'test' });
+const app = buildApp({ db, datenOrdner, dbPfad, webDist, port: PORT, webPort: WEB_PORT, eingangUeberwachen: true, logger: process.env['NODE_ENV'] !== 'test' });
 app.dienste.sicherung?.aufraeumen();
 try {
   const startpruefung = app.dienste.sicherung?.startpruefung();
