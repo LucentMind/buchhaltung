@@ -1,7 +1,7 @@
 import type { BelegLesenErgebnis } from '@buchhaltung/agent';
-import type { AufnahmeErgebnis, BelegEingang, BelegeingangListe, BelegeingangStatus, BelegFelder, BelegMime, BelegQuelle, ErkanntDurch } from '@buchhaltung/shared';
+import type { AufnahmeErgebnis, BelegEingang, BelegeingangListe, BelegeingangStatus, BelegFelder, BelegMime, BelegQuelle, BuchungsvorschlagBeleg, ErkanntDurch, ZuordnenErgebnis } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
-import { NichtGefundenFehler } from '../fehler';
+import { AppFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import type { Bankimport } from './bankimport';
 import { belegDateiname, type Belege } from './belege';
 import { leseBelegeingangEinstellungen } from './belegeingangEinstellungen';
@@ -126,6 +126,66 @@ export class Belegeingang {
     this.row(id);
     this.db.prepare('DELETE FROM beleg_eingang WHERE id = ?').run(id);
     this.o.belege.verwaisteLoeschen();
+  }
+
+  /** Hängt den Beleg über Belege.verknuepfen an (Begründung „Belegeingang“) und löscht die Eingangszeile, alles in einer Transaktion. */
+  zuordnen(id: number, buchungId: number): ZuordnenErgebnis {
+    const r = this.row(id);
+    return this.db.transaction((): ZuordnenErgebnis => {
+      if (this.db.prepare('SELECT 1 FROM beleg WHERE buchung_id = ? AND sha256 = ?').get(buchungId, r.sha256)) {
+        this.db.prepare('DELETE FROM beleg_eingang WHERE id = ?').run(id);
+        return { belege: this.o.belege.liste(buchungId), hingSchon: true };
+      }
+      const belege = this.o.belege.verknuepfen(buchungId, { sha256: r.sha256, mime: r.mime, groesseBytes: r.groesse_bytes, dateiname: r.dateiname }, 'Belegeingang');
+      this.db.prepare('DELETE FROM beleg_eingang WHERE id = ?').run(id);
+      return { belege, hingSchon: false };
+    })();
+  }
+
+  /** Alle Belege der Stufe „sicher“ an ihren Vorschlag; ein Fehler rollt alle zurück. */
+  zuordnenSichere(): { zugeordnet: number } {
+    const sichere = this.liste().eintraege.filter((e) => e.stufe === 'sicher');
+    this.db.transaction(() => {
+      for (const e of sichere) {
+        try {
+          this.zuordnen(e.id, e.kandidaten[0]!.buchungId);
+        } catch (err) {
+          if (err instanceof AppFehler) throw new AppFehler(err.code, `„${e.dateiname}“: ${err.message}`, err.status, err.details);
+          throw err;
+        }
+      }
+    })();
+    return { zugeordnet: sichere.length };
+  }
+
+  anzahlSicher(): number {
+    return this.liste().eintraege.filter((e) => e.stufe === 'sicher').length;
+  }
+
+  /** Datei auf eine Buchung abgelegt: durch den Eingang (gleiche Duplikatprüfung), dann sofort zuordnen. */
+  async aufnehmenUndZuordnen(dateiname: string, daten: Buffer, buchungId: number): Promise<ZuordnenErgebnis> {
+    const r = await this.aufnehmen(dateiname, daten, 'ablage', { ohneClaude: true });
+    if (r.art === 'aufgenommen') return this.zuordnen(r.eintrag.id, buchungId);
+    if (r.ort === 'eingang') return this.zuordnen(r.eingangId, buchungId);
+    if (r.buchungId === buchungId) return { belege: this.o.belege.liste(buchungId), hingSchon: true };
+    throw new ValidierungsFehler(`Dieser Beleg hängt schon an Buchung ${r.belegnummer}; an weitere Buchungen über 📎 im Journal anhängen`);
+  }
+
+  /** Vorbefüllung der Buchungs-Schublade. */
+  buchungsvorschlag(id: number): BuchungsvorschlagBeleg {
+    const r = this.row(id);
+    const text = [r.aussteller, r.rechnungsnummer ? `Rechnung ${r.rechnungsnummer}` : null].filter((s): s is string => !!s).join(' · ') || r.dateiname.replace(/\.[a-z0-9]+$/i, '');
+    const v = this.o.bankimport.kontierungsVorschlag(`${r.aussteller ?? ''} ${r.rechnungsnummer ?? ''}`.trim(), r.aussteller ?? '', 'ausgabe');
+    return {
+      datum: r.datum,
+      text: text.slice(0, 200),
+      bruttoCent: r.betrag_cent,
+      richtung: 'ausgabe',
+      finanzkonto: '1200',
+      gegenkonto: v?.gegenkonto ?? null,
+      steuerschluessel: v?.steuerschluessel ?? 'KEIN',
+      quelle: v ? (v.quelle === 'vorlage' ? `Vorlage ${v.name}` : v.name) : null,
+    };
   }
 
   private row(id: number): Row {

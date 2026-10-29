@@ -303,6 +303,11 @@ export class Bankimport {
     return null;
   }
 
+  /** Kontierung für einen Text außerhalb des CSV-Imports (etwa einen Beleg): Vorlage, sonst letzte Buchung derselben Gegenpartei. */
+  kontierungsVorschlag(text: string, gegenpartei: string, richtung: 'ausgabe' | 'einnahme', finanzkonto = '1200'): Vorschlag | null {
+    return this.vorschlag(text, '', gegenpartei, richtung, this.historie(this.buchungen.liste(), finanzkonto));
+  }
+
   /** Buchungen mit einer Zeile auf dem Finanzkonto, neueste zuerst, mit Sachkonto und Steuerschlüssel der größten Sachzeile. */
   private historie(buchungen: Buchung[], finanzkonto: string): HistorieEintrag[] {
     const steuerkonten = new Set((this.db.prepare(`SELECT nummer FROM konto WHERE typ = 'steuer'`).all() as { nummer: string }[]).map((r) => r.nummer));
