@@ -20,6 +20,7 @@ import { Eingangsordner } from './dienste/belegeingangOrdner';
 import { Buchungen } from './dienste/buchungen';
 import { Geschaeftsjahre } from './dienste/geschaeftsjahre';
 import { Rechnungen } from './dienste/rechnung/rechnungen';
+import { Zahlungen } from './dienste/rechnung/zahlungen';
 import { AppFehler } from './fehler';
 import { Datensicherung } from './sicherung/dienst';
 import { abschlussRouten } from './routen/abschluss';
@@ -50,6 +51,7 @@ export interface Dienste {
   abschluss: Abschluss;
   belege: Belege;
   rechnungen: Rechnungen;
+  zahlungen: Zahlungen;
   agent: Unterhaltungen;
   belegeingang: Belegeingang;
   /** Datensicherung; null ohne Datenordner (nur in Tests). */
@@ -96,6 +98,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
     abschluss: new Abschluss(opt.db, jahre, buchungen, anlagen),
     belege,
     rechnungen: new Rechnungen({ db: opt.db, jahre, buchungen, belege, heute: () => datumBerlin((opt.jetzt ?? Date.now)()), jetzt: opt.jetzt ?? Date.now }),
+    zahlungen: new Zahlungen(opt.db, buchungen, () => datumBerlin((opt.jetzt ?? Date.now)())),
     datenOrdner: opt.datenOrdner ?? null,
     jetzt: opt.jetzt ?? Date.now,
   };

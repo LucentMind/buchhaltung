@@ -1,4 +1,4 @@
-import { IsoDatumSchema, LetzteNummerSchema } from '@buchhaltung/shared';
+import { AusbuchenEingabeSchema, IsoDatumSchema, LetzteNummerSchema, VerrechnenEingabeSchema, ZahlungEingabeSchema } from '@buchhaltung/shared';
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import type { Dienste } from '../app';
@@ -17,6 +17,9 @@ const ListeQuery = z.object({
 });
 
 const StornoBody = z.object({ datum: IsoDatumSchema.optional() }).default({});
+const LoesenBody = z.object({ datum: IsoDatumSchema.optional() });
+const ErstattenBody = z.object({ finanzkonto: z.enum(['1200', '1000', '1360']), datum: IsoDatumSchema, betragCent: z.number().int().positive() });
+const SICHERN = { config: { sicherungAnlass: 'rechnung' as const } };
 
 export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
   const { db } = dienste;
@@ -83,6 +86,31 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
   app.post('/rechnungen/:id/festschreiben', { config: { sicherungAnlass: 'rechnung' } }, async (req) => dienste.rechnungen.festschreiben(IdParam.parse(req.params).id));
   app.post('/rechnungen/:id/korrektur', async (req, reply) => reply.status(201).send(dienste.rechnungen.korrekturEntwurf(IdParam.parse(req.params).id)));
   app.post('/rechnungen/:id/storno', { config: { sicherungAnlass: 'rechnung' } }, async (req) => dienste.rechnungen.stornieren(IdParam.parse(req.params).id, StornoBody.parse(req.body ?? {}).datum));
+
+  app.post('/rechnungen/:id/zahlungen', SICHERN, async (req, reply) => {
+    const id = IdParam.parse(req.params).id;
+    const e = ZahlungEingabeSchema.parse(req.body);
+    if (e.art === 'erfassen') dienste.zahlungen.erfassen(id, e);
+    else dienste.zahlungen.zuordnen(id, e);
+    return reply.status(201).send(dienste.rechnungen.hole(id));
+  });
+  app.post('/zuordnungen/:id/loesen', SICHERN, async (req, reply) => {
+    dienste.zahlungen.loesen(IdParam.parse(req.params).id, LoesenBody.parse(req.body ?? {}).datum);
+    return reply.status(204).send();
+  });
+  app.post('/rechnungen/:id/ausbuchen', SICHERN, async (req, reply) => {
+    dienste.zahlungen.ausbuchen(IdParam.parse(req.params).id, AusbuchenEingabeSchema.parse(req.body));
+    return reply.status(204).send();
+  });
+  app.get('/kunden/:id/guthaben', async (req) => ({ guthabenCent: dienste.zahlungen.guthaben(IdParam.parse(req.params).id) }));
+  app.post('/kunden/:id/guthaben/verrechnen', SICHERN, async (req, reply) => {
+    dienste.zahlungen.verrechnen(IdParam.parse(req.params).id, VerrechnenEingabeSchema.parse(req.body));
+    return reply.status(204).send();
+  });
+  app.post('/kunden/:id/guthaben/erstatten', SICHERN, async (req, reply) => {
+    dienste.zahlungen.erstatten(IdParam.parse(req.params).id, ErstattenBody.parse(req.body));
+    return reply.status(204).send();
+  });
 
   for (const rolle of ['datei', 'sichtkopie'] as const) {
     app.get(`/rechnungen/:id/${rolle}`, async (req, reply) => {
