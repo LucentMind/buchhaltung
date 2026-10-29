@@ -10,6 +10,11 @@ import { datumBerlin } from '../zeit';
 
 export const IdParam = z.object({ id: z.coerce.number().int() });
 const NurAktive = z.object({ aktiv: z.enum(['0', '1']).optional() });
+const ListeQuery = z.object({
+  status: z.enum(['entwurf', 'offen', 'ueberfaellig', 'bezahlt', 'storniert']).optional(),
+  kunde: z.coerce.number().int().optional(),
+  art: z.enum(['rechnung', 'korrektur', 'storno', 'altposten']).optional(),
+});
 
 export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
   const { db } = dienste;
@@ -55,6 +60,19 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     entferneLogo(db);
     return reply.status(204).send();
   });
+
+  app.get('/rechnungen', async (req) => {
+    const q = ListeQuery.parse(req.query);
+    return dienste.rechnungen.liste({ status: q.status, kundeId: q.kunde, art: q.art });
+  });
+  app.post('/rechnungen', async (req, reply) => reply.status(201).send(dienste.rechnungen.entwurfAnlegen(req.body)));
+  app.get('/rechnungen/:id', async (req) => dienste.rechnungen.hole(IdParam.parse(req.params).id));
+  app.put('/rechnungen/:id', async (req) => dienste.rechnungen.entwurfErsetzen(IdParam.parse(req.params).id, req.body));
+  app.delete('/rechnungen/:id', async (req, reply) => {
+    dienste.rechnungen.entwurfLoeschen(IdParam.parse(req.params).id);
+    return reply.status(204).send();
+  });
+  app.post('/rechnungen/:id/berechnen', async (req) => dienste.rechnungen.berechne(IdParam.parse(req.params).id));
 
   done();
 };

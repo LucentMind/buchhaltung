@@ -19,6 +19,7 @@ import { Belegeingang, type BelegLeser } from './dienste/belegeingang';
 import { Eingangsordner } from './dienste/belegeingangOrdner';
 import { Buchungen } from './dienste/buchungen';
 import { Geschaeftsjahre } from './dienste/geschaeftsjahre';
+import { Rechnungen } from './dienste/rechnung/rechnungen';
 import { AppFehler } from './fehler';
 import { Datensicherung } from './sicherung/dienst';
 import { abschlussRouten } from './routen/abschluss';
@@ -38,6 +39,7 @@ import { sicherungRouten } from './routen/sicherung';
 import { sonstigeRouten } from './routen/sonstiges';
 import { ustvaRouten } from './routen/ustva';
 import { vorlagenRouten } from './routen/vorlagen';
+import { datumBerlin } from './zeit';
 
 export interface Dienste {
   db: Db;
@@ -47,6 +49,7 @@ export interface Dienste {
   bankimport: Bankimport;
   abschluss: Abschluss;
   belege: Belege;
+  rechnungen: Rechnungen;
   agent: Unterhaltungen;
   belegeingang: Belegeingang;
   /** Datensicherung; null ohne Datenordner (nur in Tests). */
@@ -83,6 +86,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   const jahre = new Geschaeftsjahre(opt.db, opt.jetzt);
   const buchungen = new Buchungen(opt.db, jahre);
   const anlagen = new Anlagen(opt.db, jahre);
+  const belege = new Belege(opt.db, jahre, opt.datenOrdner ?? null);
   const teilDienste: Omit<Dienste, 'agent' | 'sicherung' | 'belegeingang'> = {
     db: opt.db,
     jahre,
@@ -90,7 +94,8 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
     anlagen,
     bankimport: new Bankimport(opt.db, buchungen),
     abschluss: new Abschluss(opt.db, jahre, buchungen, anlagen),
-    belege: new Belege(opt.db, jahre, opt.datenOrdner ?? null),
+    belege,
+    rechnungen: new Rechnungen({ db: opt.db, jahre, buchungen, belege, heute: () => datumBerlin((opt.jetzt ?? Date.now)()), jetzt: opt.jetzt ?? Date.now }),
     datenOrdner: opt.datenOrdner ?? null,
     jetzt: opt.jetzt ?? Date.now,
   };
