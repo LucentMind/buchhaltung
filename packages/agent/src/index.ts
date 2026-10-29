@@ -14,3 +14,5 @@ export type { BrueckeOptionen } from './freigaben';
 export { AgentSitzung, FEHLER_SDK, FEHLER_SITZUNG_BEENDET } from './sitzung';
 export type { QueryFn, SitzungNachricht, SitzungOptionen } from './sitzung';
 export { Warteschlange } from './warteschlange';
+export { BELEG_JSON_SCHEMA, BELEG_PROMPT, liesBeleg } from './belegLesen';
+export type { BelegLesenErgebnis, BelegLesenOptionen, BelegWerte } from './belegLesen';
