@@ -48,7 +48,11 @@ export function mindestbesteuerungKstProzent(jahr: number): number {
   return jahr >= 2024 && jahr <= 2027 ? 70 : 60;
 }
 
-/** Körperschaftsteuer 15 %, Solidaritätszuschlag 5,5 % der KSt, Gewerbesteuer 3,5 % × Hebesatz; kein Freibetrag für Kapitalgesellschaften. */
+/**
+ * Körperschaftsteuer 15 %, Solidaritätszuschlag 5,5 % der KSt, Gewerbesteuer 3,5 % × Hebesatz; kein Freibetrag für Kapitalgesellschaften.
+ * Vereinfachung: Der Gewerbeertrag ist das steuerliche Ergebnis ohne Hinzurechnungen und Kürzungen nach §§ 8, 9 GewStG.
+ * Die Rückstellung ist eine Schätzung; maßgeblich ist der Steuerbescheid.
+ */
 export function berechneSteuern(e: SteuerEingabe): SteuerErgebnis {
   const steuerlichesErgebnisCent = e.ergebnisCent + e.nichtAbziehbarCent;
 

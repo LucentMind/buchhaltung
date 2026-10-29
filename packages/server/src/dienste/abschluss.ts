@@ -1,5 +1,7 @@
 import {
   GEWINNVORTRAG_KONTO,
+  GEWST_ERSTATTUNG_KONTO,
+  KST_ERSTATTUNG_KONTO,
   SAMMELKONTO_ERGEBNIS,
   UST_VERRECHNUNG_KONTEN,
   UST_VERRECHNUNG_ZIEL,
@@ -25,7 +27,7 @@ import type { Buchungen, ErstellOptionen } from './buchungen';
 import { leseEinstellungen } from './einstellungen';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
 import { ARCHIV_UST_HINWEIS, istArchivjahr, pruefungen, type Pruefung } from './pruefungen';
-import { guvSalden, jahresergebnis, saldoBis } from './salden';
+import { guvSalden, jahresbewegungOhne, jahresergebnis, saldoBis } from './salden';
 
 export type SchrittStatus = 'offen' | 'aktuell' | 'veraltet' | 'entfaellt';
 export const SCHRITTE: AbschlussSchritt[] = ['afa', 'ust', 'rueckstellung', 'ergebnis', 'verwendung'];
@@ -58,14 +60,28 @@ export interface SteuerKette {
   verlustvortragGewstNeuCent: Cent;
 }
 
+export interface Steuerbetraege {
+  kstCent: Cent;
+  solzCent: Cent;
+  gewstCent: Cent;
+}
+
 export interface SteuerHerleitung {
   jahr: number;
   einstellungen: Einstellungen;
+  /** false, wenn das Jahr nicht nach dem Standjahr des Verlustvortrags liegt; dann sind steuern 0 und kette, rueckstellung, erstattung leer. */
+  gueltig: boolean;
   vortragKstVorCent: Cent;
   vortragGewstVorCent: Cent;
   ergebnisCent: Cent;
   nichtAbziehbarCent: Cent;
   steuern: SteuerErgebnis;
+  /** Im Jahr als Aufwand gebuchte Vorauszahlungen (2200, 2208, 4320), ohne Rückstellungs- und Ergebnisbuchung. */
+  vorauszahlungen: Steuerbetraege;
+  /** Je Steuerart max(0, Steuer − Vorauszahlung); wird an 0955 gebucht. */
+  rueckstellung: Steuerbetraege;
+  /** Je Steuerart max(0, Vorauszahlung − Steuer); wird auf 1549 (KSt, SolZ) bzw. 1540 (GewSt) gebucht. */
+  erstattung: Steuerbetraege;
   kette: SteuerKette[];
   hinweise: string[];
 }
@@ -85,6 +101,13 @@ export interface AbschlussStatus {
 const NICHT_ABZIEHBAR = ['2200', '2208', '4320'];
 const RUECKSTELLUNG_KONTO = '0955';
 export const RUECKSTELLUNG_UEBERSCHRIEBEN = 'rueckstellung:ueberschrieben';
+export const STANDJAHR_HINWEIS = 'Das Jahr liegt nicht nach dem Standjahr des Verlustvortrags; Steuerparameter prüfen. Keine Rückstellung berechnet';
+const STEUERARTEN: { feld: keyof Steuerbetraege; aufwand: string; erstattung: string }[] = [
+  { feld: 'kstCent', aufwand: '2200', erstattung: KST_ERSTATTUNG_KONTO },
+  { feld: 'solzCent', aufwand: '2208', erstattung: KST_ERSTATTUNG_KONTO },
+  { feld: 'gewstCent', aufwand: '4320', erstattung: GEWST_ERSTATTUNG_KONTO },
+];
+const KEINE: Steuerbetraege = { kstCent: 0, solzCent: 0, gewstCent: 0 };
 
 const zeile = (konto: string, seite: 'soll' | 'haben', betragCent: Cent): ZeileEingabe => ({ konto, seite, betragCent, steuerschluessel: null, erzeugtDurchSteuer: false });
 /** Zeile, die einen Saldo (Soll positiv) auf null bringt. */
@@ -128,6 +151,7 @@ export class Abschluss {
       }
       case 'rueckstellung': {
         const h = this.steuerHerleitung(jahr);
+        if (!h.gueltig) return [];
         return this.rueckstellungSoll(jahr, { kstCent: h.steuern.kst.steuerCent, solzCent: h.steuern.kst.solzCent, gewstCent: h.steuern.gewst.steuerCent });
       }
       case 'ergebnis': {
@@ -163,14 +187,46 @@ export class Abschluss {
     }
   }
 
-  private rueckstellungSoll(jahr: number, werte: RueckstellungEingabe): SollBuchung[] {
+  /** Vorauszahlungen je Steuerart: Jahresbewegung des Aufwandskontos (Soll positiv) ohne die Schritte rueckstellung und ergebnis. */
+  vorauszahlungen(jahr: number): Steuerbetraege {
+    const v: Steuerbetraege = { ...KEINE };
+    for (const s of STEUERARTEN) v[s.feld] = Math.max(0, jahresbewegungOhne(this.db, s.aufwand, jahr, ['rueckstellung', 'ergebnis']));
+    return v;
+  }
+
+  private aufteilung(steuern: RueckstellungEingabe, vz: Steuerbetraege): { rueckstellung: Steuerbetraege; erstattung: Steuerbetraege } {
+    const rueckstellung: Steuerbetraege = { ...KEINE };
+    const erstattung: Steuerbetraege = { ...KEINE };
+    for (const s of STEUERARTEN) {
+      const diff = steuern[s.feld] - vz[s.feld];
+      if (diff > 0) rueckstellung[s.feld] = diff;
+      else erstattung[s.feld] = -diff;
+    }
+    return { rueckstellung, erstattung };
+  }
+
+  private rueckstellungHinweis(jahr: number): string {
+    const h = this.steuerHerleitung(jahr);
+    if (!h.gueltig) return STANDJAHR_HINWEIS;
+    return h.steuern.summeCent > 0 ? 'Die Vorauszahlungen decken die berechnete Steuer; keine Rückstellung nötig' : 'Kein positives zu versteuerndes Einkommen; keine Rückstellung nötig';
+  }
+
+  private rueckstellungSoll(jahr: number, steuern: RueckstellungEingabe): SollBuchung[] {
+    const { rueckstellung, erstattung } = this.aufteilung(steuern, this.vorauszahlungen(jahr));
     const zeilen: ZeileEingabe[] = [];
-    if (werte.kstCent > 0) zeilen.push(zeile('2200', 'soll', werte.kstCent));
-    if (werte.solzCent > 0) zeilen.push(zeile('2208', 'soll', werte.solzCent));
-    if (werte.gewstCent > 0) zeilen.push(zeile('4320', 'soll', werte.gewstCent));
-    const summe = werte.kstCent + werte.solzCent + werte.gewstCent;
-    if (summe === 0) return [];
-    zeilen.push(zeile(RUECKSTELLUNG_KONTO, 'haben', summe));
+    let summe = 0;
+    for (const s of STEUERARTEN) {
+      if (rueckstellung[s.feld] === 0) continue;
+      zeilen.push(zeile(s.aufwand, 'soll', rueckstellung[s.feld]));
+      summe += rueckstellung[s.feld];
+    }
+    for (const s of STEUERARTEN) {
+      if (erstattung[s.feld] === 0) continue;
+      zeilen.push(zeile(s.erstattung, 'soll', erstattung[s.feld]));
+      zeilen.push(zeile(s.aufwand, 'haben', erstattung[s.feld]));
+    }
+    if (zeilen.length === 0) return [];
+    if (summe > 0) zeilen.push(zeile(RUECKSTELLUNG_KONTO, 'haben', summe));
     return [{ datum: `${jahr}-12-31`, text: `Steuerrückstellungen ${jahr}`, zeilen }];
   }
 
@@ -190,7 +246,7 @@ export class Abschluss {
     const ueberschrieben = schritt === 'rueckstellung' && buchungen.some((b) => b.notiz === RUECKSTELLUNG_UEBERSCHRIEBEN);
     if (buchungen.length === 0) {
       status = soll.length === 0 ? 'entfaellt' : 'offen';
-      if (schritt === 'rueckstellung' && soll.length === 0) hinweis = 'Kein positives zu versteuerndes Einkommen; keine Rückstellung nötig';
+      if (schritt === 'rueckstellung' && soll.length === 0) hinweis = this.rueckstellungHinweis(jahr);
       if (schritt === 'ust' && status === 'offen' && istArchivjahr(this.db, jahr)) hinweis = ARCHIV_UST_HINWEIS;
     } else if (ueberschrieben) {
       status = soll.length === 0 ? 'veraltet' : 'aktuell';
@@ -270,6 +326,14 @@ export class Abschluss {
   /** Steuerberechnung als Kette ab dem Standjahr der Einstellungen bis zum Jahr; Ergebnisse je Jahr aus guvSalden. */
   steuerHerleitung(jahr: number): SteuerHerleitung {
     const e = leseEinstellungen(this.db);
+    const vz = this.vorauszahlungen(jahr);
+    if (e.verlustvortragStandJahr !== null && jahr <= e.verlustvortragStandJahr) {
+      const steuern = berechneSteuern({ ergebnisCent: 0, nichtAbziehbarCent: 0, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, hebesatzProzent: 0, jahr });
+      return {
+        jahr, einstellungen: e, gueltig: false, vortragKstVorCent: 0, vortragGewstVorCent: 0, ergebnisCent: jahresergebnis(this.db, jahr), nichtAbziehbarCent: 0,
+        steuern, vorauszahlungen: vz, rueckstellung: { ...KEINE }, erstattung: { ...KEINE }, kette: [], hinweise: [STANDJAHR_HINWEIS],
+      };
+    }
     const hinweise: string[] = [];
     if (e.hebesatzProzent === 0) hinweise.push('Gewerbesteuer-Hebesatz fehlt; Gewerbesteuer wird mit 0 berechnet');
     const erstesJahr = (this.db.prepare('SELECT MIN(jahr) AS j FROM geschaeftsjahr').get() as { j: number | null }).j ?? jahr;
@@ -307,6 +371,7 @@ export class Abschluss {
       vortragGewst = st.gewst.verlustvortragNeuCent;
     }
     if (!aktuell) throw new Error('Steuerkette ohne Zieljahr');
-    return { jahr, einstellungen: e, ...aktuell, kette, hinweise };
+    const { rueckstellung, erstattung } = this.aufteilung({ kstCent: aktuell.steuern.kst.steuerCent, solzCent: aktuell.steuern.kst.solzCent, gewstCent: aktuell.steuern.gewst.steuerCent }, vz);
+    return { jahr, einstellungen: e, gueltig: true, ...aktuell, vorauszahlungen: vz, rueckstellung, erstattung, kette, hinweise };
   }
 }

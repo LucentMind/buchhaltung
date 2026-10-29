@@ -68,6 +68,20 @@ export function saldoBis(db: Db, kontoNummer: string, bisDatum: string, optionen
   return r.saldo;
 }
 
+/** Jahresbewegung eines Kontos (Soll positiv) im Geschäftsjahr, ohne die Buchungen der genannten Abschlussschritte. */
+export function jahresbewegungOhne(db: Db, kontoNummer: string, jahr: number, ohneSchritte: string[]): Cent {
+  const platzhalter = ohneSchritte.map(() => '?').join(', ');
+  const r = db
+    .prepare(
+      `SELECT ${SALDO_AUSDRUCK} AS saldo
+       FROM buchungszeile z JOIN buchung b ON b.id = z.buchung_id
+       JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id JOIN konto k ON k.id = z.konto_id
+       WHERE k.nummer = ? AND g.jahr = ? AND COALESCE(b.abschluss_schritt, '') NOT IN (${platzhalter})`,
+    )
+    .get(kontoNummer, jahr, ...ohneSchritte) as { saldo: number };
+  return r.saldo;
+}
+
 export function saldenliste(db: Db, jahr: number): SaldenlisteZeile[] {
   const konten = db.prepare('SELECT nummer, name, typ FROM konto ORDER BY nummer').all() as KontoRow[];
   const bewegung = new Map<string, { soll: number; haben: number }>();

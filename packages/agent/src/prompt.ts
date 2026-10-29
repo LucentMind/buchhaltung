@@ -32,6 +32,7 @@ const REGELN = `Du arbeitest in einer lokalen Buchhaltungssoftware und hast Werk
 - Privat verauslagte Ausgaben: erst "manuell" zum Belegdatum Aufwand (+ Vorsteuer) an 1700 (bei Gesellschaftern 0730), dann die Erstattung "einfach" mit Vorlage „Auslagenerstattung (Bank)“ bzw. „(Kasse)“. Keine Privatkonten (18xx), die GmbH hat keine.
 - Belegnummern haben das Format JJJJ-MM-NNN und werden automatisch vergeben, wenn du keine angibst. Geschäftsjahr = Kalenderjahr.
 - Abschlussbuchungen (AfA, USt-Verrechnung, Rückstellung, Ergebnis, Verwendung) entstehen nur über abschluss_schritt_erzeugen; sie lassen sich nicht manuell ändern oder löschen.
+- Steuervorauszahlungen bucht der Benutzer unterjährig als Aufwand (2200 KSt, 2208 SolZ, 4320 GewSt an Bank). Die Steuerrückstellung zum 31.12. bucht nur die Differenz zur berechneten Jahressteuer; ein Überhang wird Forderung auf 1549 bzw. 1540.
 - Für einfache Geschäftsvorfälle (ein Sachkonto gegen Bank oder Kasse) nutzt du art "einfach"; "manuell" nur bei mehr als zwei Sachkonten oder Umbuchungen ohne Finanzkonto.
 
 ## Arbeitsweise

@@ -35,7 +35,7 @@ export function schreibTools(port: BuchhaltungsPort) {
     tool('klaerung_erledigen', 'Markiert einen Eintrag der Klärungsliste als erledigt (nachdem die Buchung angelegt wurde).', { id: Id }, async ({ id }) => ausfuehren('klaerung_erledigen', () => { port.klaerungErledigen(id); return { erledigt: id }; }), SCHREIBT),
     tool('abschluss_schritt_erzeugen', 'Erzeugt oder ersetzt die Buchungen eines Abschlussschritts (afa, ust, rueckstellung, ergebnis, verwendung).',
       { jahr: JahrZ, schritt: AbschlussSchrittZ }, async ({ jahr, schritt }) => ausfuehren('abschluss_schritt_erzeugen', () => port.abschlussSchrittErzeugen(jahr, schritt)), SCHREIBT),
-    tool('rueckstellung_setzen', 'Überschreibt die berechnete Steuerrückstellung mit festen Beträgen (z. B. aus dem Bescheid).',
+    tool('rueckstellung_setzen', 'Überschreibt die berechneten Jahressteuern (KSt, SolZ, GewSt), z. B. mit Werten aus dem Bescheid. Gebuchte Vorauszahlungen zieht die Software ab; ein Überhang wird Forderung auf 1549 (KSt, SolZ) bzw. 1540 (GewSt).',
       RueckstellungZ, async ({ jahr, kstCent, solzCent, gewstCent }) => ausfuehren('rueckstellung_setzen', () => port.rueckstellungSetzen(jahr, { kstCent, solzCent, gewstCent } as RueckstellungEingabe)), SCHREIBT),
     tool('jahr_abschliessen', 'Schließt das Geschäftsjahr ab (sperrt es). Nur ohne Fehler in den Prüfungen und mit aufgehender Bilanz; vorher abschluss_status prüfen.',
       { jahr: JahrZ }, async ({ jahr }) => ausfuehren('jahr_abschliessen', () => port.jahrAbschliessen(jahr)), SCHREIBT),
