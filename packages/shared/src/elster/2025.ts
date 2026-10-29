@@ -5,6 +5,12 @@ const GK = 'Anlage GK';
 const ZVE = 'Anlage ZVE';
 const VERLUSTE = 'Anlage Verluste';
 const GEWST = 'Gewerbesteuererklärung';
+const USTVA = 'Umsatzsteuer-Voranmeldung';
+const VA_LIEFERUNGEN = 'Lieferungen und sonstige Leistungen';
+const VA_ERWERBE = 'Innergemeinschaftliche Erwerbe';
+const VA_13B = 'Leistungsempfänger als Steuerschuldner (§ 13b UStG)';
+const VA_VORSTEUER = 'Abziehbare Vorsteuerbeträge';
+const VA_BERECHNUNG = 'Berechnung der Umsatzsteuer-Vorauszahlung';
 
 const z = (formular: string, seite: string, zeile: string | null, bezeichnung: string, format: ElsterZeile['format'], aktion: ElsterZeile['aktion'], geprueft: boolean, kennzahl: string | null = null): ElsterZeile =>
   ({ formular, seite, zeile, kennzahl, bezeichnung, format, aktion, geprueft });
@@ -30,6 +36,20 @@ export const ELSTER_2025: ElsterTabelle = {
   'ust.vorsteuer13b': z(UST, 'I. Abziehbare Vorsteuerbeträge', null, 'Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)', 'euroCent', 'eintragen', false, '467'),
   'ust.vorauszahlungen': z(UST, 'K. Berechnung der zu entrichtenden Umsatzsteuer', '119', 'Vorauszahlungssoll (einschließlich Sondervorauszahlung)', 'euroCent', 'eintragen', true),
   'ust.verbleibend': z(UST, 'K. Berechnung der zu entrichtenden Umsatzsteuer', '120', 'Noch an die Finanzkasse zu entrichten (Abschlusszahlung; negativ = Erstattung)', 'euroCent', 'pruefen', true),
+
+  'ustva.umsatz19': z(USTVA, VA_LIEFERUNGEN, null, 'Steuerpflichtige Umsätze zum Steuersatz von 19 % (Bemessungsgrundlage; die Steuer rechnet ELSTER)', 'euro', 'eintragen', false, '81'),
+  'ustva.umsatz7': z(USTVA, VA_LIEFERUNGEN, null, 'Steuerpflichtige Umsätze zum Steuersatz von 7 % (Bemessungsgrundlage)', 'euro', 'eintragen', false, '86'),
+  'ustva.igLieferung': z(USTVA, VA_LIEFERUNGEN, null, 'Innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr. (§ 4 Nr. 1 Buchst. b UStG)', 'euro', 'eintragen', false, '41'),
+  'ustva.igErwerb19': z(USTVA, VA_ERWERBE, null, 'Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 19 % (Bemessungsgrundlage)', 'euro', 'eintragen', false, '89'),
+  'ustva.rcEu': z(USTVA, VA_13B, null, 'Sonstige Leistungen eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers (§ 13b Abs. 1 UStG), Bemessungsgrundlage', 'euro', 'eintragen', false, '46'),
+  'ustva.rcEuSteuer': z(USTVA, VA_13B, null, 'Steuer zu Kz 46', 'euroCent', 'eintragen', false, '47'),
+  'ustva.rcDritt': z(USTVA, VA_13B, null, 'Andere Leistungen (§ 13b Abs. 2 Nr. 1, 4 bis 12 UStG), Bemessungsgrundlage', 'euro', 'eintragen', false, '84'),
+  'ustva.rcDrittSteuer': z(USTVA, VA_13B, null, 'Steuer zu Kz 84', 'euroCent', 'eintragen', false, '85'),
+  'ustva.vorsteuer': z(USTVA, VA_VORSTEUER, null, 'Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)', 'euroCent', 'eintragen', false, '66'),
+  'ustva.vorsteuerIgErwerb': z(USTVA, VA_VORSTEUER, null, 'Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen (§ 15 Abs. 1 Satz 1 Nr. 3 UStG)', 'euroCent', 'eintragen', false, '61'),
+  'ustva.vorsteuer13b': z(USTVA, VA_VORSTEUER, null, 'Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)', 'euroCent', 'eintragen', false, '67'),
+  'ustva.svzAbzug': z(USTVA, VA_BERECHNUNG, null, 'Abzug der festgesetzten Sondervorauszahlung für Dauerfristverlängerung (nur in der letzten Voranmeldung des Jahres)', 'euroCent', 'eintragen', false, '39'),
+  'ustva.verbleibend': z(USTVA, VA_BERECHNUNG, null, 'Verbleibende Umsatzsteuer-Vorauszahlung (negativ = Überschuss)', 'euroCent', 'pruefen', false, '83'),
 
   'kst.jahresergebnis': z(GK, '2 - Bilanzielles Ergebnis', '11', 'Jahresüberschuss/-fehlbetrag laut Handels- oder Steuerbilanz', 'euroCent', 'eintragen', true),
   'kst.kst': z(GK, '3 - Außerbilanzielle Korrekturen', '81', 'Dazu: Körperschaftsteuer', 'euroCent', 'eintragen', true),

@@ -95,6 +95,13 @@ describe('Ausfüllhilfen', () => {
     expect(ausfuellhilfeUst(2024, ust).felder[0]?.seite).toMatch(/^C\. Steuerpflichtige/);
   });
 
+  it('Umsatzsteuer: übernimmt Herleitung und Warnung des Vorauszahlungssolls', () => {
+    const h = ausfuellhilfeUst(2025, ust, { herleitung: 'Summe Kz 83 der übermittelten Voranmeldungen', warnung: 'Voranmeldungen fehlen' });
+    expect(h.felder.find((f) => f.schluessel === 'ust.vorauszahlungen')?.herleitung).toBe('Summe Kz 83 der übermittelten Voranmeldungen');
+    expect(h.warnungen).toContain('Voranmeldungen fehlen');
+    expect(ausfuellhilfeUst(2025, ust).felder.find((f) => f.schluessel === 'ust.vorauszahlungen')?.herleitung).toMatch(/1780 und 1781/);
+  });
+
   it('elsterSeiten gruppiert je Seite in Reihenfolge, info zuletzt; KSt in der Reihenfolge der ELSTER-Navigation', () => {
     const k = ausfuellhilfeKst(2025, { ergebnisCent: 500_000, kstCent: 30_000, solzCent: 1_650, gewstCent: 35_000, steuerlichesErgebnisCent: 566_650, vortragVorCent: 100_000, verlustabzugCent: 100_000, zvECent: 466_600, vortragNeuCent: 0 });
     expect(elsterSeiten(k.felder).map((s) => `${s.formular} ${s.seite.split(' ')[0]}`)).toEqual(['Anlage GK 2', 'Anlage GK 3', 'Anlage GK 13', 'Anlage Verluste 1', 'Anlage Verluste 3', 'Anlage Verluste 4', 'Anlage ZVE 28', 'Anlage ZVE 34']);

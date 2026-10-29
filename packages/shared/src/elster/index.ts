@@ -64,7 +64,14 @@ export function elsterSeiten(felder: AusfuellFeld[]): ElsterSeite[] {
   return seiten;
 }
 
-function baue(art: ElsterArt, jahr: number, eintraege: [ElsterFeldSchluessel, Cent, string, boolean][]): Ausfuellhilfe {
+/** Auf volle Euro abgeschnitten, wie ELSTER Bemessungsgrundlagen erwartet. */
+export const euroVoll = (cent: Cent): Cent => Math.trunc(cent / 100) * 100 || 0;
+
+/** Eintrag einer Ausfüllhilfe: Feld, Wert, Herleitung, auch bei 0 anzeigen. */
+export type FeldEintrag = [ElsterFeldSchluessel, Cent, string, boolean];
+
+/** Felder aus der Zeilentabelle des Jahres; Werte 0 entfallen, außer das Feld ist als „immer“ markiert. */
+export function felderAus(jahr: number, eintraege: FeldEintrag[]): { felder: AusfuellFeld[]; tabellenJahr: number; warnungen: string[] } {
   const { tabelle, tabellenJahr, warnung } = elsterTabelle(jahr);
   const felder: AusfuellFeld[] = eintraege
     .filter(([, wert, , immer]) => immer || wert !== 0)
@@ -72,12 +79,18 @@ function baue(art: ElsterArt, jahr: number, eintraege: [ElsterFeldSchluessel, Ce
       const z = tabelle[schluessel];
       return { ...z, schluessel, wertCent, copy: copyWert(wertCent, z.format), herleitung };
     });
-  return { art, jahr, tabellenJahr, einstieg: EINSTIEG[art](jahr), warnungen: warnung ? [warnung] : [], felder, hinweis: ELSTER_HINWEIS };
+  return { felder, tabellenJahr, warnungen: warnung ? [warnung] : [] };
 }
 
-const euroVoll = (cent: Cent) => Math.trunc(cent / 100) * 100;
+function baue(art: ElsterArt, jahr: number, eintraege: FeldEintrag[]): Ausfuellhilfe {
+  const { felder, tabellenJahr, warnungen } = felderAus(jahr, eintraege);
+  return { art, jahr, tabellenJahr, einstieg: EINSTIEG[art](jahr), warnungen, felder, hinweis: ELSTER_HINWEIS };
+}
 
-export function ausfuellhilfeUst(jahr: number, w: UstWerte): Ausfuellhilfe {
+/** Herkunft des Vorauszahlungssolls der Jahreserklärung (aus den Voranmeldungen oder den Konten). */
+export interface VorauszahlungHerkunft { herleitung: string; warnung: string | null }
+
+export function ausfuellhilfeUst(jahr: number, w: UstWerte, vorauszahlung?: VorauszahlungHerkunft): Ausfuellhilfe {
   const kontrolle = (bmg: Cent, satz: number, gebucht: Cent) =>
     `gebucht ${formatEuro(gebucht)}; ELSTER rechnet ${satz} % aus ${formatEuro(euroVoll(bmg)).replace(',00 €', ' €')} = ${formatEuro(Math.round((euroVoll(bmg) * satz) / 100))}`;
   const umsatzsteuer = w.ust19GebuchtCent + w.ust7GebuchtCent + w.igErwerbSteuerCent + w.rcSteuerGebuchtCent;
@@ -85,7 +98,7 @@ export function ausfuellhilfeUst(jahr: number, w: UstWerte): Ausfuellhilfe {
   const rcKontrolle = (code: string, bmg: Cent, gebucht: Cent) =>
     `gebucht auf 1787 für ${code}: ${formatEuro(gebucht)}; Kontrolle: 19 % aus ${formatEuro(bmg)} = ${formatEuro(Math.round((bmg * 19) / 100))}`;
   const vorsteuer = w.vorsteuerCent + w.vorsteuerIgCent + w.vorsteuer13bCent;
-  return baue('ust', jahr, [
+  const h = baue('ust', jahr, [
     ['ust.umsatz19', w.umsatz19Cent, `Netto-Zeilen mit Steuerschlüssel UST19 (Erlöse 19 %); ${kontrolle(w.umsatz19Cent, 19, w.ust19GebuchtCent)}`, true],
     ['ust.umsatz7', w.umsatz7Cent, `Netto-Zeilen mit Steuerschlüssel UST7; ${kontrolle(w.umsatz7Cent, 7, w.ust7GebuchtCent)}`, false],
     ['ust.igLieferung', w.freiCent, 'Netto-Zeilen mit Steuerschlüssel FREI (z. B. Konto 8125)', false],
@@ -97,9 +110,11 @@ export function ausfuellhilfeUst(jahr: number, w: UstWerte): Ausfuellhilfe {
     ['ust.vorsteuer', w.vorsteuerCent, 'Soll-Bewegung auf 1571, 1575 und 1576 (ohne USt-Verrechnung des Abschlusses)', false],
     ['ust.vorsteuerIgErwerb', w.vorsteuerIgCent, 'Soll-Bewegung auf 1574', false],
     ['ust.vorsteuer13b', w.vorsteuer13bCent, 'Soll-Bewegung auf 1577', false],
-    ['ust.vorauszahlungen', w.vorauszahlungenCent, 'Soll-Bewegung auf 1780 Umsatzsteuer-Vorauszahlungen', false],
+    ['ust.vorauszahlungen', w.vorauszahlungenCent, vorauszahlung?.herleitung ?? 'Soll-Bewegung auf 1780 und 1781 (Vorauszahlungen und Sondervorauszahlung, ohne USt-Verrechnung des Abschlusses)', false],
     ['ust.verbleibend', umsatzsteuer - vorsteuer - w.vorauszahlungenCent, `Umsatzsteuer ${formatEuro(umsatzsteuer)} - Vorsteuer ${formatEuro(vorsteuer)} - Vorauszahlungen ${formatEuro(w.vorauszahlungenCent)}`, true],
   ]);
+  if (vorauszahlung?.warnung) h.warnungen.push(vorauszahlung.warnung);
+  return h;
 }
 
 export function ausfuellhilfeKst(jahr: number, w: KstWerte): Ausfuellhilfe {

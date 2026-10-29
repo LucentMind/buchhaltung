@@ -28,6 +28,8 @@ export interface ElsterZeile {
 export const ELSTER_FELDER = [
   'ust.umsatz19', 'ust.umsatz7', 'ust.igLieferung', 'ust.igErwerb19', 'ust.rc13b', 'ust.rc13bSteuer', 'ust.rc13bDritt', 'ust.rc13bDrittSteuer',
   'ust.vorsteuer', 'ust.vorsteuerIgErwerb', 'ust.vorsteuer13b', 'ust.vorauszahlungen', 'ust.verbleibend',
+  'ustva.umsatz19', 'ustva.umsatz7', 'ustva.igLieferung', 'ustva.igErwerb19', 'ustva.rcEu', 'ustva.rcEuSteuer', 'ustva.rcDritt', 'ustva.rcDrittSteuer',
+  'ustva.vorsteuer', 'ustva.vorsteuerIgErwerb', 'ustva.vorsteuer13b', 'ustva.svzAbzug', 'ustva.verbleibend',
   'kst.jahresergebnis', 'kst.kst', 'kst.solz', 'kst.gewst', 'kst.einkuenfte', 'kst.gesamtbetrag',
   'kst.verlustvortragAnfang', 'kst.verlustNegativ', 'kst.verlustabzug', 'kst.zvE', 'kst.verlustvortragEnde',
   'gewst.gewinn', 'gewst.verlustvortragAnfang', 'gewst.verlustabzug', 'gewst.gewerbeertrag', 'gewst.messbetrag', 'gewst.verlustvortragEnde',
