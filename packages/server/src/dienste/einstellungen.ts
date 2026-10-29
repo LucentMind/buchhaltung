@@ -1,4 +1,4 @@
-import { EinstellungenSchema, type Einstellungen } from '@buchhaltung/shared';
+import { EinstellungenSchema, RueckstellungEingabeSchema, type Einstellungen, type RueckstellungEingabe } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 
 const SCHLUESSEL: Record<keyof Einstellungen, string> = {
@@ -30,4 +30,23 @@ export function schreibeEinstellungen(db: Db, e: Einstellungen): Einstellungen {
     }
   })();
   return leseEinstellungen(db);
+}
+
+const ueberschriebenSchluessel = (jahr: number) => `rueckstellung_ueberschrieben_${jahr}`;
+
+/** Vom Benutzer überschriebene Jahressteuern eines Jahres (z. B. aus dem Bescheid); null, wenn berechnet wird. */
+export function leseUeberschriebeneSteuern(db: Db, jahr: number): RueckstellungEingabe | null {
+  const r = db.prepare('SELECT wert FROM einstellung WHERE schluessel = ?').get(ueberschriebenSchluessel(jahr)) as { wert: string } | undefined;
+  if (!r) return null;
+  try {
+    const p = RueckstellungEingabeSchema.safeParse(JSON.parse(r.wert));
+    return p.success ? p.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function schreibeUeberschriebeneSteuern(db: Db, jahr: number, werte: RueckstellungEingabe | null): void {
+  if (werte === null) db.prepare('DELETE FROM einstellung WHERE schluessel = ?').run(ueberschriebenSchluessel(jahr));
+  else db.prepare('INSERT OR REPLACE INTO einstellung (schluessel, wert) VALUES (?, ?)').run(ueberschriebenSchluessel(jahr), JSON.stringify(werte));
 }

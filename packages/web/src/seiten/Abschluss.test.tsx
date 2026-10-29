@@ -14,7 +14,7 @@ const steuern = {
   jahr: 2026, einstellungen: { hebesatzProzent: 490, verlustvortragKstCent: 735_900, verlustvortragGewstCent: 735_900, verlustvortragStandJahr: 2023 },
   vortragKstVorCent: 796_942, vortragGewstVorCent: 796_942, ergebnisCent: 28_621, nichtAbziehbarCent: 0, hinweise: [], kette: [],
   gueltig: true,
-  vorauszahlungen: { kstCent: 0, solzCent: 0, gewstCent: 0 }, rueckstellung: { kstCent: 0, solzCent: 0, gewstCent: 0 }, erstattung: { kstCent: 0, solzCent: 0, gewstCent: 0 },
+  vorauszahlungen: { kstCent: 0, solzCent: 0, gewstCent: 0 }, rueckstellung: { kstCent: 0, solzCent: 0, gewstCent: 0 }, erstattung: { kstCent: 0, solzCent: 0, gewstCent: 0 }, ueberschrieben: null,
   steuern: { steuerlichesErgebnisCent: 28_621, summeCent: 0, kst: { verlustabzugCent: 28_621, zvECent: 0, steuerCent: 0, solzCent: 0, verlustvortragNeuCent: 768_321 }, gewst: { verlustabzugCent: 28_621, gewerbeertragCent: 0, messbetragCent: 0, steuerCent: 0, verlustvortragNeuCent: 768_321 } },
 };
 const status = {

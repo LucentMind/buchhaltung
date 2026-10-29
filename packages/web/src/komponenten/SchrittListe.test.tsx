@@ -54,4 +54,19 @@ describe('SchrittListe', () => {
     rerender(<SchrittListe {...basis} schritte={vorher} naechster="ergebnis" />);
     expect(screen.getByText('Abschluss 2025: GuV')).toBeTruthy();
   });
+
+  it('zeigt überschriebene Jahressteuern im Formular und bietet die berechneten Werte an', () => {
+    const onZuruecksetzen = vi.fn();
+    const ueberschrieben = { ...steuern, ueberschrieben: { kstCent: 12_000, solzCent: 660, gewstCent: 0 } } as SteuerHerleitung;
+    render(<SchrittListe schritte={schritte} laeuft={false} steuern={ueberschrieben} onAusfuehren={vi.fn()} onRueckstellung={vi.fn()} onRueckstellungZuruecksetzen={onZuruecksetzen} />);
+    expect((screen.getByLabelText('KSt') as HTMLInputElement).value).toBe('120,00');
+    expect((screen.getByLabelText('SolZ') as HTMLInputElement).value).toBe('6,60');
+    fireEvent.click(screen.getByRole('button', { name: 'Berechnete Werte verwenden' }));
+    expect(onZuruecksetzen).toHaveBeenCalled();
+  });
+
+  it('ohne Überschreibung gibt es keinen Knopf für die berechneten Werte', () => {
+    render(<SchrittListe schritte={schritte} laeuft={false} steuern={steuern} onAusfuehren={vi.fn()} onRueckstellung={vi.fn()} onRueckstellungZuruecksetzen={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Berechnete Werte verwenden' })).toBeNull();
+  });
 });

@@ -27,6 +27,13 @@ export const abschlussRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app
     return buchungen;
   });
 
+  app.delete('/geschaeftsjahre/:jahr/abschluss/rueckstellung', async (req) => {
+    const { jahr } = JahrParam.parse(req.params);
+    const buchungen = abschluss.rueckstellungZuruecksetzen(jahr);
+    dienste.belege.verwaisteLoeschen();
+    return buchungen;
+  });
+
   app.get('/pruefungen', async (req) => abschluss.pruefungen(z.object({ jahr: JahrSchema }).parse(req.query).jahr));
 
   app.get('/einstellungen', async () => leseEinstellungen(db));

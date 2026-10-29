@@ -19,6 +19,8 @@ interface Props {
   laeuft: boolean;
   onAusfuehren: (schritt: SchrittName) => void;
   onRueckstellung: (werte: RueckstellungEingabe) => void;
+  /** Verwirft überschriebene Jahressteuern; der Knopf erscheint nur, wenn welche gemerkt sind. */
+  onRueckstellungZuruecksetzen?: () => void;
   kontoNamen?: Map<string, string>;
   /** Dieser Schritt ist aufgeklappt und hat den Primärknopf; ohne Angabe sind alle offenen und veralteten aufgeklappt. */
   naechster?: SchrittName | null;
@@ -26,8 +28,10 @@ interface Props {
 
 const euro = (cent: number) => (cent / 100).toFixed(2).replace('.', ',');
 
-export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRueckstellung, kontoNamen, naechster }: Props) {
-  const [r, setR] = useState({ kst: euro(steuern.steuern.kst.steuerCent), solz: euro(steuern.steuern.kst.solzCent), gewst: euro(steuern.steuern.gewst.steuerCent) });
+export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRueckstellung, onRueckstellungZuruecksetzen, kontoNamen, naechster }: Props) {
+  // Vorbelegung: gemerkte (überschriebene) Jahressteuern, sonst die berechneten.
+  const basis = steuern.ueberschrieben ?? { kstCent: steuern.steuern.kst.steuerCent, solzCent: steuern.steuern.kst.solzCent, gewstCent: steuern.steuern.gewst.steuerCent };
+  const [r, setR] = useState({ kst: euro(basis.kstCent), solz: euro(basis.solzCent), gewst: euro(basis.gewstCent) });
   const [fehler, setFehler] = useState<string | null>(null);
   const standardOffen = (s: SchrittInfo) => (naechster === undefined ? s.status === 'offen' || s.status === 'veraltet' : s.schritt === naechster || s.status === 'veraltet');
   const [offen, setOffen] = useState<Set<SchrittName>>(() => new Set(schritte.filter(standardOffen).map((s) => s.schritt)));
@@ -35,8 +39,8 @@ export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRuecks
     if (naechster) setOffen((alt) => (alt.has(naechster) ? alt : new Set(alt).add(naechster)));
   }, [naechster]);
   useEffect(() => {
-    setR({ kst: euro(steuern.steuern.kst.steuerCent), solz: euro(steuern.steuern.kst.solzCent), gewst: euro(steuern.steuern.gewst.steuerCent) });
-  }, [steuern.steuern.kst.steuerCent, steuern.steuern.kst.solzCent, steuern.steuern.gewst.steuerCent]);
+    setR({ kst: euro(basis.kstCent), solz: euro(basis.solzCent), gewst: euro(basis.gewstCent) });
+  }, [basis.kstCent, basis.solzCent, basis.gewstCent]);
 
   const ueberschreiben = () => {
     setFehler(null);
@@ -87,6 +91,9 @@ export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRuecks
                 <label>GewSt<input value={r.gewst} inputMode="decimal" onChange={(e) => setR({ ...r, gewst: e.target.value })} /></label>
                 <span className="leise">Jahressteuern; gebuchte Vorauszahlungen werden abgezogen.</span>
                 <button type="button" className="sekundaer" disabled={laeuft} onClick={ueberschreiben}>Beträge überschreiben</button>
+                {steuern.ueberschrieben && onRueckstellungZuruecksetzen && (
+                  <button type="button" className="text" disabled={laeuft} onClick={onRueckstellungZuruecksetzen}>Berechnete Werte verwenden</button>
+                )}
                 {fehler && <StatusText ton="fehler">{fehler}</StatusText>}
               </div>
             )}

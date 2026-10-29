@@ -142,8 +142,11 @@ Steuervorauszahlungen werden unterjährig als Aufwand gebucht (2200 KSt, 2208 So
 Steuerrückstellung bucht nur die Differenz zur berechneten Jahressteuer; ein Überhang wird als Forderung gebucht
 (1549 für KSt und SolZ, 1540 für GewSt). Nachzahlungen und Erstattungen für Vorjahre gehören auf 2203/2204 (KSt),
 2209/2210 (SolZ) und 2281 (GewSt), nicht auf 2200/2208/4320, sonst zählen sie als Vorauszahlung des laufenden Jahres.
-Die Steuerparameter (Hebesatz, Verlustvorträge mit Standjahr) müssen vor
-dem ersten Gewinnjahr gepflegt sein; für Jahre bis zum Standjahr wird keine Rückstellung berechnet. Dashboard und
+Überschriebene Jahressteuern (etwa aus dem Bescheid) bleiben gemerkt: spätere Vorauszahlungen machen den Schritt
+veraltet, „erneut erzeugen“ rechnet mit den gemerkten Werten, „Berechnete Werte verwenden“ verwirft sie. Die
+Steuerparameter (Hebesatz, Verlustvorträge mit Standjahr) müssen vor dem ersten Gewinnjahr gepflegt sein; für Jahre
+bis zum Standjahr wird keine Rückstellung berechnet, eine dort schon gebuchte bleibt stehen. In einem seit dem Abschluss
+unveränderten Jahr gilt die gebuchte Rückstellung, auch wenn sich Steuerparameter ändern. Dashboard und
 Seitenleiste zählen nur Fehler, die jetzt zu beheben sind; offene Abschlussschritte stehen auf der Abschluss-Seite.
 „Jahr abschließen“ ist nur ohne Fehler und mit aufgehender Bilanz möglich.
 

@@ -167,8 +167,9 @@ describe('Abschluss: Ablauf, Status, Abschließen', () => {
     const info = abschluss.schrittStatus(2025, 'rueckstellung');
     expect(info.status).toBe('aktuell');
     expect(info.hinweis).toMatch(/überschrieben/);
+    // Überschriebene Steuern von 0 sind eine bewusste Entscheidung: der Schritt entfällt, statt den Abschluss als „offen“ zu blockieren.
     expect(abschluss.rueckstellungUeberschreiben(2025, { kstCent: 0, solzCent: 0, gewstCent: 0 })).toEqual([]);
-    expect(abschluss.schrittStatus(2025, 'rueckstellung').status).toBe('offen');
+    expect(abschluss.schrittStatus(2025, 'rueckstellung').status).toBe('entfaellt');
   });
 
   it('steuerlicher Verlustvortrag aus den Einstellungen wird als Kette fortgeschrieben', () => {
@@ -216,6 +217,11 @@ describe('API Abschluss', () => {
     expect((await app.inject({ method: 'GET', url: '/api/einstellungen' })).json().hebesatzProzent).toBe(410);
     const rueck = await app.inject({ method: 'PUT', url: '/api/geschaeftsjahre/2025/abschluss/rueckstellung', payload: { kstCent: 9975, solzCent: 549, gewstCent: 8610 } });
     expect(rueck.statusCode).toBe(200);
+    const statusUrl = '/api/geschaeftsjahre/2025/abschluss';
+    expect((await app.inject({ method: 'GET', url: statusUrl })).json().steuern.ueberschrieben).toEqual({ kstCent: 9975, solzCent: 549, gewstCent: 8610 });
+    const zurueck = await app.inject({ method: 'DELETE', url: '/api/geschaeftsjahre/2025/abschluss/rueckstellung' });
+    expect(zurueck.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: statusUrl })).json().steuern.ueberschrieben).toBeNull();
     await app.inject({ method: 'POST', url: '/api/geschaeftsjahre/2025/abschluss/ergebnis', payload: {} });
     await app.inject({ method: 'POST', url: '/api/geschaeftsjahre/2025/abschluss/verwendung', payload: {} });
     const abgeschlossen = await app.inject({ method: 'POST', url: '/api/geschaeftsjahre/2025/abschliessen', payload: {} });

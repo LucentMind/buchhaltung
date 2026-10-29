@@ -25,7 +25,7 @@ import { ValidierungsFehler } from '../fehler';
 import type { Anlagen } from './anlagen';
 import { bilanz, guv } from './auswertungen';
 import type { Buchungen, ErstellOptionen } from './buchungen';
-import { leseEinstellungen } from './einstellungen';
+import { leseEinstellungen, leseUeberschriebeneSteuern, schreibeUeberschriebeneSteuern } from './einstellungen';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
 import { ARCHIV_UST_HINWEIS, istArchivjahr, pruefungen, type Pruefung } from './pruefungen';
 import { guvSalden, jahresbewegungOhne, jahresergebnis, saldoBis } from './salden';
@@ -82,6 +82,8 @@ export interface SteuerHerleitung {
   rueckstellung: Steuerbetraege;
   /** Je Steuerart max(0, Vorauszahlung − Steuer); wird auf 1549 (KSt, SolZ) bzw. 1540 (GewSt) gebucht. */
   erstattung: Steuerbetraege;
+  /** Vom Benutzer überschriebene Jahressteuern; die Rückstellung rechnet dann mit diesen statt mit `steuern`. */
+  ueberschrieben: RueckstellungEingabe | null;
   kette: SteuerKette[];
   hinweise: string[];
 }
@@ -102,6 +104,10 @@ const NICHT_ABZIEHBAR = ['2200', '2208', '4320'];
 const RUECKSTELLUNG_KONTO = '0955';
 export const RUECKSTELLUNG_UEBERSCHRIEBEN = 'rueckstellung:ueberschrieben';
 export const STANDJAHR_HINWEIS = 'Das Jahr liegt nicht nach dem Standjahr des Verlustvortrags; Steuerparameter prüfen. Keine Rückstellung berechnet';
+export const STANDJAHR_GEBUCHT_HINWEIS = 'Vor dem Standjahr des Verlustvortrags gebucht; maßgeblich ist der Steuerbescheid';
+export const ABGESCHLOSSEN_HINWEIS = 'Jahr abgeschlossen: Rückstellung wie zum Abschluss gebucht';
+export const UEBERSCHRIEBEN_HINWEIS = 'Beträge manuell überschrieben';
+export const UEBERSCHRIEBEN_GEDECKT_HINWEIS = 'Beträge manuell überschrieben; die Vorauszahlungen decken sie, keine Rückstellung nötig';
 const STEUERARTEN: { feld: keyof Steuerbetraege; aufwand: string; erstattung: string }[] = [
   { feld: 'kstCent', aufwand: '2200', erstattung: KST_ERSTATTUNG_KONTO },
   { feld: 'solzCent', aufwand: '2208', erstattung: KST_ERSTATTUNG_KONTO },
@@ -152,6 +158,7 @@ export class Abschluss {
       case 'rueckstellung': {
         const h = this.steuerHerleitung(jahr);
         if (!h.gueltig) return [];
+        if (h.ueberschrieben) return this.rueckstellungSoll(jahr, h.ueberschrieben).map((s) => ({ ...s, notiz: RUECKSTELLUNG_UEBERSCHRIEBEN }));
         return this.rueckstellungSoll(jahr, { kstCent: h.steuern.kst.steuerCent, solzCent: h.steuern.kst.solzCent, gewstCent: h.steuern.gewst.steuerCent });
       }
       case 'ergebnis': {
@@ -205,12 +212,6 @@ export class Abschluss {
     return { rueckstellung, erstattung };
   }
 
-  private rueckstellungHinweis(jahr: number): string {
-    const h = this.steuerHerleitung(jahr);
-    if (!h.gueltig) return STANDJAHR_HINWEIS;
-    return h.steuern.summeCent > 0 ? 'Die Vorauszahlungen decken die berechnete Steuer; keine Rückstellung nötig' : 'Kein positives zu versteuerndes Einkommen; keine Rückstellung nötig';
-  }
-
   private rueckstellungSoll(jahr: number, steuern: RueckstellungEingabe): SollBuchung[] {
     const { rueckstellung, erstattung } = this.aufteilung(steuern, this.vorauszahlungen(jahr));
     const zeilen: ZeileEingabe[] = [];
@@ -241,20 +242,41 @@ export class Abschluss {
   schrittStatus(jahr: number, schritt: AbschlussSchritt): SchrittInfo {
     const buchungen = this.vorhandene(jahr, schritt);
     const soll = this.soll(jahr, schritt);
+    if (schritt === 'rueckstellung') return { schritt, buchungen, soll, ...this.rueckstellungStatus(jahr, buchungen, soll) };
     let status: SchrittStatus;
     let hinweis: string | null = null;
-    const ueberschrieben = schritt === 'rueckstellung' && buchungen.some((b) => b.notiz === RUECKSTELLUNG_UEBERSCHRIEBEN);
     if (buchungen.length === 0) {
       status = soll.length === 0 ? 'entfaellt' : 'offen';
-      if (schritt === 'rueckstellung' && soll.length === 0) hinweis = this.rueckstellungHinweis(jahr);
       if (schritt === 'ust' && status === 'offen' && istArchivjahr(this.db, jahr)) hinweis = ARCHIV_UST_HINWEIS;
-    } else if (ueberschrieben) {
-      status = soll.length === 0 ? 'veraltet' : 'aktuell';
-      hinweis = 'Beträge manuell überschrieben';
     } else {
       status = this.kanon(buchungen) === this.kanon(soll) ? 'aktuell' : 'veraltet';
     }
     return { schritt, status, buchungen, soll, hinweis };
+  }
+
+  /**
+   * Status der Steuerrückstellung. Ist das Jahr seit dem Abschluss unverändert, kann sich das Soll nur durch Steuerparameter oder
+   * eine neue Rechenlogik ändern; dann gilt der gebuchte Stand. Nach einer Nachbuchung (`geaendert_nach_abschluss`) wird wie in
+   * offenen Jahren verglichen. Buchungen bis zum Standjahr des Verlustvortrags gelten ebenfalls (maßgeblich ist der Bescheid).
+   * Sonst Soll-Ist-Vergleich, bei überschriebenen Jahressteuern mit diesen.
+   */
+  private rueckstellungStatus(jahr: number, buchungen: Buchung[], soll: SollBuchung[]): { status: SchrittStatus; hinweis: string | null } {
+    const gebucht = buchungen.length > 0;
+    if (this.jahre.hole(jahr)?.status === 'abgeschlossen') return { status: gebucht ? 'aktuell' : 'entfaellt', hinweis: ABGESCHLOSSEN_HINWEIS };
+    const h = this.steuerHerleitung(jahr);
+    if (!h.gueltig) return gebucht ? { status: 'aktuell', hinweis: STANDJAHR_GEBUCHT_HINWEIS } : { status: 'entfaellt', hinweis: STANDJAHR_HINWEIS };
+    const vergleich = (): SchrittStatus => (!gebucht ? 'offen' : this.kanon(buchungen) === this.kanon(soll) ? 'aktuell' : 'veraltet');
+    if (h.ueberschrieben) {
+      if (!gebucht && soll.length === 0) return { status: 'entfaellt', hinweis: UEBERSCHRIEBEN_GEDECKT_HINWEIS };
+      return { status: vergleich(), hinweis: UEBERSCHRIEBEN_HINWEIS };
+    }
+    // Überschreibung aus einer früheren Version ohne gemerkte Jahressteuern: gilt wie bisher als aktuell.
+    if (buchungen.some((b) => b.notiz === RUECKSTELLUNG_UEBERSCHRIEBEN)) return { status: 'aktuell', hinweis: UEBERSCHRIEBEN_HINWEIS };
+    if (!gebucht && soll.length === 0) {
+      const hinweis = h.steuern.summeCent > 0 ? 'Die Vorauszahlungen decken die berechnete Steuer; keine Rückstellung nötig' : 'Kein positives zu versteuerndes Einkommen; keine Rückstellung nötig';
+      return { status: 'entfaellt', hinweis };
+    }
+    return { status: vergleich(), hinweis: null };
   }
 
   pruefungen(jahr: number): Pruefung[] {
@@ -291,10 +313,21 @@ export class Abschluss {
     return this.ersetze(jahr, schritt, this.soll(jahr, schritt), 'abschluss', {});
   }
 
+  /** Merkt sich die Jahressteuern (z. B. aus dem Bescheid) und bucht die Rückstellung damit; spätere Vorauszahlungen machen den Schritt veraltet. */
   rueckstellungUeberschreiben(jahr: number, werte: RueckstellungEingabe): Buchung[] {
     if (!this.steuerHerleitung(jahr).gueltig) throw new ValidierungsFehler(STANDJAHR_HINWEIS);
-    const soll = this.rueckstellungSoll(jahr, werte).map((s) => ({ ...s, notiz: RUECKSTELLUNG_UEBERSCHRIEBEN }));
-    return this.ersetze(jahr, 'rueckstellung', soll, 'abschluss', {});
+    return this.db.transaction(() => {
+      schreibeUeberschriebeneSteuern(this.db, jahr, werte);
+      return this.ausfuehren(jahr, 'rueckstellung');
+    })();
+  }
+
+  /** Verwirft überschriebene Jahressteuern und bucht die berechnete Rückstellung. */
+  rueckstellungZuruecksetzen(jahr: number): Buchung[] {
+    return this.db.transaction(() => {
+      schreibeUeberschriebeneSteuern(this.db, jahr, null);
+      return this.ausfuehren(jahr, 'rueckstellung');
+    })();
   }
 
   /** Ergebnisübernahme für ein migriertes Jahr: Ergebnis und Verwendung ohne Entsperren, herkunft migration. */
@@ -328,11 +361,12 @@ export class Abschluss {
   steuerHerleitung(jahr: number): SteuerHerleitung {
     const e = leseEinstellungen(this.db);
     const vz = this.vorauszahlungen(jahr);
+    const ueberschrieben = leseUeberschriebeneSteuern(this.db, jahr);
     if (e.verlustvortragStandJahr !== null && jahr <= e.verlustvortragStandJahr) {
       const steuern = berechneSteuern({ ergebnisCent: 0, nichtAbziehbarCent: 0, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, hebesatzProzent: 0, jahr });
       return {
         jahr, einstellungen: e, gueltig: false, vortragKstVorCent: 0, vortragGewstVorCent: 0, ergebnisCent: jahresergebnis(this.db, jahr), nichtAbziehbarCent: 0,
-        steuern, vorauszahlungen: vz, rueckstellung: { ...KEINE }, erstattung: { ...KEINE }, kette: [], hinweise: [STANDJAHR_HINWEIS],
+        steuern, vorauszahlungen: vz, rueckstellung: { ...KEINE }, erstattung: { ...KEINE }, ueberschrieben, kette: [], hinweise: [STANDJAHR_HINWEIS],
       };
     }
     const hinweise: string[] = [];
@@ -372,7 +406,9 @@ export class Abschluss {
       vortragGewst = st.gewst.verlustvortragNeuCent;
     }
     if (!aktuell) throw new Error('Steuerkette ohne Zieljahr');
-    const { rueckstellung, erstattung } = this.aufteilung({ kstCent: aktuell.steuern.kst.steuerCent, solzCent: aktuell.steuern.kst.solzCent, gewstCent: aktuell.steuern.gewst.steuerCent }, vz);
-    return { jahr, einstellungen: e, gueltig: true, ...aktuell, vorauszahlungen: vz, rueckstellung, erstattung, kette, hinweise };
+    // Aufteilung wie gebucht: mit den überschriebenen Jahressteuern, sonst mit den berechneten.
+    const basis = ueberschrieben ?? { kstCent: aktuell.steuern.kst.steuerCent, solzCent: aktuell.steuern.kst.solzCent, gewstCent: aktuell.steuern.gewst.steuerCent };
+    const { rueckstellung, erstattung } = this.aufteilung(basis, vz);
+    return { jahr, einstellungen: e, gueltig: true, ...aktuell, vorauszahlungen: vz, rueckstellung, erstattung, ueberschrieben, kette, hinweise };
   }
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ValidierungsFehler } from '../src/fehler';
-import { Abschluss, STANDJAHR_HINWEIS } from '../src/dienste/abschluss';
+import {
+  Abschluss,
+  ABGESCHLOSSEN_HINWEIS,
+  STANDJAHR_GEBUCHT_HINWEIS,
+  STANDJAHR_HINWEIS,
+  UEBERSCHRIEBEN_GEDECKT_HINWEIS,
+  UEBERSCHRIEBEN_HINWEIS,
+} from '../src/dienste/abschluss';
+import { JahrGesperrtFehler, ValidierungsFehler } from '../src/fehler';
 import { Anlagen } from '../src/dienste/anlagen';
 import { Buchungen } from '../src/dienste/buchungen';
 import { schreibeEinstellungen } from '../src/dienste/einstellungen';
@@ -25,7 +32,7 @@ function gewinnjahrMitVorauszahlung(kstVorauszahlungCent: number, standJahr: num
   if (gewstVorauszahlungCent > 0) {
     buchungen.erstellen({ art: 'manuell', datum: '2025-06-11', text: 'GewSt-Vorauszahlung', zeilen: [zeile('4320', 'soll', gewstVorauszahlungCent), zeile('1200', 'haben', gewstVorauszahlungCent)] });
   }
-  return { db, abschluss };
+  return { db, jahre, buchungen, abschluss };
 }
 
 describe('Steuerrückstellung mit Vorauszahlungen', () => {
@@ -114,5 +121,77 @@ describe('Steuerrückstellung mit Vorauszahlungen', () => {
   it('Überschreiben ist im Jahr bis zum Standjahr abgelehnt', () => {
     const { abschluss } = gewinnjahrMitVorauszahlung(0, 2025);
     expect(() => abschluss.rueckstellungUeberschreiben(2025, { kstCent: 1, solzCent: 0, gewstCent: 0 })).toThrow(new ValidierungsFehler(STANDJAHR_HINWEIS));
+  });
+});
+
+describe('Überschriebene Rückstellung', () => {
+  const kstVz = (betragCent: number, datum = '2025-11-10') => ({ art: 'manuell' as const, datum, text: 'KSt-Vorauszahlung', zeilen: [zeile('2200', 'soll', betragCent), zeile('1200', 'haben', betragCent)] });
+
+  it('merkt sich die Jahressteuern und rechnet mit späteren Vorauszahlungen neu', () => {
+    const { buchungen, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    const werte = { kstCent: 1_200_000, solzCent: 66_000, gewstCent: 0 };
+    abschluss.rueckstellungUeberschreiben(2025, werte);
+    expect(abschluss.steuerHerleitung(2025).ueberschrieben).toEqual(werte);
+    buchungen.erstellen(kstVz(100_000));
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'veraltet', hinweis: UEBERSCHRIEBEN_HINWEIS });
+    const b = abschluss.ausfuehren(2025, 'rueckstellung');
+    expect(b[0]!.zeilen.map((z) => [z.konto, z.seite, z.betragCent])).toEqual([['2200', 'soll', 100_000], ['2208', 'soll', 66_000], ['0955', 'haben', 166_000]]);
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: UEBERSCHRIEBEN_HINWEIS });
+  });
+
+  it('von den Vorauszahlungen gedeckte Beträge: Schritt entfällt statt offen', () => {
+    const { abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    expect(abschluss.rueckstellungUeberschreiben(2025, { kstCent: 1_000_000, solzCent: 0, gewstCent: 0 })).toEqual([]);
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'entfaellt', hinweis: UEBERSCHRIEBEN_GEDECKT_HINWEIS });
+    expect(abschluss.pruefungen(2025).map((p) => p.text)).not.toContainEqual(expect.stringContaining('Steuerrückstellungen'));
+  });
+
+  it('Zurücksetzen bucht wieder die berechneten Werte', () => {
+    const { abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    abschluss.rueckstellungUeberschreiben(2025, { kstCent: 1_200_000, solzCent: 66_000, gewstCent: 0 });
+    const b = abschluss.rueckstellungZuruecksetzen(2025);
+    expect(b[0]!.zeilen.map((z) => [z.konto, z.seite, z.betragCent])).toEqual([['2200', 'soll', 500_000], ['2208', 'soll', 82_500], ['4320', 'soll', 1_400_000], ['0955', 'haben', 1_982_500]]);
+    expect(b[0]!.notiz).toBeNull();
+    expect(abschluss.steuerHerleitung(2025).ueberschrieben).toBeNull();
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: null });
+  });
+
+  it('im gesperrten Jahr wird nichts gemerkt', () => {
+    const { jahre, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    jahre.abschliessen(2025);
+    expect(() => abschluss.rueckstellungUeberschreiben(2025, { kstCent: 1_200_000, solzCent: 0, gewstCent: 0 })).toThrow(JahrGesperrtFehler);
+    expect(abschluss.steuerHerleitung(2025).ueberschrieben).toBeNull();
+    expect(() => abschluss.rueckstellungZuruecksetzen(2025)).toThrow(JahrGesperrtFehler);
+  });
+
+  it('ältere Überschreibung ohne gemerkte Werte gilt weiter als aktuell', () => {
+    const { db, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    abschluss.rueckstellungUeberschreiben(2025, { kstCent: 1_200_000, solzCent: 66_000, gewstCent: 0 });
+    db.prepare(`DELETE FROM einstellung WHERE schluessel = 'rueckstellung_ueberschrieben_2025'`).run();
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: UEBERSCHRIEBEN_HINWEIS });
+  });
+});
+
+describe('Rückstellung in abgeschlossenen Jahren und bis zum Standjahr', () => {
+  it('abgeschlossenes Jahr: gebuchte Rückstellung bleibt aktuell, auch wenn sich die Parameter ändern', () => {
+    const { db, jahre, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    abschluss.ausfuehren(2025, 'rueckstellung');
+    jahre.abschliessen(2025);
+    schreibeEinstellungen(db, { hebesatzProzent: 500, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: 2024 });
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: ABGESCHLOSSEN_HINWEIS });
+    expect(abschluss.pruefungen(2025).map((p) => p.code)).not.toContain('SCHRITT_VERALTET');
+  });
+
+  it('abgeschlossenes Jahr ohne Rückstellungsbuchung: Schritt entfällt', () => {
+    const { jahre, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    jahre.abschliessen(2025);
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'entfaellt', hinweis: ABGESCHLOSSEN_HINWEIS });
+  });
+
+  it('Rückstellung, die vor einem späteren Standjahr gebucht wurde, gilt als aktuell', () => {
+    const { db, abschluss } = gewinnjahrMitVorauszahlung(1_000_000);
+    abschluss.ausfuehren(2025, 'rueckstellung');
+    schreibeEinstellungen(db, { hebesatzProzent: 400, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: 2025 });
+    expect(abschluss.schrittStatus(2025, 'rueckstellung')).toMatchObject({ status: 'aktuell', hinweis: STANDJAHR_GEBUCHT_HINWEIS });
   });
 });

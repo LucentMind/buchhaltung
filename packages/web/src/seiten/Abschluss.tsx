@@ -149,6 +149,7 @@ export function Abschluss() {
 
   const ausfuehren = (schritt: SchrittName) => aktion(() => mitSperrpruefung(() => api(`/geschaeftsjahre/${jahr}/abschluss/${schritt}`, { method: 'POST', json: {} })));
   const rueckstellung = (werte: RueckstellungEingabe) => aktion(() => mitSperrpruefung(() => api(`/geschaeftsjahre/${jahr}/abschluss/rueckstellung`, { method: 'PUT', json: werte })));
+  const rueckstellungZuruecksetzen = () => aktion(() => mitSperrpruefung(() => api(`/geschaeftsjahre/${jahr}/abschluss/rueckstellung`, { method: 'DELETE' })));
   const abschliessen = () => {
     if (!window.confirm(`Jahr ${jahr} abschließen? Änderungen sind danach nur noch über den Warn-Dialog möglich.`)) return;
     void aktion(() => api(`/geschaeftsjahre/${jahr}/abschliessen`, { method: 'POST', json: {} }), `Jahr ${jahr} ist abgeschlossen.`);
@@ -193,7 +194,7 @@ export function Abschluss() {
 
       <div className="zeile oben">
         <div className="spalte breit">
-          <SchrittListe schritte={st.schritte} steuern={st.steuern} laeuft={laeuft} onAusfuehren={ausfuehren} onRueckstellung={rueckstellung} kontoNamen={kontoNamen} naechster={naechsterBuchungsschritt(leiste)} />
+          <SchrittListe schritte={st.schritte} steuern={st.steuern} laeuft={laeuft} onAusfuehren={ausfuehren} onRueckstellung={rueckstellung} onRueckstellungZuruecksetzen={rueckstellungZuruecksetzen} kontoNamen={kontoNamen} naechster={naechsterBuchungsschritt(leiste)} />
           <SteuernKarte jahr={jahr} h={st.steuern} />
         </div>
         <aside className="spalte">
