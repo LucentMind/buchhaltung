@@ -90,7 +90,7 @@ describe('Lesen mit Claude', () => {
     const e = await foto();
     t.eingang.lesen(e.id);
     await t.eingang.leerlauf();
-    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Fremdwährung', betragCent: null, datum: '2025-03-03' });
+    expect(t.eingang.eintrag(e.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Fremdwährung', betragCent: null, steuerCent: null, datum: '2025-03-03' });
   });
 
   it('Handwerte bleiben, leere Felder werden ergänzt', async () => {
@@ -113,6 +113,29 @@ describe('Lesen mit Claude', () => {
     freigeben();
     await t.eingang.leerlauf();
     expect(t.eingang.anzahl()).toBe(0);
+    expect(laeufe()).toHaveLength(1);
+  });
+
+  it('Serie automatischer Uploads: der Deckel gilt beim Lesen, nicht nur beim Einreihen', async () => {
+    t = aufbauEingang();
+    automatisch(0.05);
+    const [a, b, c] = await Promise.all([foto(1), foto(2), foto(3)]);
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(2);
+    expect(t.eingang.eintrag(a!.id).status).toBe('erkannt');
+    expect(t.eingang.eintrag(b!.id).status).toBe('erkannt');
+    expect(t.eingang.eintrag(c!.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Deckel erreicht' });
+    expect(laeufe()).toHaveLength(2);
+  });
+
+  it('Serie automatischer Uploads: fehlende Anmeldung stoppt die übrigen ohne Lauf', async () => {
+    t = aufbauEingang();
+    automatisch();
+    t.leser.mockResolvedValueOnce({ ok: false, code: 'ANMELDUNG_FEHLT', nachricht: 'Anmeldung fehlt', kostenUsd: 0 });
+    const [, b] = await Promise.all([foto(1), foto(2)]);
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(1);
+    expect(t.eingang.eintrag(b!.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Keine Anmeldung' });
     expect(laeufe()).toHaveLength(1);
   });
 

@@ -54,6 +54,8 @@ export class Belegeingang {
   private anmeldungFehltSeitLauf = false;
   private readonly warteschlange: number[] = [];
   private lauf: Promise<void> | null = null;
+  /** Automatisch eingereihte Belege: Deckel und Anmeldung werden vor dem Lesen noch einmal geprüft. */
+  private readonly automatischEingereiht = new Set<number>();
 
   constructor(private readonly o: BelegeingangOptionen) {
     this.db = o.db;
@@ -254,14 +256,16 @@ export class Belegeingang {
     if (e.modus !== 'automatisch' || this.row(id).status !== 'nicht_erkannt') return;
     if (this.anmeldungFehlt()) return this.setzeHinweis(id, 'Keine Anmeldung');
     if (this.kostenMonat() >= e.deckelUsd) return this.setzeHinweis(id, 'Deckel erreicht');
-    this.einreihen(id);
+    this.einreihen(id, true);
   }
 
   private setzeHinweis(id: number, hinweis: string): void {
     this.db.prepare('UPDATE beleg_eingang SET hinweis = ? WHERE id = ?').run(hinweis, id);
   }
 
-  private einreihen(id: number): void {
+  private einreihen(id: number, automatisch = false): void {
+    if (automatisch) this.automatischEingereiht.add(id);
+    else this.automatischEingereiht.delete(id);
     this.db.prepare(`UPDATE beleg_eingang SET status = 'wird_gelesen', hinweis = NULL WHERE id = ?`).run(id);
     this.warteschlange.push(id);
     this.starte();
@@ -288,9 +292,18 @@ export class Belegeingang {
   }
 
   private async leseEinen(id: number): Promise<void> {
+    const automatisch = this.automatischEingereiht.delete(id);
     const r = this.db.prepare('SELECT * FROM beleg_eingang WHERE id = ?').get(id) as Row | undefined;
     if (!r || r.status !== 'wird_gelesen') return;
-    const { modell } = leseBelegeingangEinstellungen(this.db);
+    const { modell, deckelUsd } = leseBelegeingangEinstellungen(this.db);
+    // Der Deckel gilt beim Lesen, nicht nur beim Einreihen: sonst überschreitet eine Serie von Uploads ihn. Der Knopf läuft immer.
+    if (automatisch) {
+      const grund = this.anmeldungFehlt() ? 'Keine Anmeldung' : this.kostenMonat() >= deckelUsd ? 'Deckel erreicht' : null;
+      if (grund) {
+        this.db.prepare(`UPDATE beleg_eingang SET status = ?, hinweis = ? WHERE id = ?`).run(r.datum !== null && r.betrag_cent !== null ? 'erkannt' : 'nicht_erkannt', r.datum !== null && r.betrag_cent !== null ? null : grund, id);
+        return;
+      }
+    }
     let ergebnis: BelegLesenErgebnis;
     try {
       ergebnis = await this.o.leser({ pfad: this.o.belege.pfad(r.sha256, r.mime), modell, maxBudgetUsd: MAX_BUDGET_JE_LAUF_USD });
@@ -322,7 +335,7 @@ export class Belegeingang {
     const hinweis = fremd ? 'Fremdwährung' : status === 'erkannt' ? null : 'Claude hat Datum oder Betrag nicht gefunden';
     this.db
       .prepare(`UPDATE beleg_eingang SET status = ?, hinweis = ?, datum = ?, betrag_cent = ?, steuer_cent = ?, aussteller = ?, rechnungsnummer = ?, erkannt_durch = ? WHERE id = ?`)
-      .run(status, hinweis, datum, betrag, neu(r.steuer_cent, w.steuerCent), neu(r.aussteller, w.aussteller), neu(r.rechnungsnummer, w.rechnungsnummer), hand ? 'hand' : 'claude', id);
+      .run(status, hinweis, datum, betrag, fremd ? (hand ? r.steuer_cent : null) : neu(r.steuer_cent, w.steuerCent), neu(r.aussteller, w.aussteller), neu(r.rechnungsnummer, w.rechnungsnummer), hand ? 'hand' : 'claude', id);
     return status;
   }
 
