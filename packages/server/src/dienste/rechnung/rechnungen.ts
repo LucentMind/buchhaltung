@@ -5,7 +5,7 @@ import type { Db } from '../../db/connect';
 import { AppFehler, KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../../fehler';
 import { erzeugeCii } from '../../export/cii';
 import { datumDe } from '../../export/csv';
-import { rechnungPdf } from '../../export/rechnungPdf';
+import { mahnungPdf, rechnungPdf } from '../../export/rechnungPdf';
 import type { Belege } from '../belege';
 import type { Buchungen } from '../buchungen';
 import type { Geschaeftsjahre } from '../geschaeftsjahre';
@@ -305,6 +305,18 @@ export class Rechnungen {
     }
     const xml = d.format === 'zugferd' ? erzeugeCii(d) : null;
     return [{ daten: await rechnungPdf(d, { erstellt, logo, xml }), name: `${basis}.pdf`, rolle: 'rechnung' }];
+  }
+
+  async mahnungDatei(mahnungId: number): Promise<{ daten: Buffer; dateiname: string }> {
+    const m = this.db.prepare('SELECT * FROM mahnung WHERE id = ?').get(mahnungId) as { rechnung_id: number; stufe: 1 | 2 | 3; datum: string; frist: string; offen_cent: number; text: string } | undefined;
+    if (!m) throw new NichtGefundenFehler(`Mahnung ${mahnungId}`);
+    const row = holeRow(this.db, m.rechnung_id);
+    // Altposten haben keinen eingefrorenen Inhalt; Kopf und Beträge kommen aus der Zeile.
+    const d = row.daten_json && row.art !== 'altposten'
+      ? (JSON.parse(row.daten_json) as Rechnungsdaten)
+      : { ...this.daten(row.id, row.nummer!), bruttoCent: row.brutto_cent, faelligAm: row.faellig_am! };
+    const daten = await mahnungPdf(d, { stufe: m.stufe, datum: m.datum, frist: m.frist, offenCent: m.offen_cent, text: m.text }, { erstellt: new Date(this.o.jetzt()), logo: leseLogo(this.db) });
+    return { daten, dateiname: `Mahnung_${m.stufe}_${row.nummer}_${m.datum}.pdf` };
   }
 
   datei(id: number, rolle: 'rechnung' | 'sichtkopie'): { daten: Buffer; mime: BelegMime; dateiname: string } {

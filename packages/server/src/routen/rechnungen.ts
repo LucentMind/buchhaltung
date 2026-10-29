@@ -5,6 +5,7 @@ import type { Dienste } from '../app';
 import { artikelAendern, artikelAnlegen, artikelLoeschen, leseArtikelListe } from '../dienste/rechnung/artikel';
 import { entferneLogo, leseLogo, leseRechnungEinstellung, schreibeRechnungEinstellung, setzeLetzteNummer, setzeLogo } from '../dienste/rechnung/einstellung';
 import { kundeAendern, kundeAnlegen, kundeLoeschen, leseKunde, leseKunden } from '../dienste/rechnung/kunden';
+import { mahnungAnlegen, mahnVorschlag } from '../dienste/rechnung/mahnungen';
 import { offenePosten, offenePostenCsv } from '../dienste/rechnung/offenePosten';
 import { NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import { datumBerlin } from '../zeit';
@@ -96,6 +97,13 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     else dienste.zahlungen.zuordnen(id, e);
     return reply.status(201).send(dienste.rechnungen.hole(id));
   });
+  app.get('/rechnungen/:id/mahnungen/vorschlag', async (req) => mahnVorschlag(db, IdParam.parse(req.params).id, heute()));
+  app.post('/rechnungen/:id/mahnungen', async (req, reply) => reply.status(201).send(mahnungAnlegen(db, IdParam.parse(req.params).id, req.body, heute())));
+  app.get('/mahnungen/:id/datei', async (req, reply) => {
+    const d = await dienste.rechnungen.mahnungDatei(IdParam.parse(req.params).id);
+    return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.dateiname)}`).send(d.daten);
+  });
+
   app.post('/zuordnungen/:id/loesen', SICHERN, async (req, reply) => {
     dienste.zahlungen.loesen(IdParam.parse(req.params).id, LoesenBody.parse(req.body ?? {}).datum);
     return reply.status(204).send();
