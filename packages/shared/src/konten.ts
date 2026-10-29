@@ -18,7 +18,7 @@ export const VORTRAGSKONTEN = ['0860', '0867', '0868'] as const;
 
 /** Vorsteuer- und Umsatzsteuerkonten, die die USt-Verrechnung zum 31.12. auf 1790 schließt.
  *  1575 (bis Migration 0005 für Vorsteuer 7 % genutzt) bleibt für bestehende Buchungen enthalten. */
-export const UST_VERRECHNUNG_KONTEN = ['1571', '1574', '1575', '1576', '1577', '1770', '1771', '1774', '1776', '1780', '1787'] as const;
+export const UST_VERRECHNUNG_KONTEN = ['1571', '1574', '1575', '1576', '1577', '1770', '1771', '1774', '1776', '1780', '1781', '1787'] as const;
 export const UST_VERRECHNUNG_ZIEL = '1790';
 
 export function istVortragskonto(nummer: string): boolean {
@@ -57,6 +57,7 @@ export const SKR03_VORBELEGT: KontoVorlage[] = [
   k('1774', 'Umsatzsteuer aus innergemeinschaftlichem Erwerb 19 %', 'steuer'),
   k('1776', 'Umsatzsteuer 19 %', 'steuer'),
   k('1780', 'Umsatzsteuer-Vorauszahlungen', 'steuer'),
+  k('1781', 'Umsatzsteuer-Vorauszahlungen 1/11', 'steuer'),
   k('1787', 'Umsatzsteuer nach § 13b UStG 19 %', 'steuer'),
   k('1789', 'Umsatzsteuer laufendes Jahr', 'steuer'),
   k('1790', 'Umsatzsteuer Vorjahr', 'steuer'),

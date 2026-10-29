@@ -28,7 +28,7 @@ describe('Datenbank', () => {
     const db = testDb();
     seed(db);
     const konten = db.prepare('SELECT COUNT(*) AS n FROM konto').get() as { n: number };
-    expect(konten.n).toBe(42);
+    expect(konten.n).toBe(43);
     const bank = db.prepare(`SELECT nummer, name, typ, aktiv FROM konto WHERE nummer = '1200'`).get();
     expect(bank).toEqual({ nummer: '1200', name: 'Bank', typ: 'aktiv', aktiv: 1 });
     const vst = db.prepare(`SELECT s.code, s.satz_prozent, k.nummer FROM steuerschluessel s LEFT JOIN konto k ON k.id = s.steuerkonto_id WHERE s.code = 'VST19'`).get();

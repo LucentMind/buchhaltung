@@ -1,4 +1,4 @@
-import { bilanzGliederung, guvGliederung, type Bilanz, type Cent, type Guv, type KontoSaldo } from '@buchhaltung/shared';
+import { bilanzGliederung, guvGliederung, type Bilanz, type Cent, type Guv, type KontoSaldo, type UstWerte } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { bilanzSalden, guvSalden, jahresergebnis, saldoBis } from './salden';
 
@@ -32,6 +32,7 @@ export interface UstUebersicht {
   igErwerbSteuerCent: Cent;
   /** Reverse Charge nach § 13b: Netto aus den Zeilen mit dem Schlüssel, Steuer aus den zugehörigen 1787-Zeilen; in umsatzsteuerCent und vorsteuerCent enthalten */
   reverseCharge: { eu: ReverseChargeSumme; drittland: ReverseChargeSumme };
+  /** Soll-Bewegung auf 1780 und 1781 */
   vorauszahlungenCent: Cent;
   /** positiv = Zahllast, negativ = Erstattung */
   zahllastCent: Cent;
@@ -41,84 +42,98 @@ export interface UstUebersicht {
   konten: KontoSaldo[];
 }
 
-export const UST_KONTEN = ['1571', '1574', '1575', '1576', '1577', '1770', '1771', '1774', '1776', '1780', '1787', '1789', '1790'];
+export const UST_KONTEN = ['1571', '1574', '1575', '1576', '1577', '1770', '1771', '1774', '1776', '1780', '1781', '1787', '1789', '1790'];
 
-/** Bewegung eines Kontos im Jahr (Haben minus Soll) ohne die USt-Verrechnungsbuchung des Abschlusses. */
-export function habenBewegung(db: Db, konto: string, jahr: number): Cent {
+/** Bewegung eines Kontos im Zeitraum (Haben minus Soll) ohne die USt-Verrechnungsbuchung des Abschlusses. */
+export function habenBewegungZeitraum(db: Db, konto: string, von: string, bis: string): Cent {
   const r = db
     .prepare(
       `SELECT COALESCE(SUM(CASE z.seite WHEN 'haben' THEN z.betrag_cent ELSE -z.betrag_cent END), 0) AS haben
-       FROM buchungszeile z JOIN buchung b ON b.id = z.buchung_id
-       JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id JOIN konto k ON k.id = z.konto_id
-       WHERE g.jahr = ? AND k.nummer = ? AND COALESCE(b.abschluss_schritt, '') <> 'ust'`,
+       FROM buchungszeile z JOIN buchung b ON b.id = z.buchung_id JOIN konto k ON k.id = z.konto_id
+       WHERE b.datum >= ? AND b.datum <= ? AND k.nummer = ? AND COALESCE(b.abschluss_schritt, '') <> 'ust'`,
     )
-    .get(jahr, konto) as { haben: number };
+    .get(von, bis, konto) as { haben: number };
   return r.haben;
 }
 
-/** Soll minus Haben der Netto-Zeilen eines selbstberechnenden Schlüssels im Jahr (Bemessungsgrundlage von Erwerb und Reverse Charge). */
-export function nettoSollJeSchluessel(db: Db, jahr: number, code: 'RC19_EU' | 'RC19_DRITT' | 'IGE19'): Cent {
-  const netto = db
-    .prepare(
-      `SELECT COALESCE(SUM(CASE z.seite WHEN 'soll' THEN z.betrag_cent ELSE -z.betrag_cent END), 0) AS n
-       FROM buchungszeile z JOIN buchung b ON b.id = z.buchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id
-       JOIN steuerschluessel s ON s.id = z.steuerschluessel_id
-       WHERE g.jahr = ? AND z.erzeugt_durch_steuer = 0 AND s.code = ?`,
-    )
-    .get(jahr, code) as { n: number };
-  return netto.n;
+/** Bewegung eines Kontos im Jahr (Haben minus Soll) ohne die USt-Verrechnungsbuchung des Abschlusses. */
+export function habenBewegung(db: Db, konto: string, jahr: number): Cent {
+  return habenBewegungZeitraum(db, konto, `${jahr}-01-01`, `${jahr}-12-31`);
 }
 
-/** Netto und Steuer der Buchungen eines Reverse-Charge-Schlüssels im Jahr. */
-function reverseChargeSumme(db: Db, jahr: number, code: 'RC19_EU' | 'RC19_DRITT'): ReverseChargeSumme {
-  const steuer = db
+/** Haben minus Soll der Netto-Zeilen (ohne Steuerzeilen) je Steuerschlüssel im Zeitraum. */
+function nettoHabenJeSchluessel(db: Db, von: string, bis: string): Map<string, Cent> {
+  const zeilen = db
+    .prepare(
+      `SELECT s.code, COALESCE(SUM(CASE z.seite WHEN 'haben' THEN z.betrag_cent ELSE -z.betrag_cent END), 0) AS netto
+       FROM buchungszeile z JOIN buchung b ON b.id = z.buchung_id JOIN steuerschluessel s ON s.id = z.steuerschluessel_id
+       WHERE b.datum >= ? AND b.datum <= ? AND z.erzeugt_durch_steuer = 0 GROUP BY s.code`,
+    )
+    .all(von, bis) as { code: string; netto: number }[];
+  return new Map(zeilen.map((r) => [r.code, r.netto]));
+}
+
+/** Steuer auf 1787 aus den Buchungen eines Reverse-Charge-Schlüssels im Zeitraum (Kz 47/85 bzw. 847/853). */
+function reverseChargeSteuer(db: Db, von: string, bis: string, code: 'RC19_EU' | 'RC19_DRITT'): Cent {
+  const r = db
     .prepare(
       `SELECT COALESCE(SUM(CASE t.seite WHEN 'haben' THEN t.betrag_cent ELSE -t.betrag_cent END), 0) AS n
-       FROM buchungszeile t JOIN konto k ON k.id = t.konto_id JOIN buchung b ON b.id = t.buchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id
-       WHERE g.jahr = ? AND k.nummer = '1787' AND t.erzeugt_durch_steuer = 1
+       FROM buchungszeile t JOIN konto k ON k.id = t.konto_id JOIN buchung b ON b.id = t.buchung_id
+       WHERE b.datum >= ? AND b.datum <= ? AND k.nummer = '1787' AND t.erzeugt_durch_steuer = 1
          AND EXISTS (SELECT 1 FROM buchungszeile z JOIN steuerschluessel s ON s.id = z.steuerschluessel_id WHERE z.buchung_id = t.buchung_id AND s.code = ?)`,
     )
-    .get(jahr, code) as { n: number };
-  return { nettoCent: nettoSollJeSchluessel(db, jahr, code), steuerCent: steuer.n };
+    .get(von, bis, code) as { n: number };
+  return r.n;
+}
+
+/** Umsatzsteuer-Werte eines Zeitraums; Jahreserklärung und Voranmeldung rechnen damit (Summe der Zeiträume = Jahr). */
+export function ustWerte(db: Db, von: string, bis: string): UstWerte {
+  const haben = (konto: string) => habenBewegungZeitraum(db, konto, von, bis);
+  const netto = nettoHabenJeSchluessel(db, von, bis);
+  const n = (code: string) => netto.get(code) ?? 0;
+  const minus = (cent: Cent): Cent => 0 - cent; // vermeidet -0, damit Summen von Zeiträumen exakt dem Jahr entsprechen
+  const rcEu = reverseChargeSteuer(db, von, bis, 'RC19_EU');
+  const rcDritt = reverseChargeSteuer(db, von, bis, 'RC19_DRITT');
+  return {
+    umsatz19Cent: n('UST19'),
+    umsatz7Cent: n('UST7'),
+    freiCent: n('FREI'),
+    igErwerbCent: minus(n('IGE19')),
+    igErwerbSteuerCent: haben('1774'),
+    rcEuCent: minus(n('RC19_EU')),
+    rcDrittCent: minus(n('RC19_DRITT')),
+    rcEuSteuerGebuchtCent: rcEu,
+    rcDrittSteuerGebuchtCent: rcDritt,
+    rcSteuerGebuchtCent: haben('1787'),
+    ust19GebuchtCent: haben('1776') + haben('1770'),
+    ust7GebuchtCent: haben('1771'),
+    vorsteuerCent: minus(haben('1571') + haben('1575') + haben('1576')),
+    vorsteuerIgCent: minus(haben('1574')),
+    vorsteuer13bCent: minus(haben('1577')),
+    vorauszahlungenCent: minus(haben('1780') + haben('1781')),
+  };
 }
 
 export function ustUebersicht(db: Db, jahr: number): UstUebersicht {
-  const netto = new Map<string, Cent>();
-  for (const r of db
-    .prepare(
-      `SELECT s.code, COALESCE(SUM(CASE z.seite WHEN 'haben' THEN z.betrag_cent ELSE -z.betrag_cent END), 0) AS netto
-       FROM buchungszeile z JOIN buchung b ON b.id = z.buchung_id JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id
-       JOIN steuerschluessel s ON s.id = z.steuerschluessel_id
-       WHERE g.jahr = ? AND z.erzeugt_durch_steuer = 0 AND s.code IN ('UST19', 'UST7', 'FREI') GROUP BY s.code`,
-    )
-    .all(jahr) as { code: string; netto: number }[]) {
-    netto.set(r.code, r.netto);
-  }
-  const ust19 = habenBewegung(db, '1776', jahr);
-  const ust7 = habenBewegung(db, '1771', jahr);
-  const ustAlt = habenBewegung(db, '1770', jahr);
-  const igErwerb = habenBewegung(db, '1774', jahr);
-  const rc = habenBewegung(db, '1787', jahr);
+  const w = ustWerte(db, `${jahr}-01-01`, `${jahr}-12-31`);
   const umsaetze: UstUmsatz[] = [
-    { code: 'UST19', satzProzent: 19, nettoCent: netto.get('UST19') ?? 0, steuerCent: ust19 },
-    { code: 'UST7', satzProzent: 7, nettoCent: netto.get('UST7') ?? 0, steuerCent: ust7 },
-    { code: 'FREI', satzProzent: 0, nettoCent: netto.get('FREI') ?? 0, steuerCent: 0 },
+    { code: 'UST19', satzProzent: 19, nettoCent: w.umsatz19Cent, steuerCent: habenBewegung(db, '1776', jahr) },
+    { code: 'UST7', satzProzent: 7, nettoCent: w.umsatz7Cent, steuerCent: w.ust7GebuchtCent },
+    { code: 'FREI', satzProzent: 0, nettoCent: w.freiCent, steuerCent: 0 },
   ];
-  const umsatzsteuerCent = ust19 + ust7 + ustAlt + igErwerb + rc;
-  const vorsteuerCent = -(habenBewegung(db, '1576', jahr) + habenBewegung(db, '1571', jahr) + habenBewegung(db, '1575', jahr) + habenBewegung(db, '1574', jahr) + habenBewegung(db, '1577', jahr));
-  const vorauszahlungenCent = -habenBewegung(db, '1780', jahr);
+  const umsatzsteuerCent = w.ust19GebuchtCent + w.ust7GebuchtCent + w.igErwerbSteuerCent + w.rcSteuerGebuchtCent;
+  const vorsteuerCent = w.vorsteuerCent + w.vorsteuerIgCent + w.vorsteuer13bCent;
   const stichtag = `${jahr}-12-31`;
-  const konten = bilanzSalden(db, stichtag).filter((k) => UST_KONTEN.includes(k.konto));
   return {
     jahr,
     umsaetze,
     umsatzsteuerCent,
     vorsteuerCent,
-    igErwerbSteuerCent: igErwerb,
-    reverseCharge: { eu: reverseChargeSumme(db, jahr, 'RC19_EU'), drittland: reverseChargeSumme(db, jahr, 'RC19_DRITT') },
-    vorauszahlungenCent,
-    zahllastCent: umsatzsteuerCent - vorsteuerCent - vorauszahlungenCent,
+    igErwerbSteuerCent: w.igErwerbSteuerCent,
+    reverseCharge: { eu: { nettoCent: w.rcEuCent, steuerCent: w.rcEuSteuerGebuchtCent }, drittland: { nettoCent: w.rcDrittCent, steuerCent: w.rcDrittSteuerGebuchtCent } },
+    vorauszahlungenCent: w.vorauszahlungenCent,
+    zahllastCent: umsatzsteuerCent - vorsteuerCent - w.vorauszahlungenCent,
     verrechnetCent: saldoBis(db, '1790', stichtag),
-    konten,
+    konten: bilanzSalden(db, stichtag).filter((k) => UST_KONTEN.includes(k.konto)),
   };
 }
