@@ -15,6 +15,10 @@ export const GEWINNVORTRAG_KONTO = '0860';
 export const VERLUSTVORTRAG_KONTO = '0868';
 /** Konten, die in der Bilanz gemeinsam als „Gewinn-/Verlustvortrag“ erscheinen. */
 export const VORTRAGSKONTEN = ['0860', '0867', '0868'] as const;
+/** Forderung an das Finanzamt, wenn die Vorauszahlungen die berechnete KSt bzw. den SolZ übersteigen (Abschlussschritt Rückstellung). */
+export const KST_ERSTATTUNG_KONTO = '1549';
+/** Forderung an die Gemeinde, wenn die Gewerbesteuer-Vorauszahlungen die berechnete GewSt übersteigen. */
+export const GEWST_ERSTATTUNG_KONTO = '1540';
 
 /** Vorsteuer- und Umsatzsteuerkonten, die die USt-Verrechnung zum 31.12. auf 1790 schließt.
  *  1575 (bis Migration 0005 für Vorsteuer 7 % genutzt) bleibt für bestehende Buchungen enthalten. */
@@ -39,13 +43,15 @@ export const SKR03_VORBELEGT: KontoVorlage[] = [
   k('0490', 'Sonstige Betriebs- und Geschäftsausstattung', 'aktiv'),
   k('0800', 'Gezeichnetes Kapital', 'passiv'),
   k('0860', 'Gewinnvortrag vor Verwendung', 'eigenkapital_ergebnis'),
-  k('0867', 'Verlustvortrag vor Verwendung (Altkonto, Import)', 'eigenkapital_ergebnis'),
+  k('0867', 'Verlustvortrag vor Verwendung (Altkonto, Import)', 'eigenkapital_ergebnis', false),
   k('0868', 'Verlustvortrag vor Verwendung', 'eigenkapital_ergebnis'),
   k('0955', 'Steuerrückstellungen', 'passiv'),
   k('1000', 'Kasse', 'aktiv'),
   k('1200', 'Bank', 'aktiv'),
   k('1360', 'Geldtransit', 'aktiv'),
   k('1400', 'Forderungen aus Lieferungen und Leistungen', 'aktiv'),
+  k('1540', 'Forderungen aus Gewerbesteuerüberzahlungen', 'aktiv'),
+  k('1549', 'Körperschaftsteuerrückforderung', 'aktiv'),
   k('1571', 'Abziehbare Vorsteuer 7 %', 'steuer'),
   k('1574', 'Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 19 %', 'steuer'),
   k('1575', 'Abziehbare Vorsteuer 16 %', 'steuer', false),

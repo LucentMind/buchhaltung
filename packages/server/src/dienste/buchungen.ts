@@ -112,7 +112,7 @@ export class Buchungen {
         )
         .run(gj.id, eingabe.datum, belegnummer, eingabe.text, herkunft, abschlussSchritt, stornoFuerId, eingabe.notiz ?? null);
       const id = Number(info.lastInsertRowid);
-      this.schreibeZeilen(id, zeilen);
+      this.schreibeZeilen(id, zeilen, herkunft === 'migration');
       const buchung = this.hole(id);
       if (gj.status !== 'offen' || optionen.begruendung) {
         schreibeProtokoll(this.db, { geschaeftsjahrId: gj.id, buchungId: id, aktion: 'erstellt', nachher: buchung, begruendung: optionen.begruendung ?? null });
@@ -291,7 +291,7 @@ export class Buchungen {
     if (treffer && treffer.id !== ausserId) throw new ValidierungsFehler(`Belegnummer ${belegnummer} ist in diesem Jahr bereits vergeben`);
   }
 
-  private schreibeZeilen(buchungId: number, zeilen: ZeileEingabe[]): void {
+  private schreibeZeilen(buchungId: number, zeilen: ZeileEingabe[], inaktiveErlaubt = false): void {
     const konto = this.db.prepare('SELECT id, aktiv FROM konto WHERE nummer = ?');
     const schluessel = this.db.prepare('SELECT id FROM steuerschluessel WHERE code = ?');
     const insert = this.db.prepare(
@@ -301,7 +301,7 @@ export class Buchungen {
     for (const z of zeilen) {
       const k = konto.get(z.konto) as { id: number; aktiv: 0 | 1 } | undefined;
       if (!k) throw new ValidierungsFehler(`Konto ${z.konto} existiert nicht`);
-      if (k.aktiv === 0) throw new ValidierungsFehler(`Konto ${z.konto} ist inaktiv`);
+      if (k.aktiv === 0 && !inaktiveErlaubt) throw new ValidierungsFehler(`Konto ${z.konto} ist inaktiv`);
       const s = z.steuerschluessel ? (schluessel.get(z.steuerschluessel) as { id: number } | undefined) : undefined;
       insert.run(buchungId, k.id, z.seite, z.betragCent, s?.id ?? null, z.erzeugtDurchSteuer ? 1 : 0);
     }

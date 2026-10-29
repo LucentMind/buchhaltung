@@ -12,7 +12,7 @@ describe('Datenbank', () => {
   it('legt alle Tabellen an und merkt sich die Version', () => {
     const db = openDb(':memory:');
     const angewendet = migrate(db);
-    expect(angewendet).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(angewendet).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(tabellen(db)).toEqual(
       expect.arrayContaining(['aenderungsprotokoll', 'buchung', 'buchungszeile', 'geschaeftsjahr', 'klaerung', 'konto', 'migration_ebwert', 'schema_version', 'steuerschluessel']),
     );
@@ -28,7 +28,7 @@ describe('Datenbank', () => {
     const db = testDb();
     seed(db);
     const konten = db.prepare('SELECT COUNT(*) AS n FROM konto').get() as { n: number };
-    expect(konten.n).toBe(44);
+    expect(konten.n).toBe(46);
     const bank = db.prepare(`SELECT nummer, name, typ, aktiv FROM konto WHERE nummer = '1200'`).get();
     expect(bank).toEqual({ nummer: '1200', name: 'Bank', typ: 'aktiv', aktiv: 1 });
     const vst = db.prepare(`SELECT s.code, s.satz_prozent, k.nummer FROM steuerschluessel s LEFT JOIN konto k ON k.id = s.steuerkonto_id WHERE s.code = 'VST19'`).get();

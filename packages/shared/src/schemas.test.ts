@@ -7,7 +7,7 @@ import { AnlageEingabeSchema, BankimportProfilEingabeSchema, BankimportUebernehm
 describe('Konten', () => {
   it('enthält alle Konten aus dem Excel-Archiv als aktive Konten', () => {
     const aktive = SKR03_VORBELEGT.filter((k) => k.aktiv).map((k) => k.nummer);
-    for (const n of ['0027', '0490', '0800', '0867', '0868', '1000', '1200', '1360', '1576', '1770', '1780', '1790', '4360', '4380', '4390', '4830', '4840', '4950', '4957', '4970']) {
+    for (const n of ['0027', '0490', '0800', '0868', '1000', '1200', '1360', '1576', '1770', '1780', '1790', '4360', '4380', '4390', '4830', '4840', '4950', '4957', '4970']) {
       expect(aktive, `Konto ${n}`).toContain(n);
     }
   });

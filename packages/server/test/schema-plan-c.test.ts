@@ -29,7 +29,7 @@ describe('Migration 0004 (Plan C)', () => {
   it('läuft als Version 4 nach der Bank-Import-Migration 3 und lässt steuerschluessel unverändert', () => {
     const db = testDb();
     const versionen = (db.prepare('SELECT version FROM schema_version ORDER BY version').all() as { version: number }[]).map((r) => r.version);
-    expect(versionen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(versionen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     const spalten = (db.prepare('PRAGMA table_info(steuerschluessel)').all() as { name: string }[]).map((c) => c.name);
     expect(spalten).not.toContain('umkehrkonto_id');
     const rows = db

@@ -61,10 +61,11 @@ export function pruefungen(db: Db, jahr: number, schritte: SchrittStatusInfo[] =
     .all(jahr) as { id: number; belegnummer: string }[]) {
     fehler.push({ code: 'BUCHUNG_OHNE_ZEILEN', grad: 'fehler', text: `Buchung ${r.belegnummer} hat keine Zeilen`, buchungId: r.id });
   }
+  // Archivbuchungen (Import, Anpassung, Ergebnisübernahme) dürfen inaktive Altkonten wie 0867 nutzen.
   for (const r of db
     .prepare(
       `SELECT DISTINCT b.id, b.belegnummer, k.nummer FROM buchung b JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id
-       JOIN buchungszeile z ON z.buchung_id = b.id JOIN konto k ON k.id = z.konto_id WHERE g.jahr = ? AND k.aktiv = 0`,
+       JOIN buchungszeile z ON z.buchung_id = b.id JOIN konto k ON k.id = z.konto_id WHERE g.jahr = ? AND k.aktiv = 0 AND b.herkunft <> 'migration'`,
     )
     .all(jahr) as { id: number; belegnummer: string; nummer: string }[]) {
     fehler.push({ code: 'KONTO_INAKTIV', grad: 'fehler', text: `Buchung ${r.belegnummer} nutzt das inaktive Konto ${r.nummer}`, buchungId: r.id, konto: r.nummer });
