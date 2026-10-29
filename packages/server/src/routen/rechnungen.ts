@@ -1,4 +1,4 @@
-import { LetzteNummerSchema } from '@buchhaltung/shared';
+import { IsoDatumSchema, LetzteNummerSchema } from '@buchhaltung/shared';
 import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import type { Dienste } from '../app';
@@ -16,7 +16,7 @@ const ListeQuery = z.object({
   art: z.enum(['rechnung', 'korrektur', 'storno', 'altposten']).optional(),
 });
 
-const StornoBody = z.object({ datum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).default({});
+const StornoBody = z.object({ datum: IsoDatumSchema.optional() }).default({});
 
 export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
   const { db } = dienste;

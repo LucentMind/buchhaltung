@@ -43,6 +43,19 @@ describe('Storno', () => {
     expect((await ctx.app.inject({ method: 'GET', url: `/api/rechnungen/${r.id}` })).json()).toMatchObject({ status: 'storniert', offenCent: 0, zahlstatus: 'storniert' });
     expect((await post(`/api/rechnungen/${r.id}/storno`)).statusCode).toBe(400);
   });
+
+  it('zweites Storno derselben Rechnung wird abgelehnt und hinterlässt keinen Entwurf', async () => {
+    const r = await festeRechnung();
+    expect((await post(`/api/rechnungen/${r.id}/storno`)).statusCode).toBe(200);
+    expect((await post(`/api/rechnungen/${r.id}/storno`)).statusCode).toBe(400);
+    expect(ctx.db.prepare(`SELECT COUNT(*) AS n FROM rechnung WHERE art = 'storno' AND status = 'entwurf'`).get()).toEqual({ n: 0 });
+    expect(ctx.db.prepare(`SELECT COUNT(*) AS n FROM rechnung WHERE art = 'storno'`).get()).toEqual({ n: 1 });
+  });
+
+  it('lehnt ein ungültiges Datum ab', async () => {
+    const r = await festeRechnung();
+    expect((await post(`/api/rechnungen/${r.id}/storno`, { datum: '2026-02-30' })).statusCode).toBe(400);
+  });
 });
 
 describe('Altposten', () => {
@@ -62,5 +75,36 @@ describe('Altposten', () => {
     const a = (await post('/api/rechnungen/altposten', e)).json();
     expect(a).toMatchObject({ buchungId: null, altpostenGebucht: false, offenCent: 154_700 });
     expect((await post('/api/rechnungen/altposten', e)).statusCode).toBe(400);
+  });
+
+  const altposten = (nummer: string) => ({ kundeId: 1, nummer, rechnungsdatum: '2025-11-11', leistungVon: '2025-10-01', faelligAm: '2025-11-25', buchen: false, saetze: [{ satz: 19, nettoCent: 130_000, steuerCent: 24_700, erloeskonto: '8400' }] });
+
+  it('lehnt eine Nummer ab, die der Rechnungskreis noch vergeben würde', async () => {
+    const res = await post('/api/rechnungen/altposten', altposten('R-00012'));
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('letzte vergebene Nummer anheben');
+    expect((await post('/api/rechnungen/altposten', altposten('R-00011'))).statusCode).toBe(201);
+    expect((await post('/api/rechnungen/altposten', altposten('ALT-2025-12'))).statusCode).toBe(201);
+  });
+
+  it('Format mit Jahr: nur Nummern des aktuellen Jahres hinter der letzten sind gesperrt', async () => {
+    const e = (await ctx.app.inject({ method: 'GET', url: '/api/rechnung-einstellungen' })).json();
+    expect((await ctx.app.inject({ method: 'PUT', url: '/api/rechnung-einstellungen', payload: { ...e, formatRechnung: 'RE-{JJJJ}-{N:3}' } })).statusCode).toBe(200);
+    expect((await post('/api/rechnungen/altposten', altposten('RE-2026-001'))).statusCode).toBe(400);
+    expect((await post('/api/rechnungen/altposten', altposten('RE-2025-001'))).statusCode).toBe(201);
+  });
+
+  it('Nummer des Altpostens kollidiert beim Festschreiben: 409, nach Anheben des Kreises klappt es', async () => {
+    const a = (await post('/api/rechnungen/altposten', altposten('R-00005'))).json();
+    ctx.db.prepare('UPDATE rechnung SET nummer = ? WHERE id = ?').run('R-00012', a.id);
+    const e = await entwurf(ctx.app);
+    const res = await post(`/api/rechnungen/${e.id}/festschreiben`);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toContain('Die Nummer R-00012 ist bereits vergeben (Altposten); unter Einstellungen → Rechnungen die letzte vergebene Nummer anheben');
+    expect((await ctx.app.inject({ method: 'GET', url: `/api/rechnungen/${e.id}` })).json()).toMatchObject({ status: 'entwurf', nummer: null });
+    expect((await ctx.app.inject({ method: 'PUT', url: '/api/rechnung-einstellungen/letzte-nummer', payload: { kreis: 'rechnung', letzte: 12 } })).statusCode).toBe(204);
+    const fest = await post(`/api/rechnungen/${e.id}/festschreiben`);
+    expect(fest.statusCode, fest.body).toBe(200);
+    expect(fest.json()).toMatchObject({ nummer: 'R-00013', status: 'festgeschrieben' });
   });
 });

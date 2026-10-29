@@ -54,6 +54,20 @@ export function vorschauNummer(db: Db, kreis: Kreis, jahr: number): string {
   return formatiereNummer(format, letzteNummer(db, kreis, kreisJahr(format, jahr)) + 1, jahr);
 }
 
+/** Ist die Nummer genau so, wie der Rechnungskreis sie später noch vergeben würde (laufende Nummer hinter der letzten vergebenen)?
+ *  Bei Formaten mit Jahr zählt nur das aktuelle Jahr; nur dessen Kreis lässt sich in den Einstellungen anheben. */
+export function istKuenftigeRechnungsnummer(db: Db, nummer: string, aktuellesJahr: number): boolean {
+  const format = formatVon(leseRow(db), 'rechnung');
+  const muster = format.split(/(\{N:\d\}|\{JJJJ\})/).map((t) => (t.startsWith('{N:') ? '(?<n>\\d+)' : t === '{JJJJ}' ? '(?<j>\\d{4})' : t.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'))).join('');
+  const g = nummer.match(new RegExp(`^${muster}$`))?.groups;
+  if (!g) return false;
+  const laufend = Number(g.n);
+  const jahr = g.j ? Number(g.j) : aktuellesJahr;
+  if (jahr !== aktuellesJahr) return false;
+  if (formatiereNummer(format, laufend, jahr) !== nummer) return false;
+  return laufend > letzteNummer(db, 'rechnung', kreisJahr(format, jahr));
+}
+
 /** Vergibt die nächste Nummer; nur innerhalb einer Transaktion aufrufen. */
 export function vergebeNummer(db: Db, kreis: Kreis, jahr: number): string {
   const format = formatVon(leseRow(db), kreis);

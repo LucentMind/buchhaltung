@@ -12,7 +12,7 @@ import type { Geschaeftsjahre } from '../geschaeftsjahre';
 import { leseStammdaten } from '../stammdaten';
 import { pruefeErloeskonto } from './artikel';
 import { forderungsZeilen } from './buchungszeilen';
-import { leseLogo, leseRechnungEinstellung, vergebeNummer, vorschauNummer } from './einstellung';
+import { istKuenftigeRechnungsnummer, leseLogo, leseRechnungEinstellung, vergebeNummer, vorschauNummer } from './einstellung';
 import { leseKunde } from './kunden';
 import { detail, holeRow, liste, offenCent, offenJeSatz, posEingabe, steuerZeilen, type PosRow, type RechnungFilter, type RechnungRow } from './lesen';
 
@@ -142,6 +142,7 @@ export class Rechnungen {
     leseKunde(this.db, e.kundeId);
     for (const s of e.saetze) pruefeErloeskonto(this.db, s.erloeskonto);
     if (this.db.prepare('SELECT 1 FROM rechnung WHERE nummer = ?').get(e.nummer)) throw new ValidierungsFehler(`Nummer ${e.nummer} ist bereits vergeben`);
+    if (istKuenftigeRechnungsnummer(this.db, e.nummer, jahrVon(this.o.heute()))) throw new ValidierungsFehler(`Die Nummer ${e.nummer} würde der Rechnungskreis noch vergeben; unter Einstellungen → Rechnungen zuerst die letzte vergebene Nummer anheben`);
     const versteuerung = leseStammdaten(this.db).versteuerung;
     const steuer = e.saetze.map((s) => ({ satz: s.satz, nettoCent: s.nettoCent, steuerCent: s.steuerCent, befreiungsgrund: s.befreiungsgrund }));
     const netto = steuer.reduce((x, s) => x + s.nettoCent, 0);
@@ -226,6 +227,7 @@ export class Rechnungen {
     const jahr = jahrVon(row.rechnungsdatum);
     this.o.jahre.pruefeSchreibzugriff(jahr);
     const nummer = b.naechsteNummer;
+    this.pruefeNummerFrei(nummer);
     const daten = this.daten(id, nummer);
     const stand = this.entwurfsStand(id);
     const dateien = await this.erzeugeDateien(daten);
@@ -235,6 +237,7 @@ export class Rechnungen {
       this.db.transaction(() => {
         if (this.entwurfsStand(id) !== stand) throw new KonfliktFehler('Der Entwurf wurde während des Festschreibens geändert; bitte erneut festschreiben');
         if (vorschauNummer(this.db, 'rechnung', jahr) !== nummer) throw new KonfliktFehler('Die Nummer wurde inzwischen vergeben; bitte erneut festschreiben');
+        this.pruefeNummerFrei(nummer);
         vergebeNummer(this.db, 'rechnung', jahr);
         const buchung = this.o.buchungen.erstellen({
           art: 'manuell', datum: row.rechnungsdatum, belegnummer: nummer, text: `${daten.kunde.name} · ${nummer}`.slice(0, 200),
@@ -253,6 +256,13 @@ export class Rechnungen {
       throw e;
     }
     return this.hole(id);
+  }
+
+  /** Ein Altposten kann eine Nummer tragen, die der Kreis erst später vergibt. */
+  private pruefeNummerFrei(nummer: string): void {
+    if (this.db.prepare('SELECT 1 FROM rechnung WHERE nummer = ?').get(nummer)) {
+      throw new KonfliktFehler(`Die Nummer ${nummer} ist bereits vergeben (Altposten); unter Einstellungen → Rechnungen die letzte vergebene Nummer anheben`);
+    }
   }
 
   /** Inhalt des Entwurfs (Kopf, Status und Positionen) als Fingerabdruck; erkennt Änderungen während der Dateierzeugung auch bei gleichem Zeitstempel. */
