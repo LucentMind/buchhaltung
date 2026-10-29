@@ -26,4 +26,18 @@ describe('BelegeingangEinstellungen', () => {
     const put = f.mock.calls.find(([, i]) => i?.method === 'PUT')!;
     expect(JSON.parse(put[1]!.body as string)).toEqual({ modus: 'automatisch', deckelUsd: 3.5, modell: 'claude-sonnet-5-5' });
   });
+
+  it.each(['', '   ', 'abc', '-1'])('ungültiger Monatsdeckel „%s“ wird nicht gespeichert', async (eingabe) => {
+    const f = vi.fn(async (url: string) => {
+      if (url === '/api/belegeingang/einstellungen') return new Response(JSON.stringify({ modus: 'manuell', deckelUsd: 7, modell: 'claude-sonnet-5-5' }));
+      return new Response(JSON.stringify({ modus: 'manuell', deckelUsd: 7, modell: 'claude-sonnet-5-5', kostenMonatUsd: 0, anmeldungFehlt: false, eintraege: [] }));
+    });
+    vi.stubGlobal('fetch', f);
+    render(huelle(<BelegeingangEinstellungen />));
+    await waitFor(() => expect((screen.getByLabelText('Monatsdeckel (USD)') as HTMLInputElement).value).toBe('7'));
+    fireEvent.change(screen.getByLabelText('Monatsdeckel (USD)'), { target: { value: eingabe } });
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByText('Monatsdeckel als Zahl in USD angeben')).toBeTruthy();
+    expect(f.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(false);
+  });
 });

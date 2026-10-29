@@ -87,6 +87,17 @@ describe('Seite Belegeingang', () => {
     expect(await screen.findByText('b.pdf: liegt schon im Eingang')).toBeTruthy();
   });
 
+  it('zwei gleiche Meldungen erzeugen keine doppelten React-Keys', async () => {
+    stubEingang();
+    const fehlerLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(huelle(<Belegeingang />, { pfad: '/belegeingang' }));
+    const feld = await screen.findByLabelText('Dateien wählen');
+    fireEvent.change(feld, { target: { files: [new File(['%PDF-'], 'a.pdf'), new File(['%PDF-'], 'a.pdf')] } });
+    await waitFor(() => expect(screen.getAllByText('a.pdf: liegt schon im Eingang')).toHaveLength(2));
+    expect(fehlerLog.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
+    fehlerLog.mockRestore();
+  });
+
   it('Felder ändern und verwerfen', async () => {
     const f = stubEingang();
     vi.stubGlobal('confirm', () => true);

@@ -270,9 +270,12 @@ form.maske.ustva-einstellung { grid-template-columns: minmax(0, 1fr); }
 /* Belegeingang */
 .belegeingang.ziehen .dateizone { background: var(--akzent-hell); border-color: var(--akzent); }
 .beleg-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.beleg-zeile { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(260px, 2fr) minmax(220px, 2fr); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--linie); }
+.beleg-zeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 2fr); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--linie); }
 .beleg-zeile:first-child { border-top: 0; }
 .beleg-datei, .beleg-vorschlag { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.beleg-vorschlag label { display: flex; flex-direction: column; min-width: 0; }
+.beleg-vorschlag select { max-width: 100%; }
+.beleg-vorschlag > .chip { align-self: flex-start; }
 .beleg-felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
 .beleg-felder label { display: flex; flex-direction: column; font-size: 0.87rem; }
 .beleg-aktionen { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }

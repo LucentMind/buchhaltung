@@ -19,6 +19,8 @@ interface Props {
   onAbbrechen?: () => void;
   /** Meldung links in der Fußleiste, z. B. der Verweis auf die zuletzt gebuchte Buchung. */
   hinweis?: ReactNode;
+  /** Sperrt den Knopf zum Buchen (etwa nachdem die Buchung schon angelegt wurde). */
+  gesperrt?: boolean;
 }
 
 const FINANZKONTEN = ['1000', '1200', '1360'];
@@ -43,7 +45,7 @@ function ausVorlage(v: Buchung | undefined, jahr: number) {
   };
 }
 
-export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegung, onSpeichern, onBelegAnhaengen, onAbbrechen, hinweis }: Props) {
+export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegung, onSpeichern, onBelegAnhaengen, onAbbrechen, hinweis, gesperrt = false }: Props) {
   const [f, setF] = useState(() => ({ ...ausVorlage(vorlage, jahr), ...(vorlage ? {} : (vorbelegung ?? {})) }));
   const [manuell, setManuell] = useState(() => (vorlage ? !istEinfach(vorlage) : false));
   const [zeilen, setZeilen] = useState<ZeileEntwurf[]>(() => (vorlage ? zeilenZuEntwurf(vorlage.zeilen) : [leereZeile('soll'), leereZeile('haben')]));
@@ -191,7 +193,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
       <div className="maske-fuss">
         <div className="maske-meldung" aria-live="polite">{fehler ? <p className="fehler">{fehler}</p> : hinweis}</div>
         {onAbbrechen && <button type="button" className="sekundaer" onClick={onAbbrechen}>Abbrechen</button>}
-        <button type="submit" disabled={laeuft}>{vorlage ? 'Änderung speichern' : 'Buchen'}</button>
+        <button type="submit" disabled={laeuft || gesperrt}>{vorlage ? 'Änderung speichern' : 'Buchen'}</button>
       </div>
     </form>
   );

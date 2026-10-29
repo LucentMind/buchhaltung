@@ -70,8 +70,8 @@ export function NeueBuchung({ offen, onSchliessen, vorbelegung = null, titel, na
 
   return (
     <Schublade titel={titel ?? 'Neue Buchung'} offen={offen} onSchliessen={schliessen} breit>
-      {/* Mit nachBuchen kommt der Beleg aus dem Eingang; das Dateifeld der Maske entfällt. */}
-      <BuchungsMaske key={`${jahr}-${JSON.stringify(vorbelegung)}`} konten={konten} jahr={jahr} vorlagen={vorlagen} vorbelegung={vorbelegung} onSpeichern={speichern} onBelegAnhaengen={nachBuchen ? undefined : belegAnhaengen} onAbbrechen={schliessen} hinweis={hinweis} />
+      {/* Mit nachBuchen kommt der Beleg aus dem Eingang; das Dateifeld der Maske entfällt. Nach einem Fehler beim Zuordnen ist „Buchen“ gesperrt: die Buchung existiert schon. */}
+      <BuchungsMaske key={`${jahr}-${JSON.stringify(vorbelegung)}`} konten={konten} jahr={jahr} vorlagen={vorlagen} vorbelegung={vorbelegung} onSpeichern={speichern} onBelegAnhaengen={nachBuchen ? undefined : belegAnhaengen} onAbbrechen={schliessen} hinweis={hinweis} gesperrt={nachFehler !== null} />
     </Schublade>
   );
 }

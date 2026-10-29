@@ -38,5 +38,7 @@ describe('NeueBuchung mit nachBuchen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buchen' }));
     expect(await screen.findByText('2025-03-012 gebucht, aber der Beleg wurde nicht zugeordnet: Buchung gelöscht')).toBeTruthy();
     expect(onSchliessen).not.toHaveBeenCalled();
+    // Kein zweites Buchen derselben Angaben: der Beleg lässt sich über das Journal zuordnen.
+    expect((screen.getByRole('button', { name: 'Buchen' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

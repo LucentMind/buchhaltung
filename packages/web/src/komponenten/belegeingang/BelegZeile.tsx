@@ -19,8 +19,9 @@ interface Props {
 /** Ein Beleg im Eingang: Felder direkt änderbar (Speichern beim Verlassen), Vorschlag mit Gründen, Aktionen. */
 export function BelegZeile({ eintrag: e, anmeldungFehlt, onAendern, onZuordnen, onWaehlen, onLesen, onVerwerfen, onAnlegen }: Props) {
   const [fehler, setFehler] = useState<string | null>(null);
-  const [kandidat, setKandidat] = useState(0);
-  const k = e.kandidaten[kandidat] ?? e.kandidaten[0];
+  // Die Wahl hängt an der Buchung, nicht an der Position: nach einem Neuladen kann die Reihenfolge anders sein.
+  const [gewaehlt, setGewaehlt] = useState<number | null>(null);
+  const k = e.kandidaten.find((c) => c.buchungId === gewaehlt) ?? e.kandidaten[0];
   const ausfuehren = async (aktion: () => Promise<void>) => {
     setFehler(null);
     try {
@@ -66,7 +67,7 @@ export function BelegZeile({ eintrag: e, anmeldungFehlt, onAendern, onZuordnen, 
             <span><span className="mono">{k.belegnummer}</span> · {datumDe(k.datum)} · {k.text} · {formatEuro(k.betragCent)}{k.jahrGesperrt && <> · <span title={`Jahr ${k.jahr} abgeschlossen, Zuordnung wird protokolliert`}>🔒 {k.jahr}</span></>}</span>
             <small className="leise">{k.gruende.join(' · ')}</small>
             {e.kandidaten.length > 1 && (
-              <label>Kandidat<select value={kandidat} onChange={(x) => setKandidat(Number(x.target.value))}>{e.kandidaten.map((c, i) => <option key={c.buchungId} value={i}>{c.belegnummer} · {c.text}</option>)}</select></label>
+              <label>Kandidat<select value={k.buchungId} onChange={(x) => setGewaehlt(Number(x.target.value))}>{e.kandidaten.map((c) => <option key={c.buchungId} value={c.buchungId}>{c.belegnummer} · {c.text}</option>)}</select></label>
             )}
           </>
         ) : e.stufe === 'kein_treffer' ? <span className="leise">Keine passende Buchung; der Beleg wartet auf den nächsten Bank-Import.</span> : null}

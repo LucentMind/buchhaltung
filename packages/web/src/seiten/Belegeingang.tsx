@@ -94,7 +94,7 @@ export function Belegeingang() {
         }} /></label>
         <small className="leise">Dateien in data/eingang/ werden alle 5 Minuten übernommen.</small>
       </div>
-      {meldungen.length > 0 && <ul className="meldung">{meldungen.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {meldungen.length > 0 && <ul className="meldung">{meldungen.map((m, i) => <li key={`${i}-${m}`}>{m}</li>)}</ul>}
       {data.anmeldungFehlt && <p><StatusText ton="warnung">Keine Anmeldung für Claude: im Terminal claude auth login ausführen oder ANTHROPIC_API_KEY setzen und den Server neu starten.</StatusText></p>}
       {fehler && <p><StatusText ton="fehler">{fehler}</StatusText></p>}
 

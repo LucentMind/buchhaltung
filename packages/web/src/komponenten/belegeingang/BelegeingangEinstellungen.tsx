@@ -24,8 +24,13 @@ export function BelegeingangEinstellungen() {
   const speichern = async (e: FormEvent) => {
     e.preventDefault();
     setMeldung(null);
+    const deckelUsd = deckel.trim() === '' ? Number.NaN : Number(deckel.trim().replace(',', '.'));
+    if (!Number.isFinite(deckelUsd) || deckelUsd < 0) {
+      setMeldung('Monatsdeckel als Zahl in USD angeben');
+      return;
+    }
     try {
-      await belegeingangApi.einstellungenSpeichern({ modus, deckelUsd: Number(deckel.replace(',', '.')), modell });
+      await belegeingangApi.einstellungenSpeichern({ modus, deckelUsd, modell });
       await queryClient.invalidateQueries({ queryKey: ['belegeingang-einstellungen'] });
       await queryClient.invalidateQueries({ queryKey: ['belegeingang'] });
       setMeldung('Gespeichert.');
