@@ -49,6 +49,8 @@ describe('Kontenverwaltung', () => {
 
     expect(deaktivierungsSperre(db, '4970')).toMatch(/bucht selbst/);
     expect(deaktivierungsSperre(db, '1576')).toMatch(/bucht selbst/);
+    expect(deaktivierungsSperre(db, '1549')).toMatch(/bucht selbst/);
+    expect(deaktivierungsSperre(db, '1540')).toMatch(/bucht selbst/);
     expect(deaktivierungsSperre(db, '4380')).toMatch(/Vorlage „IHK-Beitrag“/);
 
     buche('2025-03-01', '4200');

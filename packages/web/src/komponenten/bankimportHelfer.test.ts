@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VorschauZeile } from '../api/hooks';
-import { hinweisText, vorbelegung, zuUebernahme, type ZeilenAuswahl } from './bankimportHelfer';
+import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type ZeilenAuswahl } from './bankimportHelfer';
 
 const zeile = (z: Partial<VorschauZeile> & Pick<VorschauZeile, 'nr'>): VorschauZeile => ({
   datum: null, betragCent: null, text: '', saldoCent: null, gegenpartei: '', entgeltCent: 0, notiz: '', vorschlag: null, duplikat: false, moeglichesDuplikat: null, fehler: null, ...z,
@@ -97,5 +97,21 @@ describe('Vorschläge ohne Konto, Entgelt, Notiz und Hinweise', () => {
     expect(hinweisText(vorschau[0]!)).toBe('Vorlage Bankgebühren');
     expect(hinweisText(vorschau[2]!)).toBe('bereits gebucht');
     expect(hinweisText(vorschau[3]!)).toBe('Ungültiges Datum');
+  });
+});
+
+describe('klaerungenMitKontoBuchen', () => {
+  it('schaltet Klärungszeilen mit Konto auf buchen, lässt mögliche Duplikate in der Klärung', () => {
+    const v = [
+      zeile({ nr: 1, vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' } }),
+      zeile({ nr: 2, moeglichesDuplikat: '2025-02-003', vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' } }),
+      zeile({ nr: 3 }),
+    ];
+    const auswahl: ZeilenAuswahl[] = [
+      { nr: 1, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 },
+      { nr: 2, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 },
+      { nr: 3, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null },
+    ];
+    expect(klaerungenMitKontoBuchen(v, auswahl).map((a) => a.aktion)).toEqual(['buchen', 'klaerung', 'klaerung']);
   });
 });

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
+import { STANDJAHR_HINWEIS } from '../src/dienste/abschluss';
 import { elsterAuswertung } from '../src/export/tabellen';
 import { testDb } from './helfer';
 
@@ -76,6 +77,20 @@ describe('ELSTER-Ausfüllhilfen', () => {
     expect(kst.felder[0]).toMatchObject({ schluessel: 'kst.jahresergebnis', copy: '800,00' });
     const gewst = (await app.inject({ method: 'GET', url: '/api/elster/gewst/2025' })).json();
     expect(gewst.felder[0]).toMatchObject({ schluessel: 'gewst.gewinn', zeile: '39', copy: '800,00' });
+  });
+
+  it('Jahr bis zum Standjahr des Verlustvortrags: Hinweis in den Warnungen, danach nicht', async () => {
+    const setze = async (standJahr: number) => expect((await app.inject({ method: 'PUT', url: '/api/einstellungen', payload: { hebesatzProzent: 400, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: standJahr } })).statusCode).toBe(200);
+    await setze(2025);
+    for (const art of ['kst', 'gewst']) {
+      const h = (await app.inject({ method: 'GET', url: `/api/elster/${art}/2025` })).json();
+      expect(h.warnungen).toContain(STANDJAHR_HINWEIS);
+    }
+    await setze(2024);
+    for (const art of ['kst', 'gewst']) {
+      const h = (await app.inject({ method: 'GET', url: `/api/elster/${art}/2025` })).json();
+      expect(h.warnungen).not.toContain(STANDJAHR_HINWEIS);
+    }
   });
 
   it('KSt: nicht abziehbare Steuern je Konto in Anlage GK Zeilen 81, 82, 84', async () => {

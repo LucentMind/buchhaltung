@@ -200,7 +200,7 @@ export class Abschluss {
     for (const s of STEUERARTEN) {
       const diff = steuern[s.feld] - vz[s.feld];
       if (diff > 0) rueckstellung[s.feld] = diff;
-      else erstattung[s.feld] = -diff;
+      else if (diff < 0) erstattung[s.feld] = -diff;
     }
     return { rueckstellung, erstattung };
   }
@@ -292,6 +292,7 @@ export class Abschluss {
   }
 
   rueckstellungUeberschreiben(jahr: number, werte: RueckstellungEingabe): Buchung[] {
+    if (!this.steuerHerleitung(jahr).gueltig) throw new ValidierungsFehler(STANDJAHR_HINWEIS);
     const soll = this.rueckstellungSoll(jahr, werte).map((s) => ({ ...s, notiz: RUECKSTELLUNG_UEBERSCHRIEBEN }));
     return this.ersetze(jahr, 'rueckstellung', soll, 'abschluss', {});
   }

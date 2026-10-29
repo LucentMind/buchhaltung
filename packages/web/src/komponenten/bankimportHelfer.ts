@@ -35,6 +35,15 @@ export function hinweisText(z: VorschauZeile): string {
   return teile.join(' · ');
 }
 
+/** „Zeilen mit Konto buchen“: Klärungszeilen mit Gegenkonto werden gebucht, außer mögliche Duplikate; die bleiben in der Klärung. */
+export function klaerungenMitKontoBuchen(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[]): ZeilenAuswahl[] {
+  return auswahl.map((a) => {
+    if (a.aktion !== 'klaerung' || !a.gegenkonto) return a;
+    if (vorschau.find((z) => z.nr === a.nr)?.moeglichesDuplikat) return a;
+    return { ...a, aktion: 'buchen' };
+  });
+}
+
 export function zuUebernahme(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[], profilId: number, saldoSpeichern: boolean): BankimportUebernehmen {
   const zeilen: BankimportZeileEingabe[] = [];
   for (const z of vorschau) {

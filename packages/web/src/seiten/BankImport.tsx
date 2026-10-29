@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, type CsvErkennung, type UebernahmeErgebnis, type VorschauZeile } from '../api/hooks';
-import { hinweisText, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
+import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
 import { KlaerungsListe } from '../komponenten/KlaerungsListe';
@@ -237,7 +237,7 @@ export function BankImport() {
         <>
           <h3>Vorschau ({vorschau.length} Zeilen)</h3>
           <p>
-            <button type="button" className="sekundaer" onClick={() => setAuswahl((alt) => alt.map((a) => (a.aktion === 'klaerung' && a.gegenkonto ? { ...a, aktion: 'buchen' } : a)))}>Zeilen mit Konto buchen</button>{' '}
+            <button type="button" className="sekundaer" onClick={() => setAuswahl((alt) => klaerungenMitKontoBuchen(vorschau, alt))}>Zeilen mit Konto buchen</button>{' '}
             <label><input type="checkbox" checked={saldoSpeichern} onChange={(e) => setSaldoSpeichern(e.target.checked)} /> letzten Saldo als Kontoauszugssaldo speichern</label>
           </p>
           <div className="filterleiste" role="group" aria-label="Zeilen nach Aktion filtern">
