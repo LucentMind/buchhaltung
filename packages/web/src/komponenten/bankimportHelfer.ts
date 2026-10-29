@@ -9,10 +9,12 @@ export interface ZeilenAuswahl {
   vorlageId: number | null;
 }
 
-/** Standardaktion je Zeile: Duplikat oder Lesefehler überspringen, Vorschlag mit Konto buchen, sonst Klärung (mit vorgeschlagenem Steuerschlüssel). */
+/** Standardaktion je Zeile: Duplikat oder Lesefehler überspringen, mögliches Duplikat klären (mit Vorschlag), Vorschlag mit Konto buchen, sonst Klärung. */
 export function vorbelegung(vorschau: VorschauZeile[]): ZeilenAuswahl[] {
   return vorschau.map((z) => {
     if (z.fehler !== null || z.duplikat) return { nr: z.nr, aktion: 'ueberspringen', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null };
+    // Gleicher Tag und Betrag wie eine vorhandene Buchung anderer Herkunft: der Benutzer entscheidet in der Klärung.
+    if (z.moeglichesDuplikat) return { nr: z.nr, aktion: 'klaerung', gegenkonto: z.vorschlag?.gegenkonto ?? '', steuerschluessel: z.vorschlag?.steuerschluessel ?? 'KEIN', vorlageId: z.vorschlag?.vorlageId ?? null };
     if (z.vorschlag?.gegenkonto) return { nr: z.nr, aktion: 'buchen', gegenkonto: z.vorschlag.gegenkonto, steuerschluessel: z.vorschlag.steuerschluessel, vorlageId: z.vorschlag.vorlageId };
     return { nr: z.nr, aktion: 'klaerung', gegenkonto: '', steuerschluessel: z.vorschlag?.steuerschluessel ?? 'KEIN', vorlageId: null };
   });

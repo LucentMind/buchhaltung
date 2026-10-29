@@ -22,6 +22,11 @@ describe('vorbelegung', () => {
       { nr: 4, aktion: 'ueberspringen', gegenkonto: '', steuerschluessel: 'KEIN', vorlageId: null },
     ]);
   });
+
+  it('mögliches Duplikat wird zur Klärung vorbelegt und behält den Vorschlag', () => {
+    const z = zeile({ nr: 1, datum: '2025-02-05', betragCent: -890, text: 'Kontoführungsentgelt', vorschlag: { quelle: 'vorlage', vorlageId: 1, name: 'Bankgebühren', gegenkonto: '4970', steuerschluessel: 'KEIN' }, moeglichesDuplikat: '2025-02-003' });
+    expect(vorbelegung([z])).toEqual([{ nr: 1, aktion: 'klaerung', gegenkonto: '4970', steuerschluessel: 'KEIN', vorlageId: 1 }]);
+  });
 });
 
 describe('zuUebernahme', () => {
@@ -74,10 +79,10 @@ describe('Vorschläge ohne Konto, Entgelt, Notiz und Hinweise', () => {
   const land = zeile({ nr: 1, datum: '2026-01-26', betragCent: -38_561, text: 'LERNPORTAL, MOUNTAIN VIEW US', entgeltCent: 561, notiz: 'LERNPORTAL … Entgelt Auslandseinsatz: 5,61 EUR', vorschlag: { quelle: 'land', vorlageId: null, name: 'Land US', gegenkonto: null, steuerschluessel: 'RC19_DRITT' } });
   const historie = zeile({ nr: 2, datum: '2026-07-15', betragCent: 238_000, text: 'Beispiel Software GmbH · R-00002', vorschlag: { quelle: 'historie', vorlageId: null, name: 'wie Beleg 2025-09-001', gegenkonto: '8400', steuerschluessel: 'UST19' }, moeglichesDuplikat: '2026-07-003' });
 
-  it('Länderkürzel: Klärung mit vorbelegtem Steuerschlüssel; Historie: buchen', () => {
+  it('Länderkürzel: Klärung mit vorbelegtem Steuerschlüssel; Historie mit möglichem Duplikat: Klärung mit Vorschlag', () => {
     expect(vorbelegung([land, historie])).toEqual([
       { nr: 1, aktion: 'klaerung', gegenkonto: '', steuerschluessel: 'RC19_DRITT', vorlageId: null },
-      { nr: 2, aktion: 'buchen', gegenkonto: '8400', steuerschluessel: 'UST19', vorlageId: null },
+      { nr: 2, aktion: 'klaerung', gegenkonto: '8400', steuerschluessel: 'UST19', vorlageId: null },
     ]);
   });
 
