@@ -238,11 +238,14 @@ export class Belegeingang {
   /**
    * Vor dem Einspielen einer Sicherung: Warteschlange leeren und laufende Läufe verwerfen. Ein Lauf, der danach zurückkehrt,
    * schreibt weder in die Zeile (die Id kann in der eingespielten Datenbank einen anderen Beleg meinen) noch ins Laufprotokoll.
+   * Hängende Zeilen („wird gelesen“) werden sofort zurückgesetzt, damit sie auch nutzbar bleiben, wenn die Wiederherstellung
+   * scheitert, ohne die Datenbank zu tauschen; nach einem Tausch räumt der Aufrufer mit beimStart() in der neuen Datenbank auf.
    */
   anhalten(): void {
     this.warteschlange.length = 0;
     this.automatischEingereiht.clear();
     this.generation++;
+    this.beimStart();
   }
 
   /** Knopf „Mit Claude lesen“; läuft auch über dem Monatsdeckel. */

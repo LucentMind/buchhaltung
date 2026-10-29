@@ -125,13 +125,19 @@ describe('Lesen mit Claude', () => {
     t.eingang.lesen(b!.id);
     await new Promise((r) => setTimeout(r, 0));
     t.eingang.anhalten();
+    // Hängende Zeilen werden sofort zurückgesetzt: die Oberfläche kann sie neu lesen.
+    for (const x of [a!, b!]) expect(t.eingang.eintrag(x.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Lesen unterbrochen' });
     freigeben();
     await t.eingang.leerlauf();
     expect(t.leser).toHaveBeenCalledTimes(1);
-    expect(t.eingang.eintrag(a!.id)).toMatchObject({ status: 'wird_gelesen', erkanntDurch: null });
+    for (const x of [a!, b!]) expect(t.eingang.eintrag(x.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Lesen unterbrochen', erkanntDurch: null });
     expect(laeufe()).toHaveLength(0);
-    // Nach dem Einspielen räumt beimStart die hängenden Zeilen auf.
-    expect(t.eingang.beimStart()).toBe(2);
+    // Danach lässt sich wieder lesen.
+    t.eingang.lesen(a!.id);
+    await t.eingang.leerlauf();
+    expect(t.leser).toHaveBeenCalledTimes(2);
+    expect(t.eingang.eintrag(a!.id)).toMatchObject({ status: 'erkannt', erkanntDurch: 'claude' });
+    expect(laeufe()).toHaveLength(1);
   });
 
   it('Serie automatischer Uploads: der Deckel gilt beim Lesen, nicht nur beim Einreihen', async () => {

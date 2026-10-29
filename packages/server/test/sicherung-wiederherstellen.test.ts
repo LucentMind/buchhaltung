@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app';
 import { spieleEin, type Einspielen } from '../src/sicherung/wiederherstellen';
+import { PNG } from './belegeingangHelfer';
 import { anzahlBuchungen, buche, dienst, haengeAn, PDF2, umgebung, type Umgebung } from './sicherungHelfer';
 
 let u: Umgebung;
@@ -61,6 +62,17 @@ describe('Wiederherstellen', () => {
     const v = await s.vorbereitenAusZiel(archiv);
     await s.ausfuehren(v.id, '28.10.2026');
     expect(reihenfolge).toEqual(['anhalten', 'einspielen', 'beimStart']);
+  });
+
+  it('setzt hängende Belegeingang-Zeilen auch zurück, wenn das Einspielen nichts geändert hat', async () => {
+    const s = dienst(u);
+    const e = await u.app.dienste.belegeingang.aufnehmen('foto.png', PNG, 'ablage', { ohneClaude: true });
+    if (e.art !== 'aufgenommen') throw new Error('Testdaten');
+    u.db.prepare(`UPDATE beleg_eingang SET status = 'wird_gelesen' WHERE id = ?`).run(e.eintrag.id);
+    const v = await s.vorbereitenAusZiel(archiv);
+    mkdirSync(join(u.datenOrdner, '.wiederherstellung', v.id, 'alt'));
+    await expect(s.ausfuehren(v.id, '28.10.2026')).rejects.toMatchObject({ code: 'WIEDERHERSTELLUNG_FEHLGESCHLAGEN' });
+    expect(u.app.dienste.belegeingang.eintrag(e.eintrag.id)).toMatchObject({ status: 'nicht_erkannt', hinweis: 'Lesen unterbrochen' });
   });
 
   it('nimmt ein hochgeladenes Archiv an und lehnt Unsinn ab', async () => {
