@@ -64,6 +64,8 @@ export function erzeugeCii(d: Rechnungsdaten): string {
   w.oeffne('ram:ApplicableHeaderTradeAgreement');
   if (d.kaeuferreferenz) w.element('ram:BuyerReference', {}, d.kaeuferreferenz);
   w.oeffne('ram:SellerTradeParty').element('ram:Name', {}, a.firma);
+  // BT-30 erfüllt BR-CO-26 auch ohne USt-IdNr. (BT-32 allein genügt nicht).
+  if (a.handelsregisternummer) w.oeffne('ram:SpecifiedLegalOrganization').element('ram:ID', {}, a.handelsregisternummer).schliesse('ram:SpecifiedLegalOrganization');
   if (a.kontaktName || a.telefon || a.email) {
     w.oeffne('ram:DefinedTradeContact');
     if (a.kontaktName) w.element('ram:PersonName', {}, a.kontaktName);
@@ -106,10 +108,12 @@ export function erzeugeCii(d: Rechnungsdaten): string {
     datumZeit(w, 'ram:EndDateTime', d.leistungBis);
     w.schliesse('ram:BillingSpecifiedPeriod');
   }
-  w.oeffne('ram:SpecifiedTradePaymentTerms');
-  if (d.zahlungstext) w.element('ram:Description', {}, d.zahlungstext);
-  if (d.art === 'rechnung') datumZeit(w, 'ram:DueDateDateTime', d.faelligAm);
-  w.schliesse('ram:SpecifiedTradePaymentTerms');
+  if (d.zahlungstext || d.art === 'rechnung') {
+    w.oeffne('ram:SpecifiedTradePaymentTerms');
+    if (d.zahlungstext) w.element('ram:Description', {}, d.zahlungstext);
+    if (d.art === 'rechnung') datumZeit(w, 'ram:DueDateDateTime', d.faelligAm);
+    w.schliesse('ram:SpecifiedTradePaymentTerms');
+  }
   w.oeffne('ram:SpecifiedTradeSettlementHeaderMonetarySummation')
     .element('ram:LineTotalAmount', {}, betrag(d.nettoCent))
     .element('ram:TaxBasisTotalAmount', {}, betrag(d.nettoCent))

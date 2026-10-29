@@ -50,6 +50,22 @@ describe('CII', () => {
     await expect(xml).toMatchFileSnapshot('__snapshots__/cii-korrektur.xml');
   });
 
+  it('BR-CO-26: Handelsregisternummer als BT-30, auch ohne USt-IdNr.', () => {
+    const d = beispielDaten();
+    d.absender = { ...d.absender, ustId: '' };
+    const xml = erzeugeCii(d);
+    expect(xml).toMatch(/<ram:Name>[^<]*<\/ram:Name>\s*<ram:SpecifiedLegalOrganization>\s*<ram:ID>[^<]+<\/ram:ID>\s*<\/ram:SpecifiedLegalOrganization>\s*<ram:DefinedTradeContact>/);
+    expect(xml).toContain(`<ram:ID>${d.absender.handelsregisternummer}</ram:ID>`);
+    expect(xml).not.toContain('schemeID="VA">DE999999999');
+    expect(xml).toContain('schemeID="FC"');
+  });
+
+  it('Zahlungsbedingungen nur mit Inhalt', () => {
+    const korrektur = erzeugeCii(beispielDaten({ art: 'korrektur', nummer: 'R-00013', bezugNummer: 'R-00012', bezugDatum: '2026-11-02', leistungBis: null, zahlungstext: '' }));
+    expect(korrektur).not.toContain('<ram:SpecifiedTradePaymentTerms');
+    expect(erzeugeCii(beispielDaten({ zahlungstext: '' }))).toContain('<ram:DueDateDateTime>');
+  });
+
   it('0 %: Kategorie E mit Befreiungsgrund; Sonderzeichen maskiert', () => {
     const d = beispielDaten({ betreff: 'A & B <Test>' });
     d.positionen = [{ ...d.positionen[0]!, steuersatz: 0, befreiungsgrund: 'Steuerfrei nach § 4 Nr. 8 UStG' }];

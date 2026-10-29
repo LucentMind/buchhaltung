@@ -50,6 +50,9 @@
       <ram:BuyerReference>04011000-12345-67</ram:BuyerReference>
       <ram:SellerTradeParty>
         <ram:Name>Muster GmbH</ram:Name>
+        <ram:SpecifiedLegalOrganization>
+          <ram:ID>HRB 123456</ram:ID>
+        </ram:SpecifiedLegalOrganization>
         <ram:DefinedTradeContact>
           <ram:PersonName>Max Muster</ram:PersonName>
           <ram:TelephoneUniversalCommunication>

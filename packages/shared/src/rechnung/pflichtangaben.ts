@@ -41,6 +41,8 @@ export function pruefePflichtangaben(e: PflichtangabenEingabe): Befund[] {
     if (leer(e.einstellung.kontaktName)) b.push({ feld: 'kontaktName', text: 'Kontaktname für XRechnung fehlt', ziel: 'rechnungseinstellungen' });
     if (leer(e.einstellung.telefon)) b.push({ feld: 'telefon', text: 'Telefon für XRechnung fehlt', ziel: 'rechnungseinstellungen' });
     if (leer(e.einstellung.email)) b.push({ feld: 'email', text: 'E-Mail für XRechnung fehlt', ziel: 'rechnungseinstellungen' });
+    // BR-DE-8/BR-DE-9: PLZ und Ort des Käufers unabhängig vom Betrag.
+    if ((leer(e.kunde.plz) || leer(e.kunde.ort)) && !b.some((x) => x.feld === 'kundeAnschrift')) b.push({ feld: 'kundeAnschrift', text: 'PLZ und Ort des Kunden fehlen (XRechnung)', ziel: 'kunde' });
     if (leer(e.kunde.email)) b.push({ feld: 'kundeEmail', text: 'E-Mail-Adresse des Kunden fehlt (XRechnung)', ziel: 'kunde' });
   }
   return b;

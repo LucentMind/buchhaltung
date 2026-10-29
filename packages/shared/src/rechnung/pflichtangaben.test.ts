@@ -37,6 +37,14 @@ describe('Pflichtangaben', () => {
     expect(pruefePflichtangaben(e).map((b) => b.feld)).toEqual(['kaeuferreferenz', 'telefon', 'kundeEmail']);
   });
 
+  it('XRechnung: PLZ und Ort des Kunden sind unabhängig vom Betrag Pflicht', () => {
+    const e = { ...basis(), format: 'xrechnung' as const, kaeuferreferenz: '04011000-12345-67', bruttoCent: 10_000 };
+    e.kunde = { ...e.kunde, plz: '', ort: '' };
+    expect(pruefePflichtangaben(e).map((b) => b.feld)).toEqual(['kundeAnschrift']);
+    // Über 250 €: derselbe Befund nur einmal.
+    expect(pruefePflichtangaben({ ...e, bruttoCent: 154_700 }).map((b) => b.feld)).toEqual(['kundeAnschrift']);
+  });
+
   it('Positionen, Leistungsdatum, IBAN, Befreiungsgrund', () => {
     const e = basis();
     e.leistungVon = null;
