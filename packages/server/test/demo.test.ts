@@ -14,6 +14,9 @@ import { testDb } from './helfer';
 let db: Db;
 let ordner: string;
 let anzahl: number;
+let pruefungen: { code: string; grad: string }[];
+let rechnungen: { nummer: string; zahlstatus: string; mahnstufe: number; kundeName: string }[];
+let offenePosten: { nummer: string | null; offenCent: number; mahnstufe: number; ueberfaelligTage: number }[];
 
 beforeAll(async () => {
   db = testDb();
@@ -22,6 +25,9 @@ beforeAll(async () => {
   const app = buildApp({ db, datenOrdner: ordner, jetzt: () => DEMO_JETZT });
   await app.ready();
   anzahl = (await erzeugeDemo(app, db)).buchungen;
+  pruefungen = (await app.inject({ method: 'GET', url: '/api/pruefungen?jahr=2026' })).json();
+  rechnungen = (await app.inject({ method: 'GET', url: '/api/rechnungen' })).json();
+  offenePosten = (await app.inject({ method: 'GET', url: '/api/offene-posten' })).json();
   await app.close();
 }, 60_000);
 afterAll(() => rmSync(ordner, { recursive: true, force: true }));
@@ -37,8 +43,21 @@ describe('Demo-Datensatz', () => {
   });
   it('enthält Anlage, Belege, Bank-Import-Profil und eine offene Klärung', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM anlage').get()).toEqual({ n: 1 });
-    expect(db.prepare('SELECT COUNT(*) AS n FROM beleg').get()).toEqual({ n: 3 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM beleg').get()).toEqual({ n: 7 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM bankimport_profil').get()).toEqual({ n: 1 });
     expect(leseKlaerung(db, 'offen')).toHaveLength(1);
+  });
+  it('enthält zwei Kunden, drei Artikel und drei Rechnungen: bezahlt, offen, überfällig mit Mahnung', () => {
+    expect(db.prepare('SELECT COUNT(*) AS n FROM kunde').get()).toEqual({ n: 2 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM artikel').get()).toEqual({ n: 3 });
+    expect(rechnungen.map((r) => [r.nummer, r.zahlstatus, r.mahnstufe])).toEqual([['R-00003', 'offen', 0], ['R-00002', 'bezahlt', 0], ['R-00001', 'offen', 1]]);
+    expect(offenePosten.map((p) => [p.nummer, p.mahnstufe, p.ueberfaelligTage > 0])).toEqual([['R-00001', 1, true], ['R-00003', 0, false]]);
+  });
+  it('meldet für das laufende Jahr keine Fehler, keine Entwürfe und keine Abweichung der offenen Posten', () => {
+    expect(pruefungen.filter((p) => p.grad === 'fehler' && p.code !== 'SCHRITT_OFFEN')).toEqual([]);
+    expect(pruefungen.map((p) => p.code)).not.toContain('RECHNUNG_ENTWURF');
+    expect(pruefungen.map((p) => p.code)).not.toContain('OFFENE_POSTEN_ABWEICHUNG');
+    expect(pruefungen.map((p) => p.code)).not.toContain('UST_NICHT_FAELLIG_ABWEICHUNG');
+    expect(pruefungen.filter((p) => p.code === 'BELEG_FEHLT')).toHaveLength(1);
   });
 });

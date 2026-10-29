@@ -29,6 +29,48 @@ const kontofuehrung = (datum: string): Buchung => ({ datum, text: 'Kontoführung
 const cloudAbo = (datum: string): Buchung => ({ datum, text: 'Cloud-Software Abo', richtung: 'ausgabe', bruttoCent: 2_380, gegenkonto: '4806', steuerschluessel: 'RC19_DRITT' });
 
 /**
+ * Rechnungen des Jahres 2026 über die REST-Routen: zwei Kunden, drei Artikel, drei festgeschriebene Rechnungen
+ * (überfällig mit Mahnung, bezahlt, offen). Alle Daten liegen vor DEMO_JETZT. Gibt die Zahl der erzeugten Buchungen zurück.
+ */
+async function erzeugeRechnungen(app: FastifyInstance, belegAnhaengen: (buchungId: number, dateiname: string, zeile: string) => Promise<void>): Promise<number> {
+  const senden = async (method: 'POST' | 'PUT', url: string, payload: object, was: string) => ok(await app.inject({ method, url, payload }), was) as { id: number };
+  const einstellung = ok(await app.inject({ method: 'GET', url: '/api/rechnung-einstellungen' }), 'Rechnungseinstellungen lesen') as object;
+  await senden('PUT', '/api/rechnung-einstellungen', { ...einstellung, iban: 'DE89370400440532013000', bic: 'COBADEFFXXX', bank: 'Muster Bank', kontaktName: 'Erika Mustermann', email: 'rechnung@muster-gmbh.example', telefon: '089 123456' }, 'Rechnungseinstellungen');
+
+  const firma = await senden('POST', '/api/kunden', { typ: 'unternehmen', name: 'Beispiel Software AG', strasse: 'Beispielweg', hausnummer: '7', plz: '10115', ort: 'Berlin', email: 'einkauf@beispiel-software.example', ustId: 'DE123456789', format: 'zugferd' }, 'Kunde Unternehmen');
+  const privat = await senden('POST', '/api/kunden', { typ: 'privat', name: 'Anna Beispiel', strasse: 'Beispielallee', hausnummer: '3', plz: '20095', ort: 'Hamburg', email: 'anna@beispiel.example' }, 'Kunde Privat');
+  const beratung = await senden('POST', '/api/artikel', { name: 'Beratung', einheit: 'HUR', preisCent: 9_500, steuersatz: 19, erloeskonto: '8400' }, 'Artikel Beratung');
+  const workshop = await senden('POST', '/api/artikel', { name: 'Workshop (ganzer Tag)', einheit: 'DAY', preisCent: 120_000, steuersatz: 19, erloeskonto: '8400' }, 'Artikel Workshop');
+  const buch = await senden('POST', '/api/artikel', { name: 'Fachbuch Buchführung', einheit: 'H87', preisCent: 2_490, preisBrutto: true, steuersatz: 7, erloeskonto: '8300' }, 'Artikel Fachbuch');
+
+  const festschreiben = async (kundeId: number, rechnungsdatum: string, leistungVon: string, leistungBis: string, preisart: 'netto' | 'brutto', betreff: string, positionen: object[]) => {
+    const entwurf = await senden('POST', '/api/rechnungen', { kundeId, betreff, rechnungsdatum, leistungVon, leistungBis, preisart, positionen }, `Entwurf ${betreff}`);
+    return (await senden('POST', `/api/rechnungen/${entwurf.id}/festschreiben`, {}, `Festschreiben ${betreff}`));
+  };
+  // Überfällig (fällig am 04.05.2026) mit Mahnung Stufe 1 zum Demo-Stichtag
+  const mahnbar = await festschreiben(privat.id, '2026-04-20', '2026-04-20', '2026-04-20', 'brutto', 'Fachbücher und Beratung', [
+    { artikelId: buch.id, text: 'Fachbuch Buchführung', mengeMilli: 2_000, einheit: 'H87', preisCent: 2_490, steuersatz: 7, erloeskonto: '8300' },
+    { artikelId: null, text: 'Beratung', mengeMilli: 2_000, einheit: 'HUR', preisCent: 11_305, steuersatz: 19, erloeskonto: '8400' },
+  ]);
+  // Bezahlt am 19.05.2026
+  const bezahlt = await festschreiben(firma.id, '2026-05-04', '2026-04-27', '2026-04-28', 'netto', 'Workshop und Beratung April', [
+    { artikelId: workshop.id, text: 'Workshop (ganzer Tag)', mengeMilli: 2_000, einheit: 'DAY', preisCent: 120_000, steuersatz: 19, erloeskonto: '8400' },
+    { artikelId: beratung.id, text: 'Beratung', mengeMilli: 8_000, einheit: 'HUR', preisCent: 9_500, steuersatz: 19, erloeskonto: '8400' },
+  ]);
+  // Offen, fällig erst am 06.07.2026
+  await festschreiben(firma.id, '2026-06-22', '2026-06-01', '2026-06-19', 'netto', 'Beratung Juni', [
+    { artikelId: beratung.id, text: 'Beratung', mengeMilli: 20_000, einheit: 'HUR', preisCent: 9_500, steuersatz: 19, erloeskonto: '8400' },
+  ]);
+
+  const detail = ok(await app.inject({ method: 'GET', url: `/api/rechnungen/${bezahlt.id}` }), 'Rechnung lesen') as { bruttoCent: number };
+  const bezahltDetail = ok(await app.inject({ method: 'POST', url: `/api/rechnungen/${bezahlt.id}/zahlungen`, payload: { art: 'erfassen', finanzkonto: '1200', datum: '2026-05-19', betragCent: detail.bruttoCent } }), 'Zahlung') as { zuordnungen: { buchungId: number }[] };
+  await belegAnhaengen(bezahltDetail.zuordnungen[0]!.buchungId, 'kontoauszug-2026-05.pdf', 'Muster Bank: Kontoauszug Mai 2026, Zahlungseingang Beispiel Software AG');
+  const vorschlag = ok(await app.inject({ method: 'GET', url: `/api/rechnungen/${mahnbar.id}/mahnungen/vorschlag` }), 'Mahnvorschlag') as { datum: string; frist: string; text: string };
+  await senden('POST', `/api/rechnungen/${mahnbar.id}/mahnungen`, { datum: vorschlag.datum, frist: vorschlag.frist, text: vorschlag.text }, 'Mahnung');
+  return 4;
+}
+
+/**
  * Füllt eine frische Datenbank über die REST-Routen, wie die Oberfläche es täte: Muster GmbH (Bayern),
  * 2024 und 2025 mit vollständigem Abschluss, 2026 offen bis Ende Juni.
  */
@@ -101,6 +143,7 @@ export async function erzeugeDemo(app: FastifyInstance, db: Db): Promise<{ buchu
   await belegAnhaengen(ihk.id, 'ihk-2026.pdf', 'IHK Beitragsbescheid 2026, 180,00 EUR');
   for (const d of quartale(2026, 2)) await buche(kontofuehrung(d));
   for (const d of monate(2026, 6)) await buche(cloudAbo(d));
+  anzahl += await erzeugeRechnungen(app, belegAnhaengen);
   schreibeKlaerung(db, { quelle: 'bankimport', quelleReferenz: 'Demo', datum: '2026-05-20', betragCent: 4_990, text: 'Kartenzahlung ohne Beleg', hinweis: 'Beleg anfordern und zuordnen' });
   ok(await app.inject({
     method: 'POST', url: '/api/bankimport/profile',

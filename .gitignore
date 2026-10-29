@@ -20,3 +20,6 @@ docs/ui-overhaul/
 /*.xls
 /*.xlsx
 /*.pdf
+# Validator-Programme und Kundenrechnungen (lokal, nie veröffentlichen)
+tools/
+invoice/
