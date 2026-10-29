@@ -127,4 +127,22 @@ describe('Seite Belegeingang', () => {
     await start.nachBuchen({ id: 12 });
     expect(f.mock.calls.some(([u]) => u === '/api/belegeingang/2/zuordnen')).toBe(true);
   });
+
+  it('Ablegen auf eine Buchung ohne Beleg beendet die Hervorhebung der Seite', async () => {
+    const f = stubEingang();
+    const basis = f.getMockImplementation()!;
+    f.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/geschaeftsjahre/2026/abschluss')) return json({ pruefungen: [{ code: 'BELEG_FEHLT', grad: 'hinweis', text: 'Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg', buchungId: 4 }] });
+      if (url.startsWith('/api/belegeingang?buchungId=4')) return json({ belege: [], hingSchon: false }, 201);
+      return basis(url, init);
+    });
+    const { container } = render(huelle(<Belegeingang />, { pfad: '/belegeingang' }));
+    const zeile = (await screen.findByLabelText('Beleg für Buchung 2026-03-004 „Hosting“ über 200,00 € hat keinen Beleg')).closest('li')!;
+    const seite = container.querySelector('section.belegeingang')!;
+    fireEvent.dragOver(zeile);
+    expect(seite.classList.contains('ziehen')).toBe(false);
+    fireEvent.drop(zeile, { dataTransfer: { files: [new File(['%PDF-'], 'h.pdf')] } });
+    await waitFor(() => expect(f.mock.calls.some(([u]) => u === '/api/belegeingang?buchungId=4')).toBe(true));
+    expect(seite.classList.contains('ziehen')).toBe(false);
+  });
 });

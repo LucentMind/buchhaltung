@@ -32,10 +32,10 @@ export function OhneBelegKarte() {
   return (
     <section className="karte" aria-labelledby="ohne-beleg">
       <div className="karte-kopf"><h2 id="ohne-beleg">Buchungen ohne Beleg {jahr}</h2></div>
-      {ohne.length === 0 ? <p className="leise">Alle Buchungen über 150 € haben einen Beleg.</p> : (
+      {!data ? <p className="leise">Lade …</p> : ohne.length === 0 ? <p className="leise">Alle Buchungen über 150 € haben einen Beleg.</p> : (
         <ul className="ohne-beleg">
           {ohne.map((p) => (
-            <li key={p.buchungId} onDragOver={(e) => e.preventDefault()} onDrop={ablegen(p.buchungId!)}>
+            <li key={p.buchungId} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={ablegen(p.buchungId!)}>
               <span>{p.text}</span>
               <label className="knopf sekundaer">Datei<input className="unsichtbar" type="file" accept=".pdf,.png,.jpg,.jpeg" aria-label={`Beleg für ${p.text}`} onChange={(e) => {
                 const datei = e.target.files?.[0];
