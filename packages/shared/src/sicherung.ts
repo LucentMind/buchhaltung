@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Anlass einer Sicherung; steht im Manifest und im Status. */
-export const SICHERUNG_ANLAESSE = ['manuell', 'herunterfahren', 'jahresabschluss', 'excel_import', 'bankimport', 'vor_wiederherstellung', 'vor_import_ersetzen'] as const;
+export const SICHERUNG_ANLAESSE = ['manuell', 'herunterfahren', 'jahresabschluss', 'excel_import', 'bankimport', 'vor_wiederherstellung', 'vor_import_ersetzen', 'rechnung'] as const;
 export type SicherungAnlass = (typeof SICHERUNG_ANLAESSE)[number];
 
 /** Befunde der Integritätsprüfung; `BELEGDATEI_*` statt `BELEG_*`, damit sie nicht mit der Plausibilitätsprüfung „Buchung ohne Beleg“ verwechselt werden. */

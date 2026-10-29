@@ -147,6 +147,9 @@ export class Belege {
     const status = this.jahre.pruefeSchreibzugriff(gj.jahr).status;
     const vorher = this.liste(buchungId);
     if (!vorher.some((b) => b.sha256 === sha256)) throw new NichtGefundenFehler(`Beleg ${sha256}`);
+    if (this.db.prepare('SELECT 1 FROM rechnung WHERE buchung_id = ? AND (datei_sha256 = ? OR sichtkopie_sha256 = ?)').get(buchungId, sha256, sha256)) {
+      throw new AppFehler('RECHNUNGSDATEI', 'Die Datei gehört zu einer festgeschriebenen Rechnung und bleibt an der Buchung', 409);
+    }
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM beleg WHERE buchung_id = ? AND sha256 = ?').run(buchungId, sha256);
       if (status !== 'offen' || begruendung) {
@@ -176,7 +179,7 @@ export class Belege {
     const benutzt = new Set((this.db.prepare('SELECT sha256 FROM beleg UNION SELECT sha256 FROM beleg_eingang').all() as { sha256: string }[]).map((r) => r.sha256));
     let n = 0;
     for (const datei of readdirSync(pfad)) {
-      const m = /^([0-9a-f]{64})\.(pdf|png|jpg)$/.exec(datei);
+      const m = /^([0-9a-f]{64})\.(pdf|png|jpg|xml)$/.exec(datei);
       if (m && !benutzt.has(m[1]!)) {
         rmSync(join(pfad, datei), { force: true });
         n++;

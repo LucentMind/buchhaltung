@@ -77,6 +77,18 @@ export const rechnungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (ap
     return reply.header('content-type', 'application/pdf').header('content-disposition', 'inline; filename="vorschau.pdf"').send(pdf);
   });
   app.post('/rechnungen/:id/berechnen', async (req) => dienste.rechnungen.berechne(IdParam.parse(req.params).id));
+  app.post('/rechnungen/:id/festschreiben', { config: { sicherungAnlass: 'rechnung' } }, async (req) => dienste.rechnungen.festschreiben(IdParam.parse(req.params).id));
+
+  for (const rolle of ['datei', 'sichtkopie'] as const) {
+    app.get(`/rechnungen/:id/${rolle}`, async (req, reply) => {
+      const d = dienste.rechnungen.datei(IdParam.parse(req.params).id, rolle === 'datei' ? 'rechnung' : 'sichtkopie');
+      return reply
+        .header('content-type', d.mime === 'application/xml' ? 'application/xml; charset=utf-8' : d.mime)
+        .header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.dateiname)}`)
+        .header('x-content-type-options', 'nosniff')
+        .send(d.daten);
+    });
+  }
 
   done();
 };

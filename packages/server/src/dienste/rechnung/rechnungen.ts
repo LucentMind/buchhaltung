@@ -1,6 +1,9 @@
-import { berechneRechnung, ersetzePlatzhalter, formatEuro, pruefePflichtangaben, RechnungEntwurfSchema, type PositionEingabe, type RechnungBerechnung, type RechnungDetail, type RechnungEntwurf, type RechnungKopf, type Rechnungsdaten } from '@buchhaltung/shared';
+import { berechneRechnung, ersetzePlatzhalter, formatEuro, jahrVon, pruefePflichtangaben, RechnungEntwurfSchema, type BelegMime, type PositionEingabe, type RechnungBerechnung, type RechnungDetail, type RechnungEntwurf, type RechnungKopf, type Rechnungsdaten } from '@buchhaltung/shared';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Db } from '../../db/connect';
-import { NichtGefundenFehler, ValidierungsFehler } from '../../fehler';
+import { AppFehler, KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../../fehler';
+import { erzeugeCii } from '../../export/cii';
 import { datumDe } from '../../export/csv';
 import { rechnungPdf } from '../../export/rechnungPdf';
 import type { Belege } from '../belege';
@@ -8,9 +11,10 @@ import type { Buchungen } from '../buchungen';
 import type { Geschaeftsjahre } from '../geschaeftsjahre';
 import { leseStammdaten } from '../stammdaten';
 import { pruefeErloeskonto } from './artikel';
-import { leseLogo, leseRechnungEinstellung, vorschauNummer } from './einstellung';
+import { forderungsZeilen } from './buchungszeilen';
+import { leseLogo, leseRechnungEinstellung, vergebeNummer, vorschauNummer } from './einstellung';
 import { leseKunde } from './kunden';
-import { detail, holeRow, liste, posEingabe, type PosRow, type RechnungFilter } from './lesen';
+import { detail, holeRow, liste, posEingabe, type PosRow, type RechnungFilter, type RechnungRow } from './lesen';
 
 export interface RechnungenOptionen {
   db: Db;
@@ -118,6 +122,79 @@ export class Rechnungen {
     const row = holeRow(this.db, id);
     if (row.status !== 'entwurf') throw new ValidierungsFehler('Vorschau nur für Entwürfe; festgeschriebene Rechnungen herunterladen');
     return rechnungPdf(this.daten(id, 'ENTWURF'), { erstellt: new Date(this.o.jetzt()), entwurf: true, logo: leseLogo(this.db) });
+  }
+
+  private warteschlange: Promise<unknown> = Promise.resolve();
+
+  /** Serialisiert: Nummer, Dateien und Buchung entstehen ohne Lücke und ohne doppelte Nummer. */
+  festschreiben(id: number): Promise<RechnungDetail> {
+    const lauf = this.warteschlange.then(() => this.festschreibenIntern(id));
+    this.warteschlange = lauf.catch(() => undefined);
+    return lauf;
+  }
+
+  protected async festschreibenIntern(id: number): Promise<RechnungDetail> {
+    const row = holeRow(this.db, id);
+    if (row.status !== 'entwurf') throw new ValidierungsFehler('Die Rechnung ist bereits festgeschrieben');
+    const b = this.berechne(id);
+    if (b.befunde.length > 0) throw new ValidierungsFehler('Pflichtangaben fehlen', { befunde: b.befunde });
+    const jahr = jahrVon(row.rechnungsdatum);
+    this.o.jahre.pruefeSchreibzugriff(jahr);
+    const nummer = b.naechsteNummer;
+    const daten = this.daten(id, nummer);
+    const dateien = await this.erzeugeDateien(daten);
+    const abgelegt = dateien.map((d) => ({ ...this.o.belege.ablegen(d.daten), groesseBytes: d.daten.length, dateiname: d.name, rolle: d.rolle }));
+    try {
+      this.db.transaction(() => {
+        if (vorschauNummer(this.db, 'rechnung', jahr) !== nummer) throw new KonfliktFehler('Die Nummer wurde inzwischen vergeben; bitte erneut festschreiben');
+        vergebeNummer(this.db, 'rechnung', jahr);
+        const buchung = this.o.buchungen.erstellen({
+          art: 'manuell', datum: row.rechnungsdatum, belegnummer: nummer, text: `${daten.kunde.name} · ${nummer}`.slice(0, 200),
+          zeilen: forderungsZeilen({ positionen: daten.positionen, steuer: daten.steuer, bruttoCent: daten.bruttoCent, versteuerung: daten.versteuerung, gegen: row.art !== 'rechnung' }),
+        });
+        for (const a of abgelegt) this.o.belege.verknuepfen(buchung.id, a);
+        this.db
+          .prepare(`UPDATE rechnung SET nummer = ?, status = 'festgeschrieben', faellig_am = ?, versteuerung = ?, daten_json = ?, buchung_id = ?, datei_sha256 = ?, sichtkopie_sha256 = ?,
+                    fusstext = ?, zahlungstext = ?, festgeschrieben_am = ?, geaendert_am = ? WHERE id = ?`)
+          .run(nummer, daten.faelligAm, daten.versteuerung, JSON.stringify(daten), buchung.id, abgelegt.find((a) => a.rolle === 'rechnung')!.sha256,
+            abgelegt.find((a) => a.rolle === 'sichtkopie')?.sha256 ?? null, daten.fusstext, daten.zahlungstext, new Date(this.o.jetzt()).toISOString(), new Date(this.o.jetzt()).toISOString(), id);
+        this.nachFestschreiben(holeRow(this.db, id));
+      })();
+    } catch (e) {
+      this.o.belege.verwaisteLoeschen();
+      throw e;
+    }
+    return this.hole(id);
+  }
+
+  /** Wird in der Transaktion nach dem Festschreiben aufgerufen; Korrektur und Storno verrechnen hier (Task 12). */
+  protected nachFestschreiben(_row: RechnungRow): void {}
+
+  protected async erzeugeDateien(d: Rechnungsdaten): Promise<{ daten: Buffer; name: string; rolle: 'rechnung' | 'sichtkopie' }[]> {
+    const erstellt = new Date(this.o.jetzt());
+    const logo = leseLogo(this.db);
+    const titel = d.art === 'rechnung' ? 'Rechnung' : d.art === 'korrektur' ? 'Rechnungskorrektur' : 'Stornorechnung';
+    const basis = `${titel}_${d.nummer}_${d.kunde.name.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '')}_${d.rechnungsdatum}`;
+    if (d.format === 'xrechnung') {
+      return [
+        { daten: Buffer.from(erzeugeCii(d), 'utf8'), name: `${basis}.xml`, rolle: 'rechnung' },
+        { daten: await rechnungPdf(d, { erstellt, logo, sichtkopie: true }), name: `${basis}_Sichtkopie.pdf`, rolle: 'sichtkopie' },
+      ];
+    }
+    const xml = d.format === 'zugferd' ? erzeugeCii(d) : null;
+    return [{ daten: await rechnungPdf(d, { erstellt, logo, xml }), name: `${basis}.pdf`, rolle: 'rechnung' }];
+  }
+
+  datei(id: number, rolle: 'rechnung' | 'sichtkopie'): { daten: Buffer; mime: BelegMime; dateiname: string } {
+    const row = holeRow(this.db, id);
+    const sha = rolle === 'rechnung' ? row.datei_sha256 : row.sichtkopie_sha256;
+    if (!sha) throw new NichtGefundenFehler(rolle === 'rechnung' ? 'Rechnungsdatei' : 'Sichtkopie');
+    const d = this.o.belege.datei(sha);
+    const daten = readFileSync(d.pfad);
+    if (createHash('sha256').update(daten).digest('hex') !== sha) {
+      throw new AppFehler('BELEG_HASH', 'Die gespeicherte Rechnungsdatei wurde verändert und wird nicht ausgeliefert; Datensicherung einspielen', 409);
+    }
+    return { daten, mime: d.mime, dateiname: d.dateiname };
   }
 
   protected pruefeIstEntwurf(id: number): void {
