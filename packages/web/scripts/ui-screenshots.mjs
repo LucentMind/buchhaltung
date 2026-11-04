@@ -1,7 +1,7 @@
 // Ganzseitige Screenshots aller Seiten. Aufruf: pnpm ui:screenshots -- http://localhost:5174 <ausgabeordner> [jahr]
 // Browser über BROWSER (Pfad), sonst Edge oder Chrome an den Standardorten unter Windows.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -20,7 +20,8 @@ const SEITEN = [
 ];
 const BREITEN = [1440, 1100, 390];
 
-const prozess = spawn(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=9333', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'ui-shots-'))}`, 'about:blank'], { stdio: 'ignore' });
+const profil = mkdtempSync(join(tmpdir(), 'ui-shots-'));
+const prozess = spawn(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=9333', `--user-data-dir=${profil}`, 'about:blank'], { stdio: 'ignore' });
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 try {
@@ -60,5 +61,13 @@ try {
   }
 } finally {
   ws?.close();
+  const beendet = new Promise((r) => prozess.once('exit', r));
   prozess.kill();
+  await Promise.race([beendet, warte(5000)]);
+  // Das Browserprofil belegt je Lauf rund 90 MB; Kindprozesse halten es nach dem Beenden noch kurz offen.
+  try {
+    rmSync(profil, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (fehler) {
+    console.warn(`Browserprofil ${profil} nicht entfernt: ${fehler.message}`);
+  }
 }
