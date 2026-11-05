@@ -1,9 +1,11 @@
 import { SCHRITT_NAMEN, parseBetrag, type RueckstellungEingabe } from '@buchhaltung/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import type { SchrittInfo, SchrittName, SteuerHerleitung } from '../api/hooks';
 import { datumDe } from './anzeige';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { Chip, StatusText } from './ui/Chip';
+import { Feld, useFeldPruefung } from './ui/Feld';
+import { betragFehler } from './ui/pruefHelfer';
 
 const STATUS_CHIP: Record<SchrittInfo['status'], { text: string; ton: 'ok' | 'neutral' | 'warnung' }> = {
   aktuell: { text: 'erledigt', ton: 'ok' },
@@ -42,8 +44,15 @@ export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRuecks
     setR({ kst: euro(basis.kstCent), solz: euro(basis.solzCent), gewst: euro(basis.gewstCent) });
   }, [basis.kstCent, basis.solzCent, basis.gewstCent]);
 
-  const ueberschreiben = () => {
+  const p = useFeldPruefung({
+    kst: betragFehler(r.kst, { pflicht: false, min: 'null' }),
+    solz: betragFehler(r.solz, { pflicht: false, min: 'null' }),
+    gewst: betragFehler(r.gewst, { pflicht: false, min: 'null' }),
+  });
+
+  const ueberschreiben = (ev: MouseEvent<HTMLButtonElement>) => {
     setFehler(null);
+    if (!p.freigeben(ev.currentTarget.closest('.rueckstellung')!)) return;
     try {
       onRueckstellung({ kstCent: parseBetrag(r.kst || '0'), solzCent: parseBetrag(r.solz || '0'), gewstCent: parseBetrag(r.gewst || '0') });
     } catch (e) {
@@ -87,9 +96,11 @@ export function SchrittListe({ schritte, steuern, laeuft, onAusfuehren, onRuecks
             {s.buchungen.length > 0 && <p className="leise">Gebucht: {s.buchungen.map((b) => `${b.belegnummer} (${datumDe(b.datum)})`).join(', ')}</p>}
             {s.schritt === 'rueckstellung' && steuern.gueltig && (
               <div className="rueckstellung">
-                <label>KSt<input value={r.kst} inputMode="decimal" onChange={(e) => setR({ ...r, kst: e.target.value })} /></label>
-                <label>SolZ<input value={r.solz} inputMode="decimal" onChange={(e) => setR({ ...r, solz: e.target.value })} /></label>
-                <label>GewSt<input value={r.gewst} inputMode="decimal" onChange={(e) => setR({ ...r, gewst: e.target.value })} /></label>
+                <div className="rueckstellung-felder">
+                  <Feld pruefung={p} name="kst" label="KSt"><input {...p.eingabe('kst')} value={r.kst} inputMode="decimal" onChange={(e) => setR({ ...r, kst: e.target.value })} /></Feld>
+                  <Feld pruefung={p} name="solz" label="SolZ"><input {...p.eingabe('solz')} value={r.solz} inputMode="decimal" onChange={(e) => setR({ ...r, solz: e.target.value })} /></Feld>
+                  <Feld pruefung={p} name="gewst" label="GewSt"><input {...p.eingabe('gewst')} value={r.gewst} inputMode="decimal" onChange={(e) => setR({ ...r, gewst: e.target.value })} /></Feld>
+                </div>
                 <span className="leise">Jahressteuern; gebuchte Vorauszahlungen werden abgezogen.</span>
                 <button type="button" className="sekundaer" disabled={laeuft} onClick={ueberschreiben}>Beträge überschreiben</button>
                 {steuern.ueberschrieben && onRueckstellungZuruecksetzen && (

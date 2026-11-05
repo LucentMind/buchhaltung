@@ -39,14 +39,64 @@ describe('Seite Kunden & Artikel', () => {
 
   it('zeigt Fehler des Servers und lässt das Formular offen', async () => {
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return new Response(JSON.stringify({ fehler: { code: 'VALIDIERUNG', nachricht: 'Name fehlt' } }), { status: 400 });
+      if (init?.method === 'POST') return new Response(JSON.stringify({ fehler: { code: 'KONFLIKT', nachricht: 'Kundennummer ist schon vergeben' } }), { status: 409 });
       return new Response('[]', { status: 200 });
     }));
     render(huelle(<KundenArtikel />, { pfad: '/kunden-artikel' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Neuer Kunde' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Kundenfirma GmbH' } });
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Name fehlt');
+    expect((await screen.findByRole('alert')).textContent).toBe('Kundennummer ist schon vergeben');
     expect(screen.getByLabelText('Name')).toBeTruthy();
+  });
+
+  it('nennt ungültige Kundendaten direkt am Feld und speichert nicht', async () => {
+    const f = stubApi({ '/kunden': [], '/artikel': [] });
+    render(huelle(<KundenArtikel />, { pfad: '/kunden-artikel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neuer Kunde' }));
+    fireEvent.change(screen.getByLabelText('PLZ'), { target: { value: '123' } });
+    fireEvent.blur(screen.getByLabelText('PLZ'));
+    expect(screen.getByText('Postleitzahl hat fünf Ziffern')).toBeTruthy();
+    expect(screen.queryByText('Name fehlt')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(screen.getByText('Name fehlt')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    expect(aufrufe(f, '/api/kunden', 'POST')).toHaveLength(0);
+  });
+
+  it('lässt eine ungültige USt-IdNr. sichtbar, auch wenn der Kunde zur Privatperson wird', async () => {
+    const f = stubApi({ '/kunden': [{ ...KUNDE, ustId: 'FALSCH' }], '/artikel': [] });
+    render(huelle(<KundenArtikel />, { pfad: '/kunden-artikel' }));
+    fireEvent.click(await screen.findByText('Kundenfirma GmbH'));
+    fireEvent.change(await screen.findByLabelText('Art'), { target: { value: 'privat' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(screen.getByText('USt-IdNr. in der Form DE123456789')).toBeTruthy();
+    expect(screen.getByLabelText('USt-IdNr.')).toBeTruthy();
+    expect(aufrufe(f, '/api/kunden/1', 'PUT')).toHaveLength(0);
+  });
+
+  it('beginnt beim nächsten Kunden ohne alte Hinweise', async () => {
+    stubApi({ '/kunden': [], '/artikel': [] });
+    render(huelle(<KundenArtikel />, { pfad: '/kunden-artikel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neuer Kunde' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(screen.getByText('Name fehlt')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Neuer Kunde' }));
+    expect(screen.queryByText('Name fehlt')).toBeNull();
+  });
+
+  it('nennt ein ungültiges Erlöskonto direkt am Feld', async () => {
+    const f = stubApi({ '/kunden': [], '/artikel': [] });
+    render(huelle(<KundenArtikel />, { pfad: '/kunden-artikel' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Artikel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neuer Artikel' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Beratung' } });
+    fireEvent.change(screen.getByLabelText('Erlöskonto'), { target: { value: '84' } });
+    fireEvent.blur(screen.getByLabelText('Erlöskonto'));
+    expect(screen.getByText('Kontonummer muss vierstellig sein')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(aufrufe(f, '/api/artikel', 'POST')).toHaveLength(0);
   });
 
   it('legt einen Artikel mit deutsch geschriebenem Preis an', async () => {

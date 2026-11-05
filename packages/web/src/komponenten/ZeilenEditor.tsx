@@ -1,6 +1,8 @@
 import { STEUERSCHLUESSEL, formatEuro, parseBetrag, type Konto, type SteuerschluesselCode, type ZeileEingabe } from '@buchhaltung/shared';
 import { STEUER_KURZ } from './anzeige';
 import { Icon } from './shell/Icon';
+import { FeldHinweis, type FeldPruefung } from './ui/Feld';
+import { betragFehler } from './ui/pruefHelfer';
 
 export interface ZeileEntwurf {
   konto: string;
@@ -34,6 +36,19 @@ export function summen(entwuerfe: ZeileEntwurf[]): { sollCent: number; habenCent
   return { sollCent, habenCent, differenzCent: sollCent - habenCent };
 }
 
+const kontoFeld = (i: number) => `zeile.${i}.konto`;
+const betragFeldName = (i: number) => `zeile.${i}.betrag`;
+
+/** Meldungen je Zeile für die Hinweise am Feld; was die ganze Buchung betrifft (Differenz), meldet `entwurfZuZeilen`. */
+export function zeilenFehler(entwuerfe: ZeileEntwurf[]): Record<string, string | undefined> {
+  const fehler: Record<string, string | undefined> = {};
+  for (const [i, z] of entwuerfe.entries()) {
+    fehler[kontoFeld(i)] = z.konto ? undefined : 'Konto wählen';
+    fehler[betragFeldName(i)] = betragFehler(z.betrag);
+  }
+  return fehler;
+}
+
 /** Wandelt die Entwürfe in Buchungszeilen; der erste Fehler wird als Text geliefert. */
 export function entwurfZuZeilen(entwuerfe: ZeileEntwurf[]): { zeilen: ZeileEingabe[]; fehler: string | null } {
   if (entwuerfe.length < 2) return { zeilen: [], fehler: 'Mindestens zwei Zeilen' };
@@ -60,17 +75,23 @@ interface Props {
   konten: Konto[];
   zeilen: ZeileEntwurf[];
   onChange: (zeilen: ZeileEntwurf[]) => void;
+  /** Zeigt Hinweise an Konto und Betrag der Zeilen. */
+  pruefung?: FeldPruefung;
 }
 
 /** Buchungszeilen wie im T-Konto: Betrag in die Soll- oder die Haben-Spalte; der Steuerschlüssel steht klein unter dem Konto. */
-export function ZeilenEditor({ konten, zeilen, onChange }: Props) {
+export function ZeilenEditor({ konten, zeilen, onChange, pruefung }: Props) {
   const setze = (i: number, patch: Partial<ZeileEntwurf>) => onChange(zeilen.map((z, j) => (j === i ? { ...z, ...patch } : z)));
   const s = summen(zeilen);
   const betragFeld = (z: ZeileEntwurf, i: number, seite: 'soll' | 'haben') => (
-    <input
-      aria-label={`${seite === 'soll' ? 'Soll' : 'Haben'} Zeile ${i + 1}`} inputMode="decimal" placeholder={seite === 'soll' ? 'Soll' : 'Haben'}
-      value={z.seite === seite ? z.betrag : ''} onChange={(e) => setze(i, { seite, betrag: e.target.value })}
-    />
+    <>
+      <input
+        {...(pruefung && z.seite === seite ? pruefung.eingabe(betragFeldName(i)) : {})}
+        aria-label={`${seite === 'soll' ? 'Soll' : 'Haben'} Zeile ${i + 1}`} inputMode="decimal" placeholder={seite === 'soll' ? 'Soll' : 'Haben'}
+        value={z.seite === seite ? z.betrag : ''} onChange={(e) => setze(i, { seite, betrag: e.target.value })}
+      />
+      {pruefung && z.seite === seite && <FeldHinweis pruefung={pruefung} name={betragFeldName(i)} />}
+    </>
   );
   return (
     <div className="zeilen-editor voll">
@@ -83,10 +104,11 @@ export function ZeilenEditor({ konten, zeilen, onChange }: Props) {
           {zeilen.map((z, i) => (
             <tr key={i} className={z.automatisch ? 'automatisch' : undefined}>
               <td>
-                <select aria-label={`Konto Zeile ${i + 1}`} value={z.konto} onChange={(e) => setze(i, { konto: e.target.value })}>
+                <select {...pruefung?.eingabe(kontoFeld(i))} aria-label={`Konto Zeile ${i + 1}`} value={z.konto} onChange={(e) => setze(i, { konto: e.target.value })}>
                   <option value="">– Konto wählen –</option>
                   {konten.map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
                 </select>
+                {pruefung && <FeldHinweis pruefung={pruefung} name={kontoFeld(i)} />}
                 <div className="zeilen-steuer">
                   {z.automatisch ? (
                     <span className="chip">Steuer · automatisch</span>

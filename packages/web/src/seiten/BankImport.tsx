@@ -1,4 +1,4 @@
-import { STEUERSCHLUESSEL, formatEuro, parseBetrag, type BankimportProfilEingabe, type SteuerschluesselCode } from '@buchhaltung/shared';
+import { BankimportProfilEingabeSchema, STEUERSCHLUESSEL, feldFehler, formatEuro, parseBetrag, type BankimportProfilEingabe, type SteuerschluesselCode } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,6 +11,8 @@ import { Betrag } from '../komponenten/Betrag';
 import { KlaerungsListe } from '../komponenten/KlaerungsListe';
 import { Chip, StatusText } from '../komponenten/ui/Chip';
 import { Dateizone } from '../komponenten/ui/Dateizone';
+import { Feld, useFeldPruefung } from '../komponenten/ui/Feld';
+import { betragFehler, datumFehler } from '../komponenten/ui/pruefHelfer';
 import { Seitenkopf } from '../komponenten/ui/Seitenkopf';
 import { useJahr } from '../kontext/JahrKontext';
 import { useMitSperrpruefung } from '../kontext/SperrKontext';
@@ -47,6 +49,14 @@ export function BankImport() {
   const [laeuft, setLaeuft] = useState(false);
   const [manuell, setManuell] = useState({ konto: '1200', datum: `${jahr}-12-31`, saldo: '' });
   const [aktionsFilter, setAktionsFilter] = useState<ZeilenAuswahl['aktion'] | null>(null);
+  const profilPruefung = useFeldPruefung(neu ? {
+    ...feldFehler(BankimportProfilEingabeSchema, neu),
+    ...(neu.name.trim() ? {} : { name: 'Profilname fehlt' }),
+    ...(neu.spalteDatum ? {} : { spalteDatum: 'Spalte wählen' }),
+    ...(neu.spalteBetrag ? {} : { spalteBetrag: 'Spalte wählen' }),
+    ...(neu.spalteText ? {} : { spalteText: 'Spalte wählen' }),
+  } : {});
+  const saldoPruefung = useFeldPruefung({ datum: datumFehler(manuell.datum), saldo: betragFehler(manuell.saldo, { min: 'keine' }) });
 
   const melde = (e: unknown) => {
     if (e instanceof ApiFehler && (e.code === 'JAHR_GESPERRT' || e.code === 'DIALOG_OFFEN')) return;
@@ -72,9 +82,9 @@ export function BankImport() {
     }
   };
 
-  const profilSpeichern = async (ev: FormEvent) => {
+  const profilSpeichern = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
-    if (!neu) return;
+    if (!neu || !profilPruefung.freigeben(ev.currentTarget)) return;
     setFehler(null);
     try {
       const p = bearbeiteId !== null
@@ -94,6 +104,7 @@ export function BankImport() {
     const p = profile.find((x) => String(x.id) === profilId);
     if (!p) return;
     const { id, ...eingabe } = p;
+    profilPruefung.zuruecksetzen();
     setBearbeiteId(id);
     setNeu(eingabe);
   };
@@ -135,8 +146,9 @@ export function BankImport() {
     }
   };
 
-  const saldoManuell = async (ev: FormEvent) => {
+  const saldoManuell = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    if (!saldoPruefung.freigeben(ev.currentTarget)) return;
     setFehler(null);
     try {
       await api('/kontoauszug-saldo', { method: 'POST', json: { konto: manuell.konto, datum: manuell.datum, saldoCent: parseBetrag(manuell.saldo) } });
@@ -150,12 +162,12 @@ export function BankImport() {
   };
 
   const spaltenwahl = (label: string, feld: 'spalteDatum' | 'spalteBetrag' | 'spalteText' | 'spalteEmpfaenger' | 'spalteSender' | 'spalteZweck' | 'spalteSaldo', optional = false) => (
-    <label>{label}
-      <select value={neu?.[feld] ?? ''} onChange={(e) => setNeu((n) => (n ? ({ ...n, [feld]: e.target.value === '' ? (optional ? null : '') : e.target.value } as BankimportProfilEingabe) : n))} required={!optional}>
+    <Feld pruefung={profilPruefung} name={feld} label={label}>
+      <select {...profilPruefung.eingabe(feld)} value={neu?.[feld] ?? ''} onChange={(e) => setNeu((n) => (n ? ({ ...n, [feld]: e.target.value === '' ? (optional ? null : '') : e.target.value } as BankimportProfilEingabe) : n))} required={!optional}>
         <option value="">{optional ? '– keine –' : '– wählen –'}</option>
         {(erkannt?.kopfzeile ?? []).map((k) => <option key={k} value={k}>{k}</option>)}
       </select>
-    </label>
+    </Feld>
   );
 
   return (
@@ -195,14 +207,14 @@ export function BankImport() {
               {profile.map((p) => <option key={p.id} value={p.id}>{p.name} (Konto {p.finanzkonto})</option>)}
             </select>
           </label>{' '}
-          <button type="button" className="sekundaer" onClick={() => { setBearbeiteId(null); setNeu(leeresProfil(erkannt)); }}>Neues Profil</button>{' '}
+          <button type="button" className="sekundaer" onClick={() => { profilPruefung.zuruecksetzen(); setBearbeiteId(null); setNeu(leeresProfil(erkannt)); }}>Neues Profil</button>{' '}
           <button type="button" className="sekundaer" disabled={!profilId} onClick={profilBearbeiten}>Profil bearbeiten</button>{' '}
           <button type="button" disabled={!profilId || laeuft} onClick={vorschauLaden}>Vorschau laden</button>
         </div>
       )}
       {neu && erkannt && (
-        <form className="maske" onSubmit={profilSpeichern}>
-          <label>Profilname<input value={neu.name} onChange={(e) => setNeu({ ...neu, name: e.target.value })} required /></label>
+        <form className="maske" noValidate onSubmit={profilSpeichern}>
+          <Feld pruefung={profilPruefung} name="name" label="Profilname"><input {...profilPruefung.eingabe('name')} value={neu.name} onChange={(e) => setNeu({ ...neu, name: e.target.value })} required /></Feld>
           <label>Finanzkonto
             <select value={neu.finanzkonto} onChange={(e) => setNeu({ ...neu, finanzkonto: e.target.value })}>
               {konten.filter((k) => ['1000', '1200', '1360'].includes(k.nummer)).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
@@ -302,14 +314,14 @@ export function BankImport() {
       <KlaerungsListe />
       <details className="karte aufklapp-karte">
         <summary>Kontoauszugssaldo von Hand erfassen</summary>
-        <form className="maske einspaltig" onSubmit={saldoManuell}>
+        <form className="maske einspaltig" noValidate onSubmit={saldoManuell}>
           <label>Konto
             <select value={manuell.konto} onChange={(e) => setManuell({ ...manuell, konto: e.target.value })}>
               {konten.filter((k) => ['1000', '1200'].includes(k.nummer)).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
             </select>
           </label>
-          <label>Datum<input type="date" value={manuell.datum} onChange={(e) => setManuell({ ...manuell, datum: e.target.value })} required /></label>
-          <label>Saldo laut Bank<input value={manuell.saldo} inputMode="decimal" onChange={(e) => setManuell({ ...manuell, saldo: e.target.value })} required /></label>
+          <Feld pruefung={saldoPruefung} name="datum" label="Datum"><input {...saldoPruefung.eingabe('datum')} type="date" value={manuell.datum} onChange={(e) => setManuell({ ...manuell, datum: e.target.value })} required /></Feld>
+          <Feld pruefung={saldoPruefung} name="saldo" label="Saldo laut Bank"><input {...saldoPruefung.eingabe('saldo')} value={manuell.saldo} inputMode="decimal" onChange={(e) => setManuell({ ...manuell, saldo: e.target.value })} required /></Feld>
           <div className="aktionen"><button type="submit">Saldo speichern</button></div>
         </form>
         {salden.length > 0 && (

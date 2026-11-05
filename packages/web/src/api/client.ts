@@ -10,6 +10,24 @@ export class ApiFehler extends Error {
   }
 }
 
+interface FehlerAntwort { code?: string; nachricht?: string; details?: unknown }
+
+/** Der Server meldet Validierung pauschal „Eingabe ungültig“; die Einzelheiten stehen in `details`. */
+function validierungsText(fehler: FehlerAntwort | undefined): string | null {
+  if (fehler?.code !== 'VALIDIERUNG') return null;
+  const details = fehler.details as { formErrors?: string[]; fieldErrors?: Record<string, string[]> } | undefined;
+  const teile = [
+    ...(details?.formErrors ?? []),
+    ...Object.entries(details?.fieldErrors ?? {}).flatMap(([feld, meldungen]) => (meldungen[0] ? [`${feld}: ${meldungen[0]}`] : [])),
+  ];
+  return teile.length > 0 ? teile.join('; ') : null;
+}
+
+function fehlerAusAntwort(res: Response, body: unknown): ApiFehler {
+  const fehler = (body as { fehler?: FehlerAntwort } | undefined)?.fehler;
+  return new ApiFehler(res.status, fehler?.code ?? 'UNBEKANNT', validierungsText(fehler) ?? fehler?.nachricht ?? res.statusText, fehler?.details);
+}
+
 export async function api<T>(pfad: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;
   const h = new Headers(headers);
@@ -26,10 +44,7 @@ export async function api<T>(pfad: string, init: RequestInit & { json?: unknown 
   } catch {
     body = undefined;
   }
-  if (!res.ok) {
-    const fehler = (body as { fehler?: { code?: string; nachricht?: string; details?: unknown } } | undefined)?.fehler;
-    throw new ApiFehler(res.status, fehler?.code ?? 'UNBEKANNT', fehler?.nachricht ?? res.statusText, fehler?.details);
-  }
+  if (!res.ok) throw fehlerAusAntwort(res, body);
   if (body === undefined) throw new ApiFehler(res.status, 'ANTWORT', 'Antwort ist kein JSON');
   return body as T;
 }
@@ -43,10 +58,7 @@ export async function apiUpload<T>(pfad: string, formular: FormData, methode: 'P
   } catch {
     body = undefined;
   }
-  if (!res.ok) {
-    const fehler = (body as { fehler?: { code?: string; nachricht?: string; details?: unknown } } | undefined)?.fehler;
-    throw new ApiFehler(res.status, fehler?.code ?? 'UNBEKANNT', fehler?.nachricht ?? res.statusText, fehler?.details);
-  }
+  if (!res.ok) throw fehlerAusAntwort(res, body);
   if (body === undefined) throw new ApiFehler(res.status, 'ANTWORT', 'Antwort ist kein JSON');
   return body as T;
 }

@@ -1,11 +1,11 @@
 import { liesBeleg } from '@buchhaltung/agent';
-import type { SicherungAnlass } from '@buchhaltung/shared';
+import { deutscheZodMeldungen, type SicherungAnlass } from '@buchhaltung/shared';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { AgentSpeicher } from './agent/speicher';
 import { echteLaufzeit, type LaufzeitFabrik } from './agent/laufzeit';
 import { Unterhaltungen } from './agent/unterhaltungen';
@@ -82,6 +82,9 @@ export interface AppOptionen {
   /** data/eingang/ überwachen (nur im echten Start, nicht in Tests). */
   eingangUeberwachen?: boolean;
 }
+
+// Prüfungen ohne eigenen Text melden ihre Grenzen auf Deutsch; gilt für den ganzen Serverprozess.
+z.setErrorMap(deutscheZodMeldungen);
 
 export function buildApp(opt: AppOptionen): FastifyInstance {
   const app = Fastify({ logger: opt.logger ?? false });

@@ -12,4 +12,14 @@ export function pruefeIban(iban: string): boolean {
   return rest === 1;
 }
 
-export const ibanGruppiert = (iban: string): string => iban.replace(/(.{4})(?=.)/g, '$1 ');
+/** Sagt, was an einer normalisierten IBAN nicht stimmt; null, wenn sie gültig oder leer ist. */
+export function ibanFehler(iban: string): string | null {
+  if (iban === '') return null;
+  if (!/^[A-Z]{2}\d{2}/.test(iban)) return 'IBAN beginnt mit Ländercode und zwei Prüfziffern, z. B. DE89 3704 …';
+  if (!/^[A-Z0-9]+$/.test(iban)) return 'IBAN darf nur Buchstaben und Ziffern enthalten';
+  if (iban.startsWith('DE') && iban.length !== 22) return `Deutsche IBAN hat 22 Stellen, hier sind es ${iban.length}`;
+  if (iban.length < 15 || iban.length > 34) return `IBAN hat 15 bis 34 Stellen, hier sind es ${iban.length}`;
+  return pruefeIban(iban) ? null : 'Prüfziffer der IBAN stimmt nicht, bitte auf Tippfehler prüfen';
+}
+
+export const ibanGruppiert =(iban: string): string => iban.replace(/(.{4})(?=.)/g, '$1 ');

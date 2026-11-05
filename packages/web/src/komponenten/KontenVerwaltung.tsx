@@ -4,6 +4,7 @@ import { KONTOTYP_NAMEN } from './anzeige';
 import { Icon } from './shell/Icon';
 import { Skr03Uebernahme } from './Skr03Uebernahme';
 import { Chip, StatusText } from './ui/Chip';
+import { Feld, useFeldPruefung } from './ui/Feld';
 import { Schublade } from './ui/Schublade';
 
 interface Props {
@@ -28,6 +29,13 @@ export function KontenVerwaltung({ konten, onSpeichern }: Props) {
   const [schublade, setSchublade] = useState<'konto' | 'skr03' | null>(null);
   const [typFilter, setTypFilter] = useState<TypFilter>('alle');
 
+  const nummerText = f.nummer.trim();
+  const p = useFeldPruefung({
+    nummer: !/^\d{4}$/.test(nummerText) ? 'Kontonummer muss vierstellig sein' : !bearbeite && konten.some((k) => k.nummer === nummerText) ? `Konto ${nummerText} existiert bereits` : undefined,
+    name: f.name.trim() ? undefined : 'Bezeichnung fehlt',
+  });
+  const { zuruecksetzen: hinweiseZuruecksetzen } = p;
+
   const nummerAendern = (nummer: string) =>
     setF((alt) => ({ ...alt, nummer, typ: !typGewaehlt && /^\d{4}$/.test(nummer) ? kontoTypVorschlag(nummer) : alt.typ }));
 
@@ -46,6 +54,7 @@ export function KontenVerwaltung({ konten, onSpeichern }: Props) {
     setF(leer());
     setBearbeite(false);
     setTypGewaehlt(false);
+    hinweiseZuruecksetzen();
   };
   const schliessen = useCallback(() => {
     setSchublade(null);
@@ -53,16 +62,14 @@ export function KontenVerwaltung({ konten, onSpeichern }: Props) {
     setBearbeite(false);
     setTypGewaehlt(false);
     setFehler(null);
-  }, []);
+    hinweiseZuruecksetzen();
+  }, [hinweiseZuruecksetzen]);
 
-  const absenden = async (ev: FormEvent) => {
+  const absenden = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
     setFehler(null);
-    const nummer = f.nummer.trim();
-    if (!/^\d{4}$/.test(nummer)) return setFehler('Kontonummer muss vierstellig sein');
-    if (!f.name.trim()) return setFehler('Bezeichnung fehlt');
-    if (!bearbeite && konten.some((k) => k.nummer === nummer)) return setFehler(`Konto ${nummer} existiert bereits`);
-    if (await speichere(!bearbeite, { ...f, nummer, name: f.name.trim() })) schliessen();
+    if (!p.freigeben(ev.currentTarget)) return;
+    if (await speichere(!bearbeite, { ...f, nummer: nummerText, name: f.name.trim() })) schliessen();
   };
 
   const bearbeiten = (k: Konto) => {
@@ -70,6 +77,7 @@ export function KontenVerwaltung({ konten, onSpeichern }: Props) {
     setBearbeite(true);
     setTypGewaehlt(true);
     setFehler(null);
+    hinweiseZuruecksetzen();
     setSchublade('konto');
   };
 
@@ -120,9 +128,9 @@ export function KontenVerwaltung({ konten, onSpeichern }: Props) {
         </table>
       </div>
       <Schublade titel={bearbeite ? `Konto ${f.nummer} bearbeiten` : 'Neues Konto'} offen={schublade === 'konto'} onSchliessen={schliessen}>
-        <form className="maske einspaltig" onSubmit={absenden}>
-          <label>Kontonummer<input value={f.nummer} onChange={(e) => nummerAendern(e.target.value)} readOnly={bearbeite} inputMode="numeric" maxLength={4} required /></label>
-          <label>Bezeichnung<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={200} required /></label>
+        <form className="maske einspaltig" noValidate onSubmit={absenden}>
+          <Feld pruefung={p} name="nummer" label="Kontonummer"><input {...p.eingabe('nummer')} value={f.nummer} onChange={(e) => nummerAendern(e.target.value)} readOnly={bearbeite} inputMode="numeric" maxLength={4} required /></Feld>
+          <Feld pruefung={p} name="name" label="Bezeichnung"><input {...p.eingabe('name')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={200} required /></Feld>
           <label>Kontotyp
             <select value={f.typ} onChange={(e) => { setTypGewaehlt(true); setF({ ...f, typ: e.target.value as KontoTyp }); }}>
               {Object.entries(KONTOTYP_NAMEN).map(([typ, name]) => <option key={typ} value={typ}>{name}</option>)}

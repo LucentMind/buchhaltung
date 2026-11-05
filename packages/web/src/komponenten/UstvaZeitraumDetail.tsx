@@ -8,6 +8,8 @@ import { datumDe, heuteIso } from './anzeige';
 import { vorbelegungsUrl } from './buchungHelfer';
 import { KopierWert } from './KopierWert';
 import { Chip, StatusText } from './ui/Chip';
+import { Feld, useFeldPruefung } from './ui/Feld';
+import { datumFehler } from './ui/pruefHelfer';
 import { USTVA_STATUS, zahlungVorbelegung } from './ustvaHelfer';
 
 const AKTION = { eintragen: 'eintragen', pruefen: 'vergleichen', info: 'nicht in ELSTER' } as const;
@@ -21,6 +23,7 @@ export function UstvaZeitraumDetail({ jahr, zeitraum }: { jahr: number; zeitraum
   const [datum, setDatum] = useState(heuteIso());
   const [notiz, setNotiz] = useState('');
   const [fehler, setFehler] = useState<string | null>(null);
+  const p = useFeldPruefung({ datum: datumFehler(datum) ?? (datum > heuteIso() ? 'Das Datum liegt in der Zukunft' : undefined) });
   const neuLaden = () => Promise.all(NEU_LADEN.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 
   if (isLoading) return <p>Lade …</p>;
@@ -38,8 +41,9 @@ export function UstvaZeitraumDetail({ jahr, zeitraum }: { jahr: number; zeitraum
       setFehler(e instanceof Error ? e.message : 'Aktion fehlgeschlagen');
     }
   };
-  const festhalten = (ev: FormEvent) => {
+  const festhalten = (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    if (!p.freigeben(ev.currentTarget)) return;
     if (letzte && !window.confirm(`Berichtigte Voranmeldung (Kz 10) übermittelt? Gespeichert wird Version ${letzte.version + 1}.`)) return;
     void ausfuehren(async () => {
       await api(`/ustva/${jahr}/${zeitraum}/abgaben`, { method: 'POST', json: { uebermitteltAm: datum, notiz } });
@@ -105,12 +109,12 @@ export function UstvaZeitraumDetail({ jahr, zeitraum }: { jahr: number; zeitraum
         {!markieren && <button type="button" disabled={d.status === 'laufend'} onClick={() => setMarkieren(true)}>{letzte ? 'Berichtigung übermittelt' : 'Als übermittelt markieren'}</button>}
       </div>
       {markieren && (
-        <form className="maske ustva-markieren" aria-label="Übermittlung festhalten" onSubmit={festhalten}>
+        <form className="maske ustva-markieren" aria-label="Übermittlung festhalten" noValidate onSubmit={festhalten}>
           <div className="maske-felder">
-            <label className="sp-2">Übermittelt am<input type="date" value={datum} max={heuteIso()} onChange={(e) => setDatum(e.target.value)} /></label>
+            <Feld pruefung={p} name="datum" label="Übermittelt am" className="sp-2"><input {...p.eingabe('datum')} type="date" value={datum} max={heuteIso()} onChange={(e) => setDatum(e.target.value)} /></Feld>
             <label className="sp-4">Notiz<input value={notiz} maxLength={200} placeholder="z. B. Transferticket" onChange={(e) => setNotiz(e.target.value)} /></label>
           </div>
-          <div className="aktionen"><button type="button" className="sekundaer" onClick={() => setMarkieren(false)}>Abbrechen</button><button type="submit">Festhalten</button></div>
+          <div className="aktionen"><button type="button" className="sekundaer" onClick={() => { setMarkieren(false); p.zuruecksetzen(); }}>Abbrechen</button><button type="submit">Festhalten</button></div>
         </form>
       )}
       {fehler && <StatusText ton="fehler">{fehler}</StatusText>}

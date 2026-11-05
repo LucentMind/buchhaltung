@@ -1,5 +1,6 @@
-import { formatEuro, rundeCent, type AltpostenEingabe, type Kunde } from '@buchhaltung/shared';
+import { AltpostenEingabeSchema, feldFehler, formatEuro, rundeCent, type AltpostenEingabe, type Kunde } from '@buchhaltung/shared';
 import { useState } from 'react';
+import { Feld, useFeldPruefung } from '../ui/Feld';
 import { BestaetigenDialog } from './BestaetigenDialog';
 import { preisAnzeige, preisLesen } from './rechnungHelfer';
 import { ZahlFeld } from './ZahlFeld';
@@ -8,6 +9,21 @@ import { ZahlFeld } from './ZahlFeld';
 interface Satzzeile { satz: 19 | 7; nettoCent: number; steuerCent: number | null; erloeskonto: string }
 
 const steuerVon = (z: Satzzeile): number => z.steuerCent ?? rundeCent((z.nettoCent * z.satz) / 100);
+const satzFeld = (satz: number, feld: string) => `satz${satz}.${feld}`;
+
+/** Das Schema sieht nur gefüllte Sätze; die Meldungen gehören aber an die Zeile des jeweiligen Steuersatzes. */
+function altpostenFehler(eingabe: AltpostenEingabe, saetze: Satzzeile[], gefuellt: Satzzeile[]): Record<string, string> {
+  const fehler: Record<string, string> = {};
+  for (const [pfad, text] of Object.entries(feldFehler(AltpostenEingabeSchema, eingabe))) {
+    const satz = /^saetze\.(\d+)\.(.+)$/.exec(pfad);
+    if (satz) fehler[satzFeld(gefuellt[Number(satz[1])]!.satz, satz[2]!)] = text;
+    else if (pfad !== 'saetze') fehler[pfad] = text;
+  }
+  const unlesbar = saetze.filter((s) => Number.isNaN(s.nettoCent));
+  for (const s of unlesbar) fehler[satzFeld(s.satz, 'nettoCent')] = 'Bitte eine Zahl eingeben';
+  if (gefuellt.length === 0 && unlesbar.length === 0) fehler[satzFeld(saetze[0]!.satz, 'nettoCent')] = 'Netto-Betrag fehlt';
+  return fehler;
+}
 
 interface Props {
   kunden: Kunde[];
@@ -31,6 +47,7 @@ export function AltpostenFormular({ kunden, onSpeichern, onAbbrechen }: Props) {
     leistungBis: k.leistungBis || null,
     saetze: gefuellt.map((s) => ({ satz: s.satz, nettoCent: s.nettoCent, steuerCent: steuerVon(s), erloeskonto: s.erloeskonto, befreiungsgrund: '' })),
   });
+  const p = useFeldPruefung(altpostenFehler(eingabe(), saetze, gefuellt));
   const speichern = async () => {
     setFrage(false);
     setLaeuft(true);
@@ -42,27 +59,27 @@ export function AltpostenFormular({ kunden, onSpeichern, onAbbrechen }: Props) {
       setLaeuft(false);
     }
   };
-  const absenden = () => {
+  const absenden = (form: HTMLFormElement) => {
     setFehler(null);
-    if (gefuellt.length === 0) { setFehler('Netto-Betrag fehlt'); return; }
+    if (!p.freigeben(form)) return;
     if (k.buchen) setFrage(true);
     else void speichern();
   };
-  const datum = (label: string, feld: 'rechnungsdatum' | 'leistungVon' | 'leistungBis' | 'faelligAm') => <label>{label}<input type="date" value={k[feld]} onChange={(e) => setK({ ...k, [feld]: e.target.value })} /></label>;
+  const datum = (label: string, feld: 'rechnungsdatum' | 'leistungVon' | 'leistungBis' | 'faelligAm') => <Feld pruefung={p} name={feld} label={label}><input {...p.eingabe(feld)} type="date" value={k[feld]} onChange={(e) => setK({ ...k, [feld]: e.target.value })} /></Feld>;
 
   return (
     <>
-      <form className="maske einspaltig" onSubmit={(e) => { e.preventDefault(); absenden(); }}>
+      <form className="maske einspaltig" noValidate onSubmit={(e) => { e.preventDefault(); absenden(e.currentTarget); }}>
         <label>Kunde<select value={k.kundeId} onChange={(e) => setK({ ...k, kundeId: Number(e.target.value) })}>{kunden.map((x) => <option key={x.id} value={x.id}>{x.nummer} · {x.name}</option>)}</select></label>
-        <label>Rechnungsnummer<input value={k.nummer} onChange={(e) => setK({ ...k, nummer: e.target.value })} /></label>
+        <Feld pruefung={p} name="nummer" label="Rechnungsnummer"><input {...p.eingabe('nummer')} value={k.nummer} onChange={(e) => setK({ ...k, nummer: e.target.value })} /></Feld>
         {datum('Rechnungsdatum', 'rechnungsdatum')}{datum('Leistung von', 'leistungVon')}{datum('Leistung bis', 'leistungBis')}{datum('Fällig am', 'faelligAm')}
-        <label>Betreff<input value={k.betreff} onChange={(e) => setK({ ...k, betreff: e.target.value })} /></label>
+        <Feld pruefung={p} name="betreff" label="Betreff"><input {...p.eingabe('betreff')} value={k.betreff} onChange={(e) => setK({ ...k, betreff: e.target.value })} /></Feld>
         {saetze.map((s, i) => (
           <fieldset key={s.satz}>
             <legend>{s.satz} %</legend>
-            <label>Netto<ZahlFeld label={`Netto ${s.satz} %`} wert={s.nettoCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setzeSatz(i, { nettoCent: n })} /></label>
-            <label>Steuer<ZahlFeld label={`Steuer ${s.satz} %`} wert={steuerVon(s)} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setzeSatz(i, { steuerCent: n })} /></label>
-            <label>Erlöskonto<input value={s.erloeskonto} maxLength={4} onChange={(e) => setzeSatz(i, { erloeskonto: e.target.value })} /></label>
+            <Feld pruefung={p} name={satzFeld(s.satz, 'nettoCent')} label="Netto"><ZahlFeld eingabe={p.eingabe(satzFeld(s.satz, 'nettoCent'))} label={`Netto ${s.satz} %`} wert={s.nettoCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setzeSatz(i, { nettoCent: n })} /></Feld>
+            <Feld pruefung={p} name={satzFeld(s.satz, 'steuerCent')} label="Steuer"><ZahlFeld eingabe={p.eingabe(satzFeld(s.satz, 'steuerCent'))} label={`Steuer ${s.satz} %`} wert={steuerVon(s)} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setzeSatz(i, { steuerCent: n })} /></Feld>
+            <Feld pruefung={p} name={satzFeld(s.satz, 'erloeskonto')} label="Erlöskonto"><input {...p.eingabe(satzFeld(s.satz, 'erloeskonto'))} value={s.erloeskonto} maxLength={4} onChange={(e) => setzeSatz(i, { erloeskonto: e.target.value })} /></Feld>
           </fieldset>
         ))}
         {saetze.length === 1 && <div className="aktionen"><button type="button" className="sekundaer" onClick={() => setSaetze([...saetze, { satz: 7, nettoCent: 0, steuerCent: null, erloeskonto: '8300' }])}>7 %-Anteil hinzufügen</button></div>}

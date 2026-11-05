@@ -6,8 +6,9 @@ import { BUNDESLAENDER, BUNDESLAND_NAMEN, pruefeSteuernummer, steuernummerForm }
 export const KontoNummerSchema = z.string().regex(/^\d{4}$/, 'Kontonummer muss vierstellig sein');
 export const IsoDatumSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT')
-  .refine(istGueltigesIsoDatum, 'Ungültiges Datum');
+  .min(1, 'Datum fehlt')
+  .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Datum im Format JJJJ-MM-TT')
+  .refine((s) => s === '' || istGueltigesIsoDatum(s), 'Ungültiges Datum');
 export const CentSchema = z.number().int('Beträge in ganzen Cent').safe();
 export const SteuerschluesselCodeSchema = z.enum(STEUERSCHLUESSEL_CODES);
 export const SeiteSchema = z.enum(['soll', 'haben']);

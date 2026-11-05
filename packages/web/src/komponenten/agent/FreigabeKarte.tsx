@@ -1,8 +1,9 @@
 import { STEUERSCHLUESSEL_CODES, steuerschluesselNachCode, formatEuro, parseBetrag, type FreigabeAntwort, type FreigabeErgebnis } from '@buchhaltung/shared';
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { datumDe } from '../anzeige';
 import { Icon, type IconName } from '../shell/Icon';
-import { pruefeEinfach, pruefeZeilen } from './buchungPruefen';
+import { Feld, useFeldPruefung } from '../ui/Feld';
+import { einfachFehler, pruefeZeilen } from './buchungPruefen';
 import { FreigabeFelder } from './FreigabeFelder';
 import type { VerlaufEintrag } from './verlaufHelfer';
 import { SCHREIB_TITEL } from './werkzeugNamen';
@@ -58,15 +59,15 @@ function BuchungBearbeiten({ eingabe, gesperrt, onFertig, onAbbruch }: { eingabe
   const [f, setF] = useState(() => (einfach ? { ...einfach, brutto: betragFeld(einfach.bruttoCent), entgelt: einfach.entgeltCent ? betragFeld(einfach.entgeltCent) : '' } : null));
   const [zeilenText, setZeilenText] = useState(() => (einfach ? '' : JSON.stringify(innen['zeilen'] ?? [], null, 1)));
   const [fehler, setFehler] = useState<string | null>(null);
-  const fertig = () => {
+  const p = useFeldPruefung(f ? einfachFehler(f) : {});
+  const fertig = (ev: MouseEvent<HTMLButtonElement>) => {
     try {
       if (f) {
+        // Prüfung vor dem Senden (Spec 6.2): ungültige Eingaben erreichen den Server nicht.
+        if (!p.freigeben(ev.currentTarget.closest('.agent-bearbeiten')!)) return;
         const { brutto, entgelt, ...rest } = f;
         const neu: Record<string, unknown> = { ...rest, bruttoCent: parseBetrag(brutto) };
         if (entgelt.trim()) neu['entgeltCent'] = parseBetrag(entgelt); else delete neu['entgeltCent'];
-        // Prüfung vor dem Senden (Spec 6.2): ungültige Eingaben erreichen den Server nicht.
-        const problem = pruefeEinfach(neu as Parameters<typeof pruefeEinfach>[0]);
-        if (problem) { setFehler(problem); return; }
         setFehler(null);
         onFertig({ ...eingabe, eingabe: neu });
       } else {
@@ -84,14 +85,14 @@ function BuchungBearbeiten({ eingabe, gesperrt, onFertig, onAbbruch }: { eingabe
     <div className="agent-bearbeiten">
       {f ? (
         <>
-          <label>Datum<input value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></label>
+          <Feld pruefung={p} name="datum" label="Datum"><input {...p.eingabe('datum')} value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Feld>
           <label>Text<input value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></label>
-          <label>Betrag brutto (€)<input value={f.brutto} onChange={(e) => setF({ ...f, brutto: e.target.value })} /></label>
+          <Feld pruefung={p} name="brutto" label="Betrag brutto (€)"><input {...p.eingabe('brutto')} value={f.brutto} onChange={(e) => setF({ ...f, brutto: e.target.value })} /></Feld>
           <label>Richtung<select value={f.richtung} onChange={(e) => setF({ ...f, richtung: e.target.value as Einfach['richtung'] })}><option value="ausgabe">Ausgabe</option><option value="einnahme">Einnahme</option></select></label>
-          <label>Finanzkonto<input value={f.finanzkonto} onChange={(e) => setF({ ...f, finanzkonto: e.target.value })} /></label>
-          <label>Gegenkonto<input value={f.gegenkonto} onChange={(e) => setF({ ...f, gegenkonto: e.target.value })} /></label>
+          <Feld pruefung={p} name="finanzkonto" label="Finanzkonto"><input {...p.eingabe('finanzkonto')} value={f.finanzkonto} onChange={(e) => setF({ ...f, finanzkonto: e.target.value })} /></Feld>
+          <Feld pruefung={p} name="gegenkonto" label="Gegenkonto"><input {...p.eingabe('gegenkonto')} value={f.gegenkonto} onChange={(e) => setF({ ...f, gegenkonto: e.target.value })} /></Feld>
           <label>Steuerschlüssel<select value={f.steuerschluessel} onChange={(e) => setF({ ...f, steuerschluessel: e.target.value })}>{STEUERSCHLUESSEL_CODES.filter((c) => !steuerschluesselNachCode(c).nurRechnung).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-          <label>Entgelt (€)<input value={f.entgelt} onChange={(e) => setF({ ...f, entgelt: e.target.value })} /></label>
+          <Feld pruefung={p} name="entgelt" label="Entgelt (€)"><input {...p.eingabe('entgelt')} value={f.entgelt} onChange={(e) => setF({ ...f, entgelt: e.target.value })} /></Feld>
         </>
       ) : (
         <label className="voll">Zeilen (JSON)<textarea rows={8} value={zeilenText} onChange={(e) => setZeilenText(e.target.value)} /></label>

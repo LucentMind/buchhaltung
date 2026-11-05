@@ -1,5 +1,6 @@
-import { STEUERSCHLUESSEL, type Konto, type SteuerschluesselCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
+import { STEUERSCHLUESSEL, VorlageEingabeSchema, feldFehler, type Konto, type SteuerschluesselCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
 import { useState, type FormEvent } from 'react';
+import { Feld, useFeldPruefung } from './ui/Feld';
 
 interface Props {
   konten: Konto[];
@@ -16,18 +17,25 @@ export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }
   const [fehler, setFehler] = useState<string | null>(null);
   const setze = <K extends keyof VorlageEingabe>(k: K, v: VorlageEingabe[K]) => setF((alt) => ({ ...alt, [k]: v }));
 
+  const bereinigt: VorlageEingabe = { ...f, name: f.name.trim(), textMuster: f.textMuster.trim(), importRegex: f.importRegex?.trim() ? f.importRegex.trim() : null };
+  const p = useFeldPruefung({
+    ...feldFehler(VorlageEingabeSchema, bereinigt),
+    ...(bereinigt.name ? {} : { name: 'Name fehlt' }),
+    ...(f.gegenkonto ? {} : { gegenkonto: 'Gegenkonto wählen' }),
+  });
+
   const bearbeiten = (v: Vorlage) => {
+    p.zuruecksetzen();
     setId(v.id);
     setF({ name: v.name, textMuster: v.textMuster, gegenkonto: v.gegenkonto, finanzkonto: v.finanzkonto, richtung: v.richtung, steuerschluessel: v.steuerschluessel, importRegex: v.importRegex });
   };
 
-  const absenden = async (e: FormEvent) => {
+  const absenden = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFehler(null);
-    if (!f.name.trim()) return setFehler('Name fehlt');
-    if (!f.gegenkonto) return setFehler('Gegenkonto wählen');
+    if (!p.freigeben(e.currentTarget)) return;
     try {
-      await onSpeichern(id, { ...f, name: f.name.trim(), textMuster: f.textMuster.trim(), importRegex: f.importRegex?.trim() ? f.importRegex.trim() : null });
+      await onSpeichern(id, bereinigt);
       setId(null);
       setF(leer());
     } catch (err) {
@@ -51,15 +59,15 @@ export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }
           ))}
         </tbody>
       </table>
-      <form className="maske" onSubmit={absenden}>
-        <label>Name<input value={f.name} onChange={(e) => setze('name', e.target.value)} required maxLength={100} /></label>
-        <label>Textvorschlag<input value={f.textMuster} onChange={(e) => setze('textMuster', e.target.value)} maxLength={200} /></label>
-        <label>Gegenkonto
-          <select value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
+      <form className="maske" noValidate onSubmit={absenden}>
+        <Feld pruefung={p} name="name" label="Name"><input {...p.eingabe('name')} value={f.name} onChange={(e) => setze('name', e.target.value)} required maxLength={100} /></Feld>
+        <Feld pruefung={p} name="textMuster" label="Textvorschlag"><input {...p.eingabe('textMuster')} value={f.textMuster} onChange={(e) => setze('textMuster', e.target.value)} maxLength={200} /></Feld>
+        <Feld pruefung={p} name="gegenkonto" label="Gegenkonto">
+          <select {...p.eingabe('gegenkonto')} value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
             <option value="">– wählen –</option>
             {konten.filter((k) => k.typ !== 'steuer').map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
           </select>
-        </label>
+        </Feld>
         <label>Finanzkonto
           <select value={f.finanzkonto} onChange={(e) => setze('finanzkonto', e.target.value)}>
             {konten.filter((k) => ['1000', '1200', '1360'].includes(k.nummer)).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
@@ -76,11 +84,11 @@ export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }
             {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
           </select>
         </label>
-        <label className="voll">Import-Regex<input value={f.importRegex ?? ''} placeholder="z. B. bankgeb|entgelt" onChange={(e) => setze('importRegex', e.target.value)} /></label>
+        <Feld pruefung={p} name="importRegex" label="Import-Regex" className="voll"><input {...p.eingabe('importRegex')} value={f.importRegex ?? ''} placeholder="z. B. bankgeb|entgelt" onChange={(e) => setze('importRegex', e.target.value)} /></Feld>
         {fehler && <p className="voll fehler">{fehler}</p>}
         <div className="voll aktionen">
           <button type="submit">Vorlage speichern</button>
-          {id !== null && <button type="button" className="sekundaer" onClick={() => { setId(null); setF(leer()); }}>Abbrechen</button>}
+          {id !== null && <button type="button" className="sekundaer" onClick={() => { setId(null); setF(leer()); p.zuruecksetzen(); }}>Abbrechen</button>}
         </div>
       </form>
     </div>
