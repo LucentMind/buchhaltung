@@ -1,5 +1,6 @@
-import { EINHEITEN, formatEuro, type Artikel, type EinheitCode, type Kunde, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
-import { useState } from 'react';
+import { EINHEITEN, feldFehler, formatEuro, RechnungEntwurfSchema, type Artikel, type EinheitCode, type Kunde, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
+import { useRef, useState } from 'react';
+import { Feld, FeldHinweis, useFeldPruefung } from '../ui/Feld';
 import { ganzerMonat, mengeAnzeige, mengeLesen, preisAnzeige, preisLesen } from './rechnungHelfer';
 import { ZahlFeld } from './ZahlFeld';
 
@@ -20,6 +21,8 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
   const [e, setE] = useState<RechnungEntwurf>(start);
   const [fehler, setFehler] = useState<string | null>(null);
   const [preisartGewechselt, setPreisartGewechselt] = useState(false);
+  const formular = useRef<HTMLFormElement>(null);
+  const p = useFeldPruefung(feldFehler(RechnungEntwurfSchema, e));
   const setze = <K extends keyof RechnungEntwurf>(k: K, v: RechnungEntwurf[K]) => setE((x) => ({ ...x, [k]: v }));
   const setzePos = (i: number, p: Partial<Position>) => setE((x) => ({ ...x, positionen: x.positionen.map((q, j) => (j === i ? { ...q, ...p } : q)) }));
   const ausArtikel = (i: number, id: number) => {
@@ -31,6 +34,7 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
   };
   const speichern = async (): Promise<boolean> => {
     setFehler(null);
+    if (!p.freigeben(formular.current!)) return false;
     try {
       await onSpeichern(e);
       return true;
@@ -39,26 +43,27 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
       return false;
     }
   };
-  const summe = e.positionen.reduce((s, p) => s + Math.round((p.mengeMilli * p.preisCent) / 1000), 0);
-  const nullProzent = e.positionen.some((p) => p.steuersatz === 0);
+  // Unlesbare Mengen und Preise (NaN) zählen nicht mit; ihr Hinweis steht am Feld.
+  const summe = e.positionen.reduce((s, q) => s + (Math.round((q.mengeMilli * q.preisCent) / 1000) || 0), 0);
+  const nullProzent = e.positionen.some((q) => q.steuersatz === 0);
 
   return (
-    <form className="maske" onSubmit={(ev) => { ev.preventDefault(); void speichern(); }}>
+    <form ref={formular} className="maske" noValidate onSubmit={(ev) => { ev.preventDefault(); void speichern(); }}>
       <label className="voll">Kunde
         <select value={e.kundeId} onChange={(ev) => setze('kundeId', Number(ev.target.value))}>
           {kunden.filter((k) => k.aktiv || k.id === e.kundeId).map((k) => <option key={k.id} value={k.id}>{k.nummer} · {k.name}</option>)}
         </select>
       </label>
-      <label className="voll">Betreff<input value={e.betreff} onChange={(ev) => setze('betreff', ev.target.value)} /></label>
-      <label>Rechnungsdatum<input type="date" value={e.rechnungsdatum} onChange={(ev) => setze('rechnungsdatum', ev.target.value)} /></label>
+      <Feld pruefung={p} name="betreff" label="Betreff" className="voll"><input {...p.eingabe('betreff')} value={e.betreff} onChange={(ev) => setze('betreff', ev.target.value)} /></Feld>
+      <Feld pruefung={p} name="rechnungsdatum" label="Rechnungsdatum"><input {...p.eingabe('rechnungsdatum')} type="date" value={e.rechnungsdatum} onChange={(ev) => setze('rechnungsdatum', ev.target.value)} /></Feld>
       <label>Preise
         <select value={e.preisart} onChange={(ev) => { setze('preisart', ev.target.value as RechnungEntwurf['preisart']); if (e.positionen.length > 0) setPreisartGewechselt(true); }}>
           <option value="netto">netto</option><option value="brutto">brutto</option>
         </select>
         {preisartGewechselt && <span className="leise">Die Preise der Positionen werden nicht umgerechnet.</span>}
       </label>
-      <label>Leistung von<input type="date" value={e.leistungVon} onChange={(ev) => setze('leistungVon', ev.target.value)} /></label>
-      <label>Leistung bis<input type="date" value={e.leistungBis ?? ''} onChange={(ev) => setze('leistungBis', ev.target.value || null)} /></label>
+      <Feld pruefung={p} name="leistungVon" label="Leistung von"><input {...p.eingabe('leistungVon')} type="date" value={e.leistungVon} onChange={(ev) => setze('leistungVon', ev.target.value)} /></Feld>
+      <Feld pruefung={p} name="leistungBis" label="Leistung bis"><input {...p.eingabe('leistungBis')} type="date" value={e.leistungBis ?? ''} onChange={(ev) => setze('leistungBis', ev.target.value || null)} /></Feld>
       <div className="aktionen voll">
         <button type="button" className="sekundaer" onClick={() => setE((x) => ({ ...x, leistungVon: x.rechnungsdatum, leistungBis: null }))}>= Rechnungsdatum</button>
         <button type="button" className="sekundaer" onClick={() => { const m = ganzerMonat(e.leistungVon); setE((x) => ({ ...x, leistungVon: m.von, leistungBis: m.bis })); }}>ganzer Monat</button>
@@ -67,28 +72,28 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
         <table className="liste">
           <thead><tr><th>Artikel</th><th>Text</th><th>Menge</th><th>Einheit</th><th>Preis</th><th>USt.</th><th>Erlöskonto</th><th /></tr></thead>
           <tbody>
-            {e.positionen.map((p, i) => (
+            {e.positionen.map((q, i) => (
               <tr key={i}>
                 <td>
-                  <select aria-label={`Artikel ${i + 1}`} value={p.artikelId ?? ''} onChange={(ev) => ausArtikel(i, Number(ev.target.value))}>
+                  <select aria-label={`Artikel ${i + 1}`} value={q.artikelId ?? ''} onChange={(ev) => ausArtikel(i, Number(ev.target.value))}>
                     <option value="">–</option>
-                    {artikel.filter((a) => a.aktiv || a.id === p.artikelId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    {artikel.filter((a) => a.aktiv || a.id === q.artikelId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                 </td>
-                <td><input aria-label={`Text ${i + 1}`} value={p.text} onChange={(ev) => setzePos(i, { text: ev.target.value })} /></td>
-                <td><ZahlFeld label={`Menge ${i + 1}`} wert={p.mengeMilli} anzeige={mengeAnzeige} lies={mengeLesen} onWert={(n) => setzePos(i, { mengeMilli: n })} /></td>
+                <td><input {...p.eingabe(`positionen.${i}.text`)} aria-label={`Text ${i + 1}`} value={q.text} onChange={(ev) => setzePos(i, { text: ev.target.value })} /><FeldHinweis pruefung={p} name={`positionen.${i}.text`} /></td>
+                <td><ZahlFeld eingabe={p.eingabe(`positionen.${i}.mengeMilli`)} label={`Menge ${i + 1}`} wert={q.mengeMilli} anzeige={mengeAnzeige} lies={mengeLesen} onWert={(n) => setzePos(i, { mengeMilli: n })} /><FeldHinweis pruefung={p} name={`positionen.${i}.mengeMilli`} /></td>
                 <td>
-                  <select aria-label={`Einheit ${i + 1}`} value={p.einheit} onChange={(ev) => setzePos(i, { einheit: ev.target.value as EinheitCode })}>
+                  <select aria-label={`Einheit ${i + 1}`} value={q.einheit} onChange={(ev) => setzePos(i, { einheit: ev.target.value as EinheitCode })}>
                     {EINHEITEN.map((x) => <option key={x.code} value={x.code}>{x.name || '–'}</option>)}
                   </select>
                 </td>
-                <td><ZahlFeld label={`Preis ${i + 1}`} wert={p.preisCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setzePos(i, { preisCent: n })} /></td>
+                <td><ZahlFeld eingabe={p.eingabe(`positionen.${i}.preisCent`)} label={`Preis ${i + 1}`} wert={q.preisCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setzePos(i, { preisCent: n })} /><FeldHinweis pruefung={p} name={`positionen.${i}.preisCent`} /></td>
                 <td>
-                  <select aria-label={`Steuersatz ${i + 1}`} value={p.steuersatz} onChange={(ev) => setzePos(i, { steuersatz: Number(ev.target.value) as Position['steuersatz'] })}>
+                  <select aria-label={`Steuersatz ${i + 1}`} value={q.steuersatz} onChange={(ev) => setzePos(i, { steuersatz: Number(ev.target.value) as Position['steuersatz'] })}>
                     <option value={19}>19 %</option><option value={7}>7 %</option><option value={0}>0 %</option>
                   </select>
                 </td>
-                <td><input aria-label={`Erlöskonto ${i + 1}`} value={p.erloeskonto} maxLength={4} onChange={(ev) => setzePos(i, { erloeskonto: ev.target.value })} /></td>
+                <td><input {...p.eingabe(`positionen.${i}.erloeskonto`)} aria-label={`Erlöskonto ${i + 1}`} value={q.erloeskonto} maxLength={4} onChange={(ev) => setzePos(i, { erloeskonto: ev.target.value })} /><FeldHinweis pruefung={p} name={`positionen.${i}.erloeskonto`} /></td>
                 <td><button type="button" className="sekundaer" aria-label={`Position ${i + 1} entfernen`} onClick={() => setE((x) => ({ ...x, positionen: x.positionen.filter((_, j) => j !== i) }))}>×</button></td>
               </tr>
             ))}
@@ -97,7 +102,7 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
       </div>
       {nullProzent && (
         <label className="voll">Befreiungsgrund (0 %)
-          <input value={e.positionen.find((p) => p.steuersatz === 0)?.befreiungsgrund ?? ''} onChange={(ev) => setE((x) => ({ ...x, positionen: x.positionen.map((p) => (p.steuersatz === 0 ? { ...p, befreiungsgrund: ev.target.value } : p)) }))} />
+          <input value={e.positionen.find((q) => q.steuersatz === 0)?.befreiungsgrund ?? ''} onChange={(ev) => setE((x) => ({ ...x, positionen: x.positionen.map((q) => (q.steuersatz === 0 ? { ...q, befreiungsgrund: ev.target.value } : q)) }))} />
         </label>
       )}
       <div className="aktionen voll">
@@ -106,9 +111,9 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
       </div>
       <details className="voll">
         <summary>Texte</summary>
-        <label>Kopftext<textarea value={e.kopftext} onChange={(ev) => setze('kopftext', ev.target.value)} /></label>
-        <label>Zahlungstext (leer = Standard)<textarea value={e.zahlungstext ?? ''} onChange={(ev) => setze('zahlungstext', ev.target.value || null)} /></label>
-        <label>Fußtext (leer = Standard)<textarea value={e.fusstext ?? ''} onChange={(ev) => setze('fusstext', ev.target.value || null)} /></label>
+        <Feld pruefung={p} name="kopftext" label="Kopftext"><textarea {...p.eingabe('kopftext')} value={e.kopftext} onChange={(ev) => setze('kopftext', ev.target.value)} /></Feld>
+        <Feld pruefung={p} name="zahlungstext" label="Zahlungstext (leer = Standard)"><textarea {...p.eingabe('zahlungstext')} value={e.zahlungstext ?? ''} onChange={(ev) => setze('zahlungstext', ev.target.value || null)} /></Feld>
+        <Feld pruefung={p} name="fusstext" label="Fußtext (leer = Standard)"><textarea {...p.eingabe('fusstext')} value={e.fusstext ?? ''} onChange={(ev) => setze('fusstext', ev.target.value || null)} /></Feld>
       </details>
       {fehler && <p className="voll" role="alert">{fehler}</p>}
       <div className="aktionen voll">

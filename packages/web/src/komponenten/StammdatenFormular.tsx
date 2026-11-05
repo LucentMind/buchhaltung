@@ -1,5 +1,6 @@
-import { BUNDESLAENDER, BUNDESLAND_NAMEN, EinstellungenSchema, StammdatenSchema, parseBetrag, pruefeSteuernummer, steuernummer13, steuernummerBeispiel, steuernummerForm, type Bundesland, type Einstellungen, type Stammdaten } from '@buchhaltung/shared';
+import { BUNDESLAENDER, BUNDESLAND_NAMEN, EinstellungenSchema, StammdatenSchema, feldFehler, parseBetrag, pruefeSteuernummer, steuernummer13, steuernummerBeispiel, steuernummerForm, type Bundesland, type Einstellungen, type Stammdaten } from '@buchhaltung/shared';
 import { useState, type FormEvent } from 'react';
+import { Feld, useFeldPruefung } from './ui/Feld';
 
 interface Props {
   stammdaten: Stammdaten;
@@ -19,6 +20,26 @@ const FELDER_NACH_LAND: [Textfeld, string][] = [
 
 const euroText = (cent: number) => (cent / 100).toFixed(2).replace('.', ',');
 
+/** Liest die getippten Steuerparameter; unlesbare Beträge landen in `fehler`, alles Übrige prüft das Schema. */
+function steuerparameter(hebesatz: string, vortragKst: string, vortragGewst: string, standJahr: string) {
+  const fehler: Record<string, string> = {};
+  const betrag = (feld: string, text: string) => {
+    try {
+      return parseBetrag(text || '0');
+    } catch {
+      fehler[feld] = 'Betrag ungültig, z. B. 1.234,56';
+      return 0;
+    }
+  };
+  const werte = {
+    hebesatzProzent: Number(hebesatz.replace(',', '.')),
+    verlustvortragKstCent: betrag('verlustvortragKstCent', vortragKst),
+    verlustvortragGewstCent: betrag('verlustvortragGewstCent', vortragGewst),
+    verlustvortragStandJahr: standJahr ? Number(standJahr) : null,
+  };
+  return { werte, fehler };
+}
+
 /** Stammdaten (Tabelle stammdaten) und Steuerparameter (Tabelle einstellung) in einem Formular. */
 export function StammdatenFormular({ stammdaten, einstellungen, onSpeichern }: Props) {
   const [s, setS] = useState<Stammdaten>(stammdaten);
@@ -29,44 +50,35 @@ export function StammdatenFormular({ stammdaten, einstellungen, onSpeichern }: P
   const [fehler, setFehler] = useState<string | null>(null);
   const [gespeichert, setGespeichert] = useState(false);
 
-  const absenden = async (ev: FormEvent) => {
+  const steuer = steuerparameter(hebesatz, vortragKst, vortragGewst, standJahr);
+  const p = useFeldPruefung({ ...feldFehler(StammdatenSchema, s), ...feldFehler(EinstellungenSchema, steuer.werte), ...steuer.fehler });
+
+  const absenden = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
     setFehler(null);
     setGespeichert(false);
-    const sd = StammdatenSchema.safeParse(s);
-    if (!sd.success) return setFehler(sd.error.issues.map((i) => i.message).join('; '));
-    let e: Einstellungen;
+    if (!p.freigeben(ev.currentTarget)) return;
     try {
-      e = EinstellungenSchema.parse({
-        hebesatzProzent: Number(hebesatz.replace(',', '.')),
-        verlustvortragKstCent: parseBetrag(vortragKst || '0'),
-        verlustvortragGewstCent: parseBetrag(vortragGewst || '0'),
-        verlustvortragStandJahr: standJahr ? Number(standJahr) : null,
-      });
-    } catch (err) {
-      return setFehler(err instanceof Error ? err.message : 'Steuerparameter ungültig');
-    }
-    try {
-      await onSpeichern(sd.data, e);
+      await onSpeichern(StammdatenSchema.parse(s), EinstellungenSchema.parse(steuer.werte));
       setGespeichert(true);
     } catch (err) {
       setFehler(err instanceof Error ? err.message : 'Speichern fehlgeschlagen');
     }
   };
 
+  const textfeld = ([feld, label]: [Textfeld, string]) => (
+    <Feld key={feld} pruefung={p} name={feld} label={label}><input {...p.eingabe(feld)} value={s[feld]} placeholder={feld === 'steuernummer' ? steuernummerBeispiel(s.bundesland) : undefined} onChange={(e) => setS({ ...s, [feld]: e.target.value })} /></Feld>
+  );
+
   return (
-    <form className="maske" onSubmit={absenden}>
-      {FELDER_VOR_LAND.map(([feld, label]) => (
-        <label key={feld}>{label}<input value={s[feld]} onChange={(e) => setS({ ...s, [feld]: e.target.value })} /></label>
-      ))}
+    <form className="maske" noValidate onSubmit={absenden}>
+      {FELDER_VOR_LAND.map(textfeld)}
       <label>Bundesland (Finanzamt)
         <select value={s.bundesland} onChange={(e) => setS({ ...s, bundesland: e.target.value as Bundesland })}>
           {BUNDESLAENDER.map((l) => <option key={l} value={l}>{BUNDESLAND_NAMEN[l]}</option>)}
         </select>
       </label>
-      {FELDER_NACH_LAND.map(([feld, label]) => (
-        <label key={feld}>{label}<input value={s[feld]} placeholder={feld === 'steuernummer' ? steuernummerBeispiel(s.bundesland) : undefined} onChange={(e) => setS({ ...s, [feld]: e.target.value })} /></label>
-      ))}
+      {FELDER_NACH_LAND.map(textfeld)}
       <p className="voll">ELSTER-Steuernummer: {pruefeSteuernummer(s.steuernummer, s.bundesland) ? steuernummer13(s.steuernummer, s.bundesland) : `– (Form ${steuernummerForm(s.bundesland)})`} · Rechtsform GmbH · Kleinstkapitalgesellschaft · SKR03 · Bilanzstichtag 31.12.</p>
       <label className="voll schalter"><input type="checkbox" checked={s.steuerlicheBeratung} onChange={(e) => setS({ ...s, steuerlicheBeratung: e.target.checked })} /> Steuerliche Beratung beauftragt (längere Abgabefristen)</label>
       <label className="voll">Versteuerung
@@ -76,11 +88,11 @@ export function StammdatenFormular({ stammdaten, einstellungen, onSpeichern }: P
         </select>
       </label>
       <p className="voll hinweis">Bestimmt, wann die Umsatzsteuer aus Rechnungen in der Voranmeldung erscheint. Wechsel nur zum Jahreswechsel.</p>
-      <label className="voll">Angaben unter der Bilanz<textarea rows={3} value={s.angabenUnterBilanz} onChange={(e) => setS({ ...s, angabenUnterBilanz: e.target.value })} /></label>
-      <label>Hebesatz Gewerbesteuer (%)<input value={hebesatz} onChange={(e) => setHebesatz(e.target.value)} inputMode="decimal" /></label>
-      <label>Verlustvortrag KSt (€)<input value={vortragKst} onChange={(e) => setVortragKst(e.target.value)} inputMode="decimal" /></label>
-      <label>Gewerbeverlustvortrag (€)<input value={vortragGewst} onChange={(e) => setVortragGewst(e.target.value)} inputMode="decimal" /></label>
-      <label>Stand zum 31.12. des Jahres<input value={standJahr} onChange={(e) => setStandJahr(e.target.value)} inputMode="numeric" /></label>
+      <Feld pruefung={p} name="angabenUnterBilanz" label="Angaben unter der Bilanz" className="voll"><textarea {...p.eingabe('angabenUnterBilanz')} rows={3} value={s.angabenUnterBilanz} onChange={(e) => setS({ ...s, angabenUnterBilanz: e.target.value })} /></Feld>
+      <Feld pruefung={p} name="hebesatzProzent" label="Hebesatz Gewerbesteuer (%)"><input {...p.eingabe('hebesatzProzent')} value={hebesatz} onChange={(e) => setHebesatz(e.target.value)} inputMode="decimal" /></Feld>
+      <Feld pruefung={p} name="verlustvortragKstCent" label="Verlustvortrag KSt (€)"><input {...p.eingabe('verlustvortragKstCent')} value={vortragKst} onChange={(e) => setVortragKst(e.target.value)} inputMode="decimal" /></Feld>
+      <Feld pruefung={p} name="verlustvortragGewstCent" label="Gewerbeverlustvortrag (€)"><input {...p.eingabe('verlustvortragGewstCent')} value={vortragGewst} onChange={(e) => setVortragGewst(e.target.value)} inputMode="decimal" /></Feld>
+      <Feld pruefung={p} name="verlustvortragStandJahr" label="Stand zum 31.12. des Jahres"><input {...p.eingabe('verlustvortragStandJahr')} value={standJahr} onChange={(e) => setStandJahr(e.target.value)} inputMode="numeric" /></Feld>
       {fehler && <p className="voll fehler">{fehler}</p>}
       {gespeichert && <p className="voll">Gespeichert.</p>}
       <div className="voll aktionen"><button type="submit">Stammdaten speichern</button></div>

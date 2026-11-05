@@ -2,7 +2,9 @@ import { SAMMELKONTO_ERGEBNIS, STEUERSCHLUESSEL, erzeugeZeilen, istSelbstberechn
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { istEinfach, type BuchungVorbelegung } from './buchungHelfer';
-import { ZeilenEditor, entwurfZuZeilen, leereZeile, zeilenZuEntwurf, type ZeileEntwurf } from './ZeilenEditor';
+import { Feld, useFeldPruefung } from './ui/Feld';
+import { betragFehler, datumFehler, laengeFehler } from './ui/pruefHelfer';
+import { ZeilenEditor, entwurfZuZeilen, leereZeile, zeilenFehler, zeilenZuEntwurf, type ZeileEntwurf } from './ZeilenEditor';
 
 interface Props {
   konten: Konto[];
@@ -55,6 +57,13 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
   const [beleg, setBeleg] = useState<File | null>(null);
   const [dateiKey, setDateiKey] = useState(0);
   const setze = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((alt) => ({ ...alt, [k]: v }));
+  const p = useFeldPruefung({
+    datum: datumFehler(f.datum),
+    belegnummer: laengeFehler(f.belegnummer, 30),
+    text: f.text.trim() ? undefined : 'Buchungstext fehlt',
+    notiz: laengeFehler(f.notiz, 1000),
+    ...(manuell ? zeilenFehler(zeilen) : { betrag: betragFehler(f.betrag), gegenkonto: f.gegenkonto ? undefined : 'Gegenkonto wählen' }),
+  });
 
   const vorschau = useMemo(() => {
     if (manuell || !f.betrag || !f.gegenkonto || !f.finanzkonto) return null;
@@ -75,10 +84,10 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
     setManuell(false);
   };
 
-  const absenden = async (e: FormEvent) => {
+  const absenden = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFehler(null);
-    if (!f.text.trim()) return setFehler('Buchungstext fehlt');
+    if (!p.freigeben(e.currentTarget)) return;
     const kopf = {
       datum: f.datum,
       text: f.text.trim(),
@@ -92,16 +101,8 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
       if (zf) return setFehler(zf);
       eingabe = { art: 'manuell', ...kopf, zeilen: z };
     } else {
-      let bruttoCent: number;
-      try {
-        bruttoCent = parseBetrag(f.betrag);
-      } catch (err) {
-        return setFehler((err as Error).message);
-      }
-      if (bruttoCent <= 0) return setFehler('Betrag muss größer als null sein');
-      if (!f.gegenkonto) return setFehler('Gegenkonto wählen');
       eingabe = {
-        art: 'einfach', ...kopf, richtung: f.richtung, bruttoCent, finanzkonto: f.finanzkonto, gegenkonto: f.gegenkonto, steuerschluessel: f.steuerschluessel,
+        art: 'einfach', ...kopf, richtung: f.richtung, bruttoCent: parseBetrag(f.betrag), finanzkonto: f.finanzkonto, gegenkonto: f.gegenkonto, steuerschluessel: f.steuerschluessel,
         vorlageId: f.vorlageId,
       };
     }
@@ -134,7 +135,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
   const mitVorlagen = !vorlage && vorlagen.length > 0;
 
   return (
-    <form className="maske buchungsmaske" onSubmit={absenden} aria-label={vorlage ? `Buchung ${vorlage.belegnummer} bearbeiten` : 'Neue Buchung'}>
+    <form className="maske buchungsmaske" noValidate onSubmit={absenden} aria-label={vorlage ? `Buchung ${vorlage.belegnummer} bearbeiten` : 'Neue Buchung'}>
       <div className="maske-felder">
         <div className="voll umschalter" role="radiogroup" aria-label="Erfassungsart">
           <button type="button" role="radio" aria-checked={!manuell} onClick={() => setManuell(false)}>Einfach</button>
@@ -149,11 +150,11 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
             </select>
           </label>
         )}
-        <label className={mitVorlagen ? 'sp-2' : 'sp-3'}>Datum<input type="date" value={f.datum} onChange={(e) => setze('datum', e.target.value)} required /></label>
-        <label className={mitVorlagen ? 'sp-2' : 'sp-3'}>Belegnummer<input value={f.belegnummer} placeholder="automatisch" onChange={(e) => setze('belegnummer', e.target.value)} /></label>
-        <label className="voll">Text<input value={f.text} onChange={(e) => setze('text', e.target.value)} required maxLength={200} /></label>
+        <Feld pruefung={p} name="datum" label="Datum" className={mitVorlagen ? 'sp-2' : 'sp-3'}><input {...p.eingabe('datum')} type="date" value={f.datum} onChange={(e) => setze('datum', e.target.value)} required /></Feld>
+        <Feld pruefung={p} name="belegnummer" label="Belegnummer" className={mitVorlagen ? 'sp-2' : 'sp-3'}><input {...p.eingabe('belegnummer')} value={f.belegnummer} placeholder="automatisch" onChange={(e) => setze('belegnummer', e.target.value)} /></Feld>
+        <Feld pruefung={p} name="text" label="Text" className="voll"><input {...p.eingabe('text')} value={f.text} onChange={(e) => setze('text', e.target.value)} required maxLength={200} /></Feld>
         {manuell ? (
-          <ZeilenEditor konten={konten} zeilen={zeilen} onChange={setZeilen} />
+          <ZeilenEditor konten={konten} zeilen={zeilen} onChange={setZeilen} pruefung={p} />
         ) : (
           <>
             <label className="sp-2">Richtung
@@ -162,7 +163,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
                 <option value="einnahme">Einnahme</option>
               </select>
             </label>
-            <label className="sp-2">{istSelbstberechnend(steuerschluesselNachCode(f.steuerschluessel)) ? 'Betrag netto' : 'Betrag brutto'}<input value={f.betrag} onChange={(e) => setze('betrag', e.target.value)} placeholder="z. B. 119,00" inputMode="decimal" required /></label>
+            <Feld pruefung={p} name="betrag" label={istSelbstberechnend(steuerschluesselNachCode(f.steuerschluessel)) ? 'Betrag netto' : 'Betrag brutto'} className="sp-2"><input {...p.eingabe('betrag')} value={f.betrag} onChange={(e) => setze('betrag', e.target.value)} placeholder="z. B. 119,00" inputMode="decimal" required /></Feld>
             <label className="sp-2">Steuerschlüssel
               <select value={f.steuerschluessel} onChange={(e) => setze('steuerschluessel', e.target.value as SteuerschluesselCode)}>
                 {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
@@ -173,14 +174,14 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
                 {finanzkonten.map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
               </select>
             </label>
-            <label className="sp-4">Gegenkonto
-              <select value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
+            <Feld pruefung={p} name="gegenkonto" label="Gegenkonto" className="sp-4">
+              <select {...p.eingabe('gegenkonto')} value={f.gegenkonto} onChange={(e) => setze('gegenkonto', e.target.value)} required>
                 <option value="">– wählen –</option>
                 {/* Steuerkonten bucht die App selbst; nur ein vorbelegtes (z. B. 1780 bei „Zahlung buchen“) bleibt wählbar. */}
                 {/* 9990 bucht nur der Abschluss; 0867 ist inaktiv und fehlt in der Liste aktiver Konten. */}
                 {konten.filter((k) => k.nummer !== SAMMELKONTO_ERGEBNIS && (k.typ !== 'steuer' || (!vorlage && k.nummer === vorbelegung?.gegenkonto))).map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
               </select>
-            </label>
+            </Feld>
             <div className="voll split-vorschau" data-testid="split-vorschau">
               {vorschau ? <BuchungsVorschau zeilen={vorschau} kontoNamen={kontoNamen} /> : <span>Vorschau erscheint, sobald Betrag und Gegenkonto gesetzt sind.</span>}
             </div>
@@ -189,7 +190,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
         {!vorlage && onBelegAnhaengen && (
           <label className="voll">Beleg (PDF, PNG, JPG)<input key={dateiKey} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setBeleg(e.target.files?.[0] ?? null)} /></label>
         )}
-        <label className="voll">Notiz<textarea rows={2} value={f.notiz} onChange={(e) => setze('notiz', e.target.value)} /></label>
+        <Feld pruefung={p} name="notiz" label="Notiz" className="voll"><textarea {...p.eingabe('notiz')} rows={2} value={f.notiz} onChange={(e) => setze('notiz', e.target.value)} /></Feld>
       </div>
       <div className="maske-fuss">
         <div className="maske-meldung" aria-live="polite">{fehler ? <p className="fehler">{fehler}</p> : hinweis}</div>

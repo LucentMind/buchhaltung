@@ -1,7 +1,8 @@
 import { formatEuro, parseBetrag, type BelegEingang, type BelegFelder } from '@buchhaltung/shared';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { datumDe } from '../anzeige';
 import { Chip, StatusText } from '../ui/Chip';
+import { betragFehler } from '../ui/pruefHelfer';
 import { centAlsEingabe, erkanntText, statusText, STUFE_TEXT, STUFE_TON } from './belegeingangHelfer';
 
 interface Props {
@@ -21,6 +22,8 @@ export function BelegZeile({ eintrag: e, anmeldungFehlt, onAendern, onZuordnen, 
   const [fehler, setFehler] = useState<string | null>(null);
   // Die Wahl hängt an der Buchung, nicht an der Position: nach einem Neuladen kann die Reihenfolge anders sein.
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
+  const [betragHinweis, setBetragHinweis] = useState<string | undefined>();
+  const betragHinweisId = useId();
   const k = e.kandidaten.find((c) => c.buchungId === gewaehlt) ?? e.kandidaten[0];
   const ausfuehren = async (aktion: () => Promise<void>) => {
     setFehler(null);
@@ -35,13 +38,12 @@ export function BelegZeile({ eintrag: e, anmeldungFehlt, onAendern, onZuordnen, 
     void ausfuehren(() => onAendern({ [feld]: wert.trim() === '' ? null : wert.trim() }));
   };
   const speichereBetrag = (wert: string) => {
+    const problem = betragFehler(wert, { pflicht: false });
+    setBetragHinweis(problem);
+    if (problem) return;
     const alt = e.betragCent === null ? '' : centAlsEingabe(e.betragCent);
     if (wert.trim() === alt) return;
-    void ausfuehren(async () => {
-      const cent = wert.trim() === '' ? null : parseBetrag(wert);
-      if (cent !== null && cent <= 0) throw new Error('Betrag muss größer als null sein');
-      await onAendern({ betragCent: cent });
-    });
+    void ausfuehren(() => onAendern({ betragCent: wert.trim() === '' ? null : parseBetrag(wert) }));
   };
   const status = statusText(e);
   const lesend = e.status === 'wird_gelesen';
@@ -56,7 +58,10 @@ export function BelegZeile({ eintrag: e, anmeldungFehlt, onAendern, onZuordnen, 
       </div>
       <div className="beleg-felder">
         <label>Datum<input type="date" defaultValue={e.datum ?? ''} key={`d-${e.datum}`} onBlur={(x) => x.target.value !== (e.datum ?? '') && void ausfuehren(() => onAendern({ datum: x.target.value || null }))} /></label>
-        <label>Betrag<input inputMode="decimal" defaultValue={e.betragCent === null ? '' : centAlsEingabe(e.betragCent)} key={`b-${e.betragCent}`} onBlur={(x) => speichereBetrag(x.target.value)} /></label>
+        <div className="feld">
+          <label>Betrag<input inputMode="decimal" aria-invalid={betragHinweis ? true : undefined} aria-describedby={betragHinweis ? betragHinweisId : undefined} defaultValue={e.betragCent === null ? '' : centAlsEingabe(e.betragCent)} key={`b-${e.betragCent}`} onChange={(x) => { if (betragHinweis) setBetragHinweis(betragFehler(x.target.value, { pflicht: false })); }} onBlur={(x) => speichereBetrag(x.target.value)} /></label>
+          {betragHinweis && <p className="feld-hinweis" id={betragHinweisId}>{betragHinweis}</p>}
+        </div>
         <label>Aussteller<input defaultValue={e.aussteller ?? ''} key={`a-${e.aussteller}`} onBlur={(x) => speichereText('aussteller', x.target.value)} /></label>
         <label>Rechnungsnummer<input defaultValue={e.rechnungsnummer ?? ''} key={`r-${e.rechnungsnummer}`} onBlur={(x) => speichereText('rechnungsnummer', x.target.value)} /></label>
       </div>

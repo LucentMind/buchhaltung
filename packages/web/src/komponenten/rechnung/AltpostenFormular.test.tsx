@@ -76,7 +76,7 @@ describe('AltpostenFormular', () => {
     ausfuellen();
     fireEvent.click(screen.getByLabelText(/Forderung jetzt buchen/));
     fireEvent.click(screen.getByRole('button', { name: 'Altposten speichern' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Netto-Betrag fehlt');
+    expect(await screen.findByText('Netto-Betrag fehlt')).toBeTruthy();
     expect(onSpeichern).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Netto 19 %'), { target: { value: '100' } });
     fireEvent.click(screen.getByRole('button', { name: 'Altposten speichern' }));

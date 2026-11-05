@@ -31,6 +31,58 @@ describe('Rechnungseinstellungen', () => {
     expect(putBody(f)).toMatchObject({ mahnfristTage: 7, zahlungszielTage: 14, bagatellCent: 500, formatRechnung: 'R-{N:5}' });
   });
 
+  describe('Hinweise am Feld', () => {
+    const HINWEIS = 'Prüfziffer der IBAN stimmt nicht, bitte auf Tippfehler prüfen';
+
+    it('zeigt den Hinweis nach Verlassen des Felds, nicht schon beim ersten Tippen', async () => {
+      stubApi({ '/rechnung-einstellungen': E });
+      render(huelle(<RechnungEinstellungKarte />));
+      const iban = await screen.findByLabelText('IBAN');
+      fireEvent.change(iban, { target: { value: 'DE88370400440532013000' } });
+      expect(screen.queryByText(HINWEIS)).toBeNull();
+      fireEvent.blur(iban);
+      expect(screen.getByText(HINWEIS)).toBeTruthy();
+      expect(iban.getAttribute('aria-invalid')).toBe('true');
+      expect(iban.getAttribute('aria-describedby')).toBe(screen.getByText(HINWEIS).id);
+    });
+
+    it('nimmt den Hinweis beim Korrigieren sofort weg', async () => {
+      stubApi({ '/rechnung-einstellungen': E });
+      render(huelle(<RechnungEinstellungKarte />));
+      const iban = await screen.findByLabelText('IBAN');
+      fireEvent.change(iban, { target: { value: 'DE88370400440532013000' } });
+      fireEvent.blur(iban);
+      fireEvent.change(iban, { target: { value: 'DE89370400440532013000' } });
+      expect(screen.queryByText(HINWEIS)).toBeNull();
+      expect(iban.getAttribute('aria-invalid')).toBeNull();
+    });
+
+    it('speichert ungültige Werte nicht, zeigt alle Hinweise und setzt den Fokus auf das erste Feld', async () => {
+      const f = stubApi({ '/rechnung-einstellungen': E });
+      render(huelle(<RechnungEinstellungKarte />));
+      const iban = await screen.findByLabelText('IBAN');
+      fireEvent.change(iban, { target: { value: 'DE88370400440532013000' } });
+      fireEvent.change(screen.getByLabelText('E-Mail'), { target: { value: 'kein-at' } });
+      fireEvent.change(screen.getByLabelText('Mahnfrist (Tage)'), { target: { value: '0' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+      expect(screen.getByText(HINWEIS)).toBeTruthy();
+      expect(screen.getByText('E-Mail-Adresse ungültig')).toBeTruthy();
+      expect(screen.getByText('Mindestens 1')).toBeTruthy();
+      expect(document.activeElement).toBe(iban);
+      expect(putBody(f)).toBeUndefined();
+    });
+
+    it('meldet eine negative Bagatellgrenze am Feld', async () => {
+      const f = stubApi({ '/rechnung-einstellungen': E });
+      render(huelle(<RechnungEinstellungKarte />));
+      const feld = await screen.findByLabelText('Bagatellgrenze (€)');
+      fireEvent.change(feld, { target: { value: '-1' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+      expect(feld.getAttribute('aria-invalid')).toBe('true');
+      expect(putBody(f)).toBeUndefined();
+    });
+  });
+
   it('setzt den Nummernkreis auf die letzte vergebene Nummer', async () => {
     const f = stubApi({ '/rechnung-einstellungen/letzte-nummer': {}, '/rechnung-einstellungen': E });
     render(huelle(<RechnungEinstellungKarte />));

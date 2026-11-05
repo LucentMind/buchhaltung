@@ -1,6 +1,8 @@
 import { USTVA_ART_NAMEN, USTVA_ZEITRAUM_ARTEN, formatEuro, parseBetrag, type UstvaEinstellung, type UstvaJahresuebersicht, type UstvaZeitraumArt } from '@buchhaltung/shared';
 import { useState, type FormEvent } from 'react';
 import { StatusText } from './ui/Chip';
+import { Feld, useFeldPruefung } from './ui/Feld';
+import { betragFehler } from './ui/pruefHelfer';
 
 const alsText = (cent: number | null) => (cent === null ? '' : (cent / 100).toFixed(2).replace('.', ','));
 
@@ -14,18 +16,13 @@ export function UstvaEinstellungKarte({ uebersicht, onSpeichern }: { uebersicht:
   // Nach einer Übermittlung bleiben Zeitraum und Dauerfrist fest (der Server lehnt Änderungen ab).
   const gesperrt = uebersicht.zeitraeume.some((z) => z.version !== null);
   const mitSvz = zeitraum === 'monat' && dauerfrist;
+  const p = useFeldPruefung({ svz: mitSvz ? betragFehler(svz, { pflicht: false, min: 'null' }) : undefined });
 
-  const speichern = async (ev: FormEvent) => {
+  const speichern = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
     setFehler(null);
-    let svzCent: number | null = null;
-    if (mitSvz && svz.trim()) {
-      try {
-        svzCent = parseBetrag(svz);
-      } catch (e) {
-        return setFehler(e instanceof Error ? e.message : 'Betrag ungültig');
-      }
-    }
+    if (!p.freigeben(ev.currentTarget)) return;
+    const svzCent = mitSvz && svz.trim() ? parseBetrag(svz) : null;
     setLaeuft(true);
     try {
       await onSpeichern({ zeitraum, dauerfrist: zeitraum === 'keine' ? false : dauerfrist, svzCent });
@@ -37,7 +34,7 @@ export function UstvaEinstellungKarte({ uebersicht, onSpeichern }: { uebersicht:
   };
 
   return (
-    <form className="karte maske ustva-einstellung" aria-label={`Einstellung Voranmeldung ${uebersicht.jahr}`} onSubmit={speichern}>
+    <form className="karte maske ustva-einstellung" aria-label={`Einstellung Voranmeldung ${uebersicht.jahr}`} noValidate onSubmit={speichern}>
       <h2>Einstellung {uebersicht.jahr}</h2>
       {!uebersicht.einstellung && <p className="leise">Noch nicht eingerichtet; vorbelegt aus dem Vorjahr oder dem Vorschlag. Bitte prüfen und speichern.</p>}
       <div className="maske-felder">
@@ -50,9 +47,9 @@ export function UstvaEinstellungKarte({ uebersicht, onSpeichern }: { uebersicht:
           <input type="checkbox" checked={dauerfrist && zeitraum !== 'keine'} disabled={gesperrt || zeitraum === 'keine'} onChange={(e) => setDauerfrist(e.target.checked)} /> Dauerfristverlängerung
         </label>
         {mitSvz && (
-          <label className="sp-2">Sondervorauszahlung (festgesetzt)
-            <input value={svz} inputMode="decimal" onChange={(e) => setSvz(e.target.value)} />
-          </label>
+          <Feld pruefung={p} name="svz" label="Sondervorauszahlung (festgesetzt)" className="sp-2">
+            <input {...p.eingabe('svz')} value={svz} inputMode="decimal" onChange={(e) => setSvz(e.target.value)} />
+          </Feld>
         )}
       </div>
       {mitSvz && uebersicht.svzVorschlagCent !== null && (

@@ -130,14 +130,14 @@ describe('FreigabeKarte', () => {
       fireEvent.change(screen.getByLabelText('Betrag brutto (€)'), { target: { value: '0' } });
       fireEvent.click(screen.getByRole('button', { name: 'Geändert freigeben' }));
       expect(antworten).toEqual([]);
-      expect(screen.getByRole('alert').textContent).toContain('Betrag');
+      expect(screen.getByText('Betrag muss größer als null sein')).toBeTruthy();
       cleanup();
       antworten = render2(buchung);
       fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }));
       fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '2026-02-30' } });
       fireEvent.click(screen.getByRole('button', { name: 'Geändert freigeben' }));
       expect(antworten).toEqual([]);
-      expect(screen.getByRole('alert').textContent).toContain('Datum');
+      expect(screen.getByText(/Das Datum muss ein gültiges Datum/)).toBeTruthy();
     });
   });
 

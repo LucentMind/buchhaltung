@@ -1,4 +1,5 @@
 export const VERSION = '0.1.0';
+export * from './feldFehler';
 export * from './geld';
 export * from './datum';
 export * from './konten';

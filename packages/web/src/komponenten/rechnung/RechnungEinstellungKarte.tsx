@@ -1,7 +1,8 @@
-import { type RechnungEinstellung } from '@buchhaltung/shared';
+import { feldFehler, RechnungEinstellungSchema, type RechnungEinstellung } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { rechnungenApi, useRechnungEinstellungen } from '../../api/rechnungen';
+import { Feld, useFeldPruefung } from '../ui/Feld';
 import { preisAnzeige, preisLesen } from './rechnungHelfer';
 import { ZahlFeld } from './ZahlFeld';
 
@@ -19,6 +20,8 @@ export function RechnungEinstellungKarte() {
   const [meldung, setMeldung] = useState<string | null>(null);
   const [logoStand, setLogoStand] = useState(() => Date.now());
   const queryClient = useQueryClient();
+  const p = useFeldPruefung(e ? feldFehler(RechnungEinstellungSchema, e) : {});
+  const nummerHinweisId = useId();
   useEffect(() => { if (data) { setE(data); setLetzte(String(data.letzteRechnung)); } }, [data]);
   if (!e) return <p>Lade …</p>;
   const neu = () => queryClient.invalidateQueries({ queryKey: ['rechnung-einstellungen'] });
@@ -27,14 +30,23 @@ export function RechnungEinstellungKarte() {
     try { await f(); setMeldung(ok); await neu(); } catch (err) { setMeldung(err instanceof Error ? err.message : 'Fehler'); }
   };
   const letzteNummer = /^\d+$/.test(letzte) ? Number(letzte) : null;
+  const nummerFehler = letzteNummer === null ? 'Bitte eine ganze Zahl eingeben' : letzteNummer < e.letzteRechnung ? `Der Wert lässt sich nur erhöhen, mindestens ${e.letzteRechnung}` : undefined;
 
   return (
     <div className="seite-stapel">
-      <form className="maske" onSubmit={(ev) => { ev.preventDefault(); void fang(() => rechnungenApi.einstellungenSpeichern(e), 'Gespeichert'); }}>
-        {FELDER.map(([f, l]) => <label key={f}>{l}<input value={e[f]} onChange={(ev) => setE({ ...e, [f]: ev.target.value })} /></label>)}
-        {ZAHLEN.map(([f, l]) => <label key={f}>{l}<input type="number" min={0} value={e[f]} onChange={(ev) => setE({ ...e, [f]: Number(ev.target.value) })} /></label>)}
-        <label>Bagatellgrenze (€)<ZahlFeld label="Bagatellgrenze (€)" wert={e.bagatellCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setE((x) => (x ? { ...x, bagatellCent: n } : x))} /></label>
-        {TEXTE.map(([f, l]) => <label key={f} className="voll">{l}<textarea rows={3} value={e[f]} onChange={(ev) => setE({ ...e, [f]: ev.target.value })} /></label>)}
+      <form
+        className="maske"
+        noValidate
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (!p.freigeben(ev.currentTarget)) return setMeldung(null);
+          void fang(() => rechnungenApi.einstellungenSpeichern(e), 'Gespeichert');
+        }}
+      >
+        {FELDER.map(([f, l]) => <Feld key={f} pruefung={p} name={f} label={l}><input {...p.eingabe(f)} value={e[f]} onChange={(ev) => setE({ ...e, [f]: ev.target.value })} /></Feld>)}
+        {ZAHLEN.map(([f, l]) => <Feld key={f} pruefung={p} name={f} label={l}><input {...p.eingabe(f)} type="number" min={0} value={e[f]} onChange={(ev) => setE({ ...e, [f]: Number(ev.target.value) })} /></Feld>)}
+        <Feld pruefung={p} name="bagatellCent" label="Bagatellgrenze (€)"><ZahlFeld eingabe={p.eingabe('bagatellCent')} label="Bagatellgrenze (€)" wert={e.bagatellCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setE((x) => (x ? { ...x, bagatellCent: n } : x))} /></Feld>
+        {TEXTE.map(([f, l]) => <Feld key={f} pruefung={p} name={f} label={l} className="voll"><textarea {...p.eingabe(f)} rows={3} value={e[f]} onChange={(ev) => setE({ ...e, [f]: ev.target.value })} /></Feld>)}
         <p className="voll leise">Platzhalter: {'{betrag}'}, {'{faellig_am}'}, {'{nummer}'}, {'{tage}'}, {'{datum}'}, in Mahnungen zusätzlich {'{offen}'}, {'{frist}'}.</p>
         <div className="aktionen voll"><button type="submit">Speichern</button></div>
       </form>
@@ -42,8 +54,9 @@ export function RechnungEinstellungKarte() {
         <h3>Nummernkreis Rechnungen</h3>
         <p>Für den Umstieg von Papierkram 11 eintragen; die nächste Rechnung ist dann R-00012. Der Wert lässt sich nur erhöhen.</p>
         <div className="aktionen">
-          <label>Letzte vergebene Nummer <input type="number" min={e.letzteRechnung} value={letzte} onChange={(ev) => setLetzte(ev.target.value)} /></label>
-          <button type="button" className="sekundaer" disabled={letzteNummer === null || letzteNummer < e.letzteRechnung} onClick={() => void fang(() => rechnungenApi.letzteNummer('rechnung', letzteNummer!), 'Nummernkreis gesetzt')}>Übernehmen</button>
+          <label>Letzte vergebene Nummer <input type="number" min={e.letzteRechnung} value={letzte} aria-invalid={nummerFehler ? true : undefined} aria-describedby={nummerFehler ? nummerHinweisId : undefined} onChange={(ev) => setLetzte(ev.target.value)} /></label>
+          <button type="button" className="sekundaer" disabled={nummerFehler !== undefined} onClick={() => void fang(() => rechnungenApi.letzteNummer('rechnung', letzteNummer!), 'Nummernkreis gesetzt')}>Übernehmen</button>
+          {nummerFehler && <p className="feld-hinweis" id={nummerHinweisId}>{nummerFehler}</p>}
         </div>
       </section>
       <section>

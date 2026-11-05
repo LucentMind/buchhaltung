@@ -41,6 +41,16 @@ describe('Schemas Rechnungen', () => {
     expect(r.success).toBe(false);
     expect(pfade(r)).toContainEqual(['leistungBis']);
   });
+  it('Einstellungen: sagt, was an IBAN und BIC nicht stimmt', () => {
+    const basis = { formatRechnung: 'R-{N:5}', formatKunde: 'K-{N:5}' };
+    const meldung = (e: { iban?: string; bic?: string }) => RechnungEinstellungSchema.safeParse({ ...basis, ...e }).error?.issues[0]?.message;
+    expect(meldung({ iban: 'hallo' })).toBe('IBAN beginnt mit Ländercode und zwei Prüfziffern, z. B. DE89 3704 …');
+    expect(meldung({ iban: 'DE89 3704 0044 0532 0130' })).toBe('Deutsche IBAN hat 22 Stellen, hier sind es 20');
+    expect(meldung({ iban: 'DE88 3704 0044 0532 0130 00' })).toBe('Prüfziffer der IBAN stimmt nicht, bitte auf Tippfehler prüfen');
+    expect(meldung({ bic: 'COBA' })).toBe('BIC hat 8 oder 11 Stellen, z. B. COBADEFFXXX');
+    expect(RechnungEinstellungSchema.safeParse({ ...basis, iban: '' }).success).toBe(true);
+  });
+
   it('Einstellungen: IBAN normalisiert und geprüft, Nummernformat geprüft', () => {
     const basis = { iban: 'de89 3704 0044 0532 0130 00', formatRechnung: 'R-{N:5}', formatKunde: 'K-{N:5}' };
     expect(RechnungEinstellungSchema.parse(basis).iban).toBe('DE89370400440532013000');

@@ -1,10 +1,11 @@
-import { EINHEITEN, formatEuro, type Artikel, type ArtikelEingabe, type Kunde, type KundeEingabe } from '@buchhaltung/shared';
+import { ArtikelEingabeSchema, EINHEITEN, feldFehler, formatEuro, KundeEingabeSchema, type Artikel, type ArtikelEingabe, type Kunde, type KundeEingabe } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { RECHNUNGS_KEYS, rechnungenApi, useArtikel, useKunden } from '../api/rechnungen';
 import { preisAnzeige, preisLesen } from '../komponenten/rechnung/rechnungHelfer';
 import { ZahlFeld } from '../komponenten/rechnung/ZahlFeld';
 import { Chip } from '../komponenten/ui/Chip';
+import { Feld, useFeldPruefung, type FeldPruefung } from '../komponenten/ui/Feld';
 import { Reiter } from '../komponenten/ui/Reiter';
 import { Schublade } from '../komponenten/ui/Schublade';
 import { Seitenkopf } from '../komponenten/ui/Seitenkopf';
@@ -16,6 +17,76 @@ const LEER_KUNDE: KundeEingabe = { typ: 'unternehmen', name: '', format: 'zugfer
 const LEER_ARTIKEL: ArtikelEingabe = { name: '', einheit: 'C62', preisCent: 0, preisBrutto: false, steuersatz: 19, erloeskonto: '8400' };
 const TYP_TEXT: Record<Kunde['typ'], string> = { unternehmen: 'Unternehmen', privat: 'Privatperson' };
 const FORMAT_TEXT: Record<Kunde['format'], string> = { zugferd: 'ZUGFeRD', xrechnung: 'XRechnung', pdf: 'PDF' };
+
+function TextFeld({ p, name, label, wert, setze }: { p: FeldPruefung; name: string; label: string; wert: string | undefined; setze: (v: string) => void }) {
+  return <Feld pruefung={p} name={name} label={label}><input {...p.eingabe(name)} value={wert ?? ''} onChange={(e) => setze(e.target.value)} /></Feld>;
+}
+
+/** Ein eigenes Bauteil je Maske, damit Hinweise mit dem Schließen der Schublade verschwinden. */
+function KundeMaske({ kunde, setKunde, meldung, onSpeichern, onAbbrechen }: { kunde: KundeBearbeitung; setKunde: (k: KundeBearbeitung) => void; meldung: ReactNode; onSpeichern: () => void; onAbbrechen: () => void }) {
+  const p = useFeldPruefung(feldFehler(KundeEingabeSchema, kunde));
+  const absenden = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); if (p.freigeben(e.currentTarget)) onSpeichern(); };
+  const feld = (name: keyof KundeEingabe & string, label: string) => <TextFeld p={p} name={name} label={label} wert={kunde[name] as string | undefined} setze={(v) => setKunde({ ...kunde, [name]: v })} />;
+  return (
+    <form className="maske einspaltig" noValidate onSubmit={absenden}>
+      {meldung}
+      {feld('nummer', 'Kundennummer (leer = vergeben)')}
+      <label>Art<select value={kunde.typ} onChange={(e) => setKunde({ ...kunde, typ: e.target.value as Kunde['typ'] })}><option value="unternehmen">Unternehmen</option><option value="privat">Privatperson</option></select></label>
+      {feld('name', 'Name')}
+      {feld('zusatz', 'Zusatz')}
+      {feld('strasse', 'Straße')}
+      {feld('hausnummer', 'Hausnummer')}
+      {feld('plz', 'PLZ')}
+      {feld('ort', 'Ort')}
+      {feld('email', 'E-Mail')}
+      {/* Bleibt bei Privatpersonen sichtbar, solange der Wert ungültig ist, sonst ließe er sich nicht korrigieren. */}
+      {(kunde.typ === 'unternehmen' || p.fehler.ustId) && feld('ustId', 'USt-IdNr.')}
+      {kunde.typ === 'unternehmen' && (
+        <label>Format
+          <select value={kunde.format ?? 'zugferd'} onChange={(e) => setKunde({ ...kunde, format: e.target.value as Kunde['format'] })}>
+            <option value="zugferd">ZUGFeRD (PDF mit XML)</option><option value="xrechnung">XRechnung (XML)</option><option value="pdf">PDF</option>
+          </select>
+        </label>
+      )}
+      {kunde.typ === 'unternehmen' && kunde.format === 'xrechnung' && feld('kaeuferreferenz', 'Käuferreferenz / Leitweg-ID')}
+      <label className="schalter"><input type="checkbox" checked={kunde.aktiv ?? true} onChange={(e) => setKunde({ ...kunde, aktiv: e.target.checked })} />aktiv</label>
+      <div className="aktionen">
+        <button type="submit">Speichern</button>
+        <button type="button" className="sekundaer" onClick={onAbbrechen}>Abbrechen</button>
+      </div>
+    </form>
+  );
+}
+
+function ArtikelMaske({ artikel, setArtikel, meldung, onSpeichern, onAbbrechen }: { artikel: ArtikelBearbeitung; setArtikel: Dispatch<SetStateAction<ArtikelBearbeitung | null>>; meldung: ReactNode; onSpeichern: () => void; onAbbrechen: () => void }) {
+  const p = useFeldPruefung(feldFehler(ArtikelEingabeSchema, artikel));
+  const absenden = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); if (p.freigeben(e.currentTarget)) onSpeichern(); };
+  return (
+    <form className="maske einspaltig" noValidate onSubmit={absenden}>
+      {meldung}
+      <TextFeld p={p} name="name" label="Name" wert={artikel.name} setze={(v) => setArtikel({ ...artikel, name: v })} />
+      <label>Einheit
+        <select value={artikel.einheit} onChange={(e) => setArtikel({ ...artikel, einheit: e.target.value as Artikel['einheit'] })}>
+          {EINHEITEN.map((x) => <option key={x.code} value={x.code}>{x.name || '–'}</option>)}
+        </select>
+      </label>
+      <Feld pruefung={p} name="preisCent" label="Preis"><ZahlFeld eingabe={p.eingabe('preisCent')} label="Preis" wert={artikel.preisCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setArtikel((a) => (a ? { ...a, preisCent: n } : a))} /></Feld>
+      <label className="schalter"><input type="checkbox" checked={artikel.preisBrutto ?? false} onChange={(e) => setArtikel({ ...artikel, preisBrutto: e.target.checked })} />Bruttopreis</label>
+      <Feld pruefung={p} name="steuersatz" label="Steuersatz">
+        <select {...p.eingabe('steuersatz')} value={artikel.steuersatz} onChange={(e) => setArtikel({ ...artikel, steuersatz: Number(e.target.value) as Artikel['steuersatz'] })}>
+          <option value={19}>19 %</option><option value={7}>7 %</option><option value={0}>0 %</option>
+        </select>
+      </Feld>
+      {artikel.steuersatz === 0 && <TextFeld p={p} name="befreiungsgrund" label="Befreiungsgrund" wert={artikel.befreiungsgrund} setze={(v) => setArtikel({ ...artikel, befreiungsgrund: v })} />}
+      <TextFeld p={p} name="erloeskonto" label="Erlöskonto" wert={artikel.erloeskonto} setze={(v) => setArtikel({ ...artikel, erloeskonto: v })} />
+      <label className="schalter"><input type="checkbox" checked={artikel.aktiv ?? true} onChange={(e) => setArtikel({ ...artikel, aktiv: e.target.checked })} />aktiv</label>
+      <div className="aktionen">
+        <button type="submit">Speichern</button>
+        <button type="button" className="sekundaer" onClick={onAbbrechen}>Abbrechen</button>
+      </div>
+    </form>
+  );
+}
 
 export function KundenArtikel() {
   const [reiter, setReiter] = useState<'kunden' | 'artikel'>('kunden');
@@ -40,9 +111,6 @@ export function KundenArtikel() {
   const artikelSpeichern = ({ id, ...eingabe }: ArtikelBearbeitung) => speichern(() => (id ? rechnungenApi.artikelAendern(id, eingabe) : rechnungenApi.artikelAnlegen(eingabe)));
   const zeile = (aktion: () => void) => ({ className: 'klickbar', tabIndex: 0, onClick: aktion, onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') aktion(); } });
   const meldung = fehler && <p role="alert">{fehler}</p>;
-  const textFeld = (label: string, wert: string | undefined, setze: (v: string) => void) => (
-    <label key={label}>{label}<input value={wert ?? ''} onChange={(e) => setze(e.target.value)} /></label>
-  );
 
   return (
     <section className="seite-stapel">
@@ -83,62 +151,11 @@ export function KundenArtikel() {
       </div>
 
       <Schublade titel={kunde?.id ? 'Kunde bearbeiten' : 'Neuer Kunde'} offen={kunde !== null} onSchliessen={schliessen}>
-        {kunde && (
-          <form className="maske einspaltig" onSubmit={(e) => { e.preventDefault(); void kundeSpeichern(kunde); }}>
-            {meldung}
-            {textFeld('Kundennummer (leer = vergeben)', kunde.nummer, (v) => setKunde({ ...kunde, nummer: v }))}
-            <label>Art<select value={kunde.typ} onChange={(e) => setKunde({ ...kunde, typ: e.target.value as Kunde['typ'] })}><option value="unternehmen">Unternehmen</option><option value="privat">Privatperson</option></select></label>
-            {textFeld('Name', kunde.name, (v) => setKunde({ ...kunde, name: v }))}
-            {textFeld('Zusatz', kunde.zusatz, (v) => setKunde({ ...kunde, zusatz: v }))}
-            {textFeld('Straße', kunde.strasse, (v) => setKunde({ ...kunde, strasse: v }))}
-            {textFeld('Hausnummer', kunde.hausnummer, (v) => setKunde({ ...kunde, hausnummer: v }))}
-            {textFeld('PLZ', kunde.plz, (v) => setKunde({ ...kunde, plz: v }))}
-            {textFeld('Ort', kunde.ort, (v) => setKunde({ ...kunde, ort: v }))}
-            {textFeld('E-Mail', kunde.email, (v) => setKunde({ ...kunde, email: v }))}
-            {kunde.typ === 'unternehmen' && textFeld('USt-IdNr.', kunde.ustId, (v) => setKunde({ ...kunde, ustId: v }))}
-            {kunde.typ === 'unternehmen' && (
-              <label>Format
-                <select value={kunde.format ?? 'zugferd'} onChange={(e) => setKunde({ ...kunde, format: e.target.value as Kunde['format'] })}>
-                  <option value="zugferd">ZUGFeRD (PDF mit XML)</option><option value="xrechnung">XRechnung (XML)</option><option value="pdf">PDF</option>
-                </select>
-              </label>
-            )}
-            {kunde.typ === 'unternehmen' && kunde.format === 'xrechnung' && textFeld('Käuferreferenz / Leitweg-ID', kunde.kaeuferreferenz, (v) => setKunde({ ...kunde, kaeuferreferenz: v }))}
-            <label className="schalter"><input type="checkbox" checked={kunde.aktiv ?? true} onChange={(e) => setKunde({ ...kunde, aktiv: e.target.checked })} />aktiv</label>
-            <div className="aktionen">
-              <button type="submit">Speichern</button>
-              <button type="button" className="sekundaer" onClick={schliessen}>Abbrechen</button>
-            </div>
-          </form>
-        )}
+        {kunde && <KundeMaske kunde={kunde} setKunde={setKunde} meldung={meldung} onSpeichern={() => void kundeSpeichern(kunde)} onAbbrechen={schliessen} />}
       </Schublade>
 
       <Schublade titel={artikel?.id ? 'Artikel bearbeiten' : 'Neuer Artikel'} offen={artikel !== null} onSchliessen={schliessen}>
-        {artikel && (
-          <form className="maske einspaltig" onSubmit={(e) => { e.preventDefault(); void artikelSpeichern(artikel); }}>
-            {meldung}
-            {textFeld('Name', artikel.name, (v) => setArtikel({ ...artikel, name: v }))}
-            <label>Einheit
-              <select value={artikel.einheit} onChange={(e) => setArtikel({ ...artikel, einheit: e.target.value as Artikel['einheit'] })}>
-                {EINHEITEN.map((x) => <option key={x.code} value={x.code}>{x.name || '–'}</option>)}
-              </select>
-            </label>
-            <label>Preis<ZahlFeld label="Preis" wert={artikel.preisCent} anzeige={preisAnzeige} lies={preisLesen} onWert={(n) => setArtikel((a) => (a ? { ...a, preisCent: n } : a))} /></label>
-            <label className="schalter"><input type="checkbox" checked={artikel.preisBrutto ?? false} onChange={(e) => setArtikel({ ...artikel, preisBrutto: e.target.checked })} />Bruttopreis</label>
-            <label>Steuersatz
-              <select value={artikel.steuersatz} onChange={(e) => setArtikel({ ...artikel, steuersatz: Number(e.target.value) as Artikel['steuersatz'] })}>
-                <option value={19}>19 %</option><option value={7}>7 %</option><option value={0}>0 %</option>
-              </select>
-            </label>
-            {artikel.steuersatz === 0 && textFeld('Befreiungsgrund', artikel.befreiungsgrund, (v) => setArtikel({ ...artikel, befreiungsgrund: v }))}
-            {textFeld('Erlöskonto', artikel.erloeskonto, (v) => setArtikel({ ...artikel, erloeskonto: v }))}
-            <label className="schalter"><input type="checkbox" checked={artikel.aktiv ?? true} onChange={(e) => setArtikel({ ...artikel, aktiv: e.target.checked })} />aktiv</label>
-            <div className="aktionen">
-              <button type="submit">Speichern</button>
-              <button type="button" className="sekundaer" onClick={schliessen}>Abbrechen</button>
-            </div>
-          </form>
-        )}
+        {artikel && <ArtikelMaske artikel={artikel} setArtikel={setArtikel} meldung={meldung} onSpeichern={() => void artikelSpeichern(artikel)} onAbbrechen={schliessen} />}
       </Schublade>
     </section>
   );

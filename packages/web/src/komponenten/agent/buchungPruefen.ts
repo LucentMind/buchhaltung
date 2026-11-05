@@ -1,4 +1,5 @@
 import { formatEuro } from '@buchhaltung/shared';
+import { betragFehler } from '../ui/pruefHelfer';
 
 const KONTO = /^\d{4}$/;
 
@@ -9,14 +10,15 @@ function istIsoDatum(s: unknown): boolean {
 }
 const positivGanz = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0;
 
-/** Prüft die bearbeitete einfache Buchung; liefert eine Fehlermeldung oder `null`. */
-export function pruefeEinfach(b: { datum: unknown; bruttoCent: unknown; finanzkonto: unknown; gegenkonto: unknown; entgeltCent?: unknown }): string | null {
-  if (!istIsoDatum(b.datum)) return 'Das Datum muss ein gültiges Datum im Format JJJJ-MM-TT sein.';
-  if (!positivGanz(b.bruttoCent)) return 'Der Betrag muss größer als 0 sein.';
-  if (b.entgeltCent !== undefined && !positivGanz(b.entgeltCent)) return 'Das Entgelt muss größer als 0 sein.';
-  if (typeof b.finanzkonto !== 'string' || !KONTO.test(b.finanzkonto)) return 'Das Finanzkonto muss vierstellig sein.';
-  if (typeof b.gegenkonto !== 'string' || !KONTO.test(b.gegenkonto)) return 'Das Gegenkonto muss vierstellig sein.';
-  return null;
+/** Prüft die bearbeitete einfache Buchung; liefert je Eingabefeld die Meldung. */
+export function einfachFehler(f: { datum: string; brutto: string; entgelt: string; finanzkonto: string; gegenkonto: string }): Record<string, string | undefined> {
+  return {
+    datum: istIsoDatum(f.datum) ? undefined : 'Das Datum muss ein gültiges Datum im Format JJJJ-MM-TT sein.',
+    brutto: betragFehler(f.brutto),
+    entgelt: betragFehler(f.entgelt, { pflicht: false }),
+    finanzkonto: KONTO.test(f.finanzkonto) ? undefined : 'Das Finanzkonto muss vierstellig sein.',
+    gegenkonto: KONTO.test(f.gegenkonto) ? undefined : 'Das Gegenkonto muss vierstellig sein.',
+  };
 }
 
 /** Prüft die Zeilen einer bearbeiteten Mehrzeilenbuchung (Summenprüfung Soll = Haben); liefert eine Fehlermeldung oder `null`. */

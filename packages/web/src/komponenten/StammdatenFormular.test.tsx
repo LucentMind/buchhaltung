@@ -35,6 +35,28 @@ describe('StammdatenFormular', () => {
     expect(onSpeichern).not.toHaveBeenCalled();
   });
 
+  it('zeigt Hinweise nach Verlassen des Felds am jeweiligen Feld', () => {
+    render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={vi.fn()} />);
+    const ustId = screen.getByLabelText('USt-IdNr.');
+    fireEvent.change(ustId, { target: { value: 'DE1' } });
+    fireEvent.blur(ustId);
+    const hinweis = screen.getByText('USt-IdNr. in der Form DE123456789');
+    expect(ustId.getAttribute('aria-describedby')).toBe(hinweis.id);
+  });
+
+  it('nennt ungültige Steuerparameter am Feld statt als technische Meldung', () => {
+    const onSpeichern = vi.fn();
+    render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={onSpeichern} />);
+    fireEvent.change(screen.getByLabelText('Hebesatz Gewerbesteuer (%)'), { target: { value: 'viel' } });
+    fireEvent.change(screen.getByLabelText('Verlustvortrag KSt (€)'), { target: { value: 'abc' } });
+    fireEvent.change(screen.getByLabelText('Stand zum 31.12. des Jahres'), { target: { value: '1999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stammdaten speichern' }));
+    expect(screen.getByText('Bitte eine Zahl eingeben')).toBeTruthy();
+    expect(screen.getByText('Betrag ungültig, z. B. 1.234,56')).toBeTruthy();
+    expect(screen.getByText('Mindestens 2000')).toBeTruthy();
+    expect(onSpeichern).not.toHaveBeenCalled();
+  });
+
   it('rechnet nach Wechsel des Landes in dessen ELSTER-Form um', async () => {
     const onSpeichern = vi.fn().mockResolvedValue(undefined);
     render(<StammdatenFormular stammdaten={stammdaten} einstellungen={einstellungen} onSpeichern={onSpeichern} />);

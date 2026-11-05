@@ -71,7 +71,7 @@ describe('BuchungsMaske', () => {
     fireEvent.change(screen.getByLabelText('Betrag brutto'), { target: { value: 'abc' } });
     fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '4970' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Buchen' }).closest('form')!);
-    expect(await screen.findByText(/Ungültiger Betrag/)).toBeTruthy();
+    expect(await screen.findByText('Betrag ungültig, z. B. 1.234,56')).toBeTruthy();
     expect(onSpeichern).not.toHaveBeenCalled();
   });
 

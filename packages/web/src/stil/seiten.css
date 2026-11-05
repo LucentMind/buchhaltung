@@ -143,6 +143,8 @@ table.gliederung tfoot th { text-transform: none; letter-spacing: 0; font-size: 
 .rueckstellung { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
 .rueckstellung label { display: flex; flex-direction: column; gap: 4px; font-size: 0.87rem; color: var(--text-3); }
 .rueckstellung input { width: 8rem; }
+.rueckstellung-felder { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.rueckstellung .feld { max-width: 10rem; }
 
 .pruef-gruppe { padding: 12px 18px; border-bottom: 1px solid var(--linie-2); }
 .pruef-gruppe:last-child { border-bottom: 0; }

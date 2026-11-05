@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Cent } from '../geld';
 import { CentSchema, IsoDatumSchema, KontoNummerSchema } from '../schemas';
 import { EINHEIT_CODES } from './einheiten';
-import { normalisiereIban, pruefeIban } from './iban';
+import { ibanFehler, normalisiereIban } from './iban';
 import { pruefeNummernformat } from './nummern';
 import { STEUERFREI_GESPERRT } from './pflichtangaben';
 import type { AnteilJeSatz, PositionBerechnet, Preisart, RechnungSatz, SteuerZeile } from './rechnen';
@@ -97,8 +97,8 @@ export const RechnungEntwurfSchema = z
 export type RechnungEntwurf = z.output<typeof RechnungEntwurfSchema>;
 
 export const RechnungEinstellungSchema = z.object({
-  iban: z.string().transform(normalisiereIban).refine((s) => s === '' || pruefeIban(s), 'IBAN ungültig (Prüfziffer)').default(''),
-  bic: T(11).transform((s) => s.toUpperCase()).refine((s) => /^([A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?)?$/.test(s), 'BIC ungültig').default(''),
+  iban: z.string().transform(normalisiereIban).superRefine((s, ctx) => { const f = ibanFehler(s); if (f) ctx.addIssue({ code: z.ZodIssueCode.custom, message: f }); }).default(''),
+  bic: T(11).transform((s) => s.toUpperCase()).refine((s) => /^([A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?)?$/.test(s), 'BIC hat 8 oder 11 Stellen, z. B. COBADEFFXXX').default(''),
   bank: T(100).default(''),
   kontaktName: T(200).default(''),
   email: Email.default(''),

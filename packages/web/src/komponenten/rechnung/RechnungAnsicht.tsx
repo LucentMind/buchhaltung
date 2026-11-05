@@ -1,7 +1,9 @@
 import { formatEuro, parseBetrag, type Buchung, type Kunde, type RechnungDetail, type ZuordnungArt } from '@buchhaltung/shared';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { rechnungenApi, useForderungsbuchungen, useGuthaben, useOffeneDesKunden } from '../../api/rechnungen';
 import { datumDe } from '../anzeige';
+import { Feld, useFeldPruefung, type FeldPruefung } from '../ui/Feld';
+import { betragFehler, datumFehler } from '../ui/pruefHelfer';
 import { BestaetigenDialog } from './BestaetigenDialog';
 import { mailtoLink, ZAHLSTATUS_TEXT } from './rechnungHelfer';
 
@@ -20,6 +22,27 @@ function KontoWahl({ wert, onWahl }: { wert: Finanzkonto; onWahl: (k: Finanzkont
     </label>
   );
 }
+
+/** Eingabemaske einer Zahlungsaktion; existiert nur, solange sie offen ist, und beginnt deshalb ohne Hinweise. */
+function Aktionsmaske({ fehler, knopf, gesperrt = false, onAbsenden, onAbbrechen, children }: { fehler: Record<string, string | undefined>; knopf: string; gesperrt?: boolean; onAbsenden: () => void; onAbbrechen: () => void; children: (p: FeldPruefung) => ReactNode }) {
+  const p = useFeldPruefung(fehler);
+  return (
+    <form className="maske" noValidate onSubmit={(ev) => { ev.preventDefault(); if (p.freigeben(ev.currentTarget)) onAbsenden(); }}>
+      {children(p)}
+      <div className="aktionen voll">
+        <button type="submit" disabled={gesperrt}>{knopf}</button>
+        <button type="button" className="sekundaer" onClick={onAbbrechen}>Abbrechen</button>
+      </div>
+    </form>
+  );
+}
+
+const DatumFeld = ({ p, wert, setze }: { p: FeldPruefung; wert: string; setze: (v: string) => void }) => (
+  <Feld pruefung={p} name="datum" label="Datum"><input {...p.eingabe('datum')} type="date" value={wert} onChange={(e) => setze(e.target.value)} /></Feld>
+);
+const BetragFeld = ({ p, wert, setze }: { p: FeldPruefung; wert: string; setze: (v: string) => void }) => (
+  <Feld pruefung={p} name="betrag" label="Betrag"><input {...p.eingabe('betrag')} inputMode="decimal" value={wert} onChange={(e) => setze(e.target.value)} /></Feld>
+);
 
 interface Rueckfrage { titel: string; text: string; folge: string; begruendung?: boolean; ausfuehren: (begruendung: string) => Promise<unknown> }
 
@@ -116,18 +139,20 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
         )}
       </div>
       {zahlung && (
-        <form className="maske" onSubmit={(ev) => { ev.preventDefault(); buchen(); }}>
-          <label>Datum<input type="date" value={zahlung.datum} onChange={(e) => setZahlung({ ...zahlung, datum: e.target.value })} /></label>
-          <label>Betrag<input inputMode="decimal" value={zahlung.betrag} onChange={(e) => setZahlung({ ...zahlung, betrag: e.target.value })} /></label>
-          <KontoWahl wert={zahlung.finanzkonto} onWahl={(k) => setZahlung({ ...zahlung, finanzkonto: k })} />
-          <div className="aktionen voll">
-            <button type="submit">Buchen</button>
-            <button type="button" className="sekundaer" onClick={() => setZahlung(null)}>Abbrechen</button>
-          </div>
-        </form>
+        <Aktionsmaske fehler={{ datum: datumFehler(zahlung.datum), betrag: betragFehler(zahlung.betrag) }} knopf="Buchen" onAbsenden={buchen} onAbbrechen={() => setZahlung(null)}>
+          {(p) => (
+            <>
+              <DatumFeld p={p} wert={zahlung.datum} setze={(datum) => setZahlung({ ...zahlung, datum })} />
+              <BetragFeld p={p} wert={zahlung.betrag} setze={(betrag) => setZahlung({ ...zahlung, betrag })} />
+              <KontoWahl wert={zahlung.finanzkonto} onWahl={(k) => setZahlung({ ...zahlung, finanzkonto: k })} />
+            </>
+          )}
+        </Aktionsmaske>
       )}
       {zuordnung && (
-        <form className="maske" onSubmit={(ev) => { ev.preventDefault(); zuordnenFragen(); }}>
+        <Aktionsmaske fehler={{ betrag: betragFehler(zuordnung.betrag) }} knopf="Zuordnen" gesperrt={zuordnung.buchungId === ''} onAbsenden={zuordnenFragen} onAbbrechen={() => setZuordnung(null)}>
+          {(p) => (
+            <>
           <label className="voll">Buchung
             <select value={zuordnung.buchungId} onChange={(e) => {
               const b = zahlungseingaenge.find((x) => String(x.id) === e.target.value);
@@ -137,12 +162,10 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
               {zahlungseingaenge.map((b) => <option key={b.id} value={b.id}>{b.belegnummer} · {datumDe(b.datum)} · {b.text} · {formatEuro(haben1400(b))}</option>)}
             </select>
           </label>
-          <label>Betrag<input inputMode="decimal" value={zuordnung.betrag} onChange={(e) => setZuordnung({ ...zuordnung, betrag: e.target.value })} /></label>
-          <div className="aktionen voll">
-            <button type="submit" disabled={zuordnung.buchungId === ''}>Zuordnen</button>
-            <button type="button" className="sekundaer" onClick={() => setZuordnung(null)}>Abbrechen</button>
-          </div>
-        </form>
+          <BetragFeld p={p} wert={zuordnung.betrag} setze={(betrag) => setZuordnung({ ...zuordnung, betrag })} />
+            </>
+          )}
+        </Aktionsmaske>
       )}
       {guthabenCent > 0 && (
         <>
@@ -155,7 +178,9 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
         </>
       )}
       {verrechnung && (
-        <form className="maske" onSubmit={(ev) => { ev.preventDefault(); verrechnenFragen(); }}>
+        <Aktionsmaske fehler={{ betrag: betragFehler(verrechnung.betrag), datum: datumFehler(verrechnung.datum) }} knopf="Verrechnen" gesperrt={verrechnung.rechnungId === ''} onAbsenden={verrechnenFragen} onAbbrechen={() => setVerrechnung(null)}>
+          {(p) => (
+            <>
           <label className="voll">Rechnung
             <select value={verrechnung.rechnungId} onChange={(e) => {
               const ziel = verrechenbar.find((x) => String(x.id) === e.target.value);
@@ -165,24 +190,22 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
               {verrechenbar.map((x) => <option key={x.id} value={x.id}>{x.nummer} · offen {formatEuro(x.offenCent)}</option>)}
             </select>
           </label>
-          <label>Betrag<input inputMode="decimal" value={verrechnung.betrag} onChange={(e) => setVerrechnung({ ...verrechnung, betrag: e.target.value })} /></label>
-          <label>Datum<input type="date" value={verrechnung.datum} onChange={(e) => setVerrechnung({ ...verrechnung, datum: e.target.value })} /></label>
-          <div className="aktionen voll">
-            <button type="submit" disabled={verrechnung.rechnungId === ''}>Verrechnen</button>
-            <button type="button" className="sekundaer" onClick={() => setVerrechnung(null)}>Abbrechen</button>
-          </div>
-        </form>
+          <BetragFeld p={p} wert={verrechnung.betrag} setze={(betrag) => setVerrechnung({ ...verrechnung, betrag })} />
+          <DatumFeld p={p} wert={verrechnung.datum} setze={(datum) => setVerrechnung({ ...verrechnung, datum })} />
+            </>
+          )}
+        </Aktionsmaske>
       )}
       {erstattung && (
-        <form className="maske" onSubmit={(ev) => { ev.preventDefault(); erstattenFragen(); }}>
-          <label>Datum<input type="date" value={erstattung.datum} onChange={(e) => setErstattung({ ...erstattung, datum: e.target.value })} /></label>
-          <label>Betrag<input inputMode="decimal" value={erstattung.betrag} onChange={(e) => setErstattung({ ...erstattung, betrag: e.target.value })} /></label>
-          <KontoWahl wert={erstattung.finanzkonto} onWahl={(k) => setErstattung({ ...erstattung, finanzkonto: k })} />
-          <div className="aktionen voll">
-            <button type="submit">Erstatten</button>
-            <button type="button" className="sekundaer" onClick={() => setErstattung(null)}>Abbrechen</button>
-          </div>
-        </form>
+        <Aktionsmaske fehler={{ datum: datumFehler(erstattung.datum), betrag: betragFehler(erstattung.betrag) }} knopf="Erstatten" onAbsenden={erstattenFragen} onAbbrechen={() => setErstattung(null)}>
+          {(p) => (
+            <>
+              <DatumFeld p={p} wert={erstattung.datum} setze={(datum) => setErstattung({ ...erstattung, datum })} />
+              <BetragFeld p={p} wert={erstattung.betrag} setze={(betrag) => setErstattung({ ...erstattung, betrag })} />
+              <KontoWahl wert={erstattung.finanzkonto} onWahl={(k) => setErstattung({ ...erstattung, finanzkonto: k })} />
+            </>
+          )}
+        </Aktionsmaske>
       )}
       <h3>Verlauf</h3>
       <ul>

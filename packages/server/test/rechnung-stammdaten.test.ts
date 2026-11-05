@@ -22,6 +22,14 @@ function multipart(inhalt: Buffer) {
   };
 }
 
+describe('Validierung', () => {
+  it('meldet Verstöße je Feld auf Deutsch', async () => {
+    const r = await post('/api/kunden', { typ: 'unternehmen', name: 'Kundenfirma GmbH', ort: 'x'.repeat(101) });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().fehler.details.fieldErrors).toEqual({ ort: ['Höchstens 100 Zeichen'] });
+  });
+});
+
 describe('Kunden', () => {
   it('vergibt K-00001 ff., übernimmt Bestandsnummern, ändert und löscht', async () => {
     const a = await post('/api/kunden', { typ: 'unternehmen', name: 'Kundenfirma GmbH', nummer: 'K-00001' });
