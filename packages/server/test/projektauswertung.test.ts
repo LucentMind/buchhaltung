@@ -41,6 +41,14 @@ describe('Vergleich je Jahr', () => {
     expect(v.nichtVerteiltCent).toBe(-5_000);
     expect(v.projekte.every((p) => p.umlageCent === 0 && p.schluessel === null)).toBe(true);
   });
+
+  it('ohne Umsatz keine Marge', async () => {
+    await szenario(app);
+    const gamma = (await json<{ id: number }>(app, 'POST', '/api/projekte', { name: 'Gamma', kuerzel: 'GA', ton: 3, startDatum: '2026-01-01' })).id;
+    await buche(app, { datum: '2026-07-01', gegenkonto: '4950', richtung: 'ausgabe', bruttoCent: 700, projektId: gamma, text: 'Beratung Gamma' });
+    const g = (await vergleich(2026)).projekte.find((p) => p.projektId === gamma);
+    expect(g).toMatchObject({ umsatzCent: 0, ergebnisCent: -700, margeProzent: null, schluessel: 0 });
+  });
 });
 
 describe('Kumuliert', () => {
@@ -53,6 +61,16 @@ describe('Kumuliert', () => {
     expect(a).toMatchObject({ umsatzCent: 20_000, umlageCent: -3_250, schluessel: null, vorjahr: { umsatzCent: 10_000, ergebnisCent: 8_000 } });
     expect(a.umlageAnteil).toBeCloseTo(3_250 / 7_000, 6);
     expect(v.jahresergebnisCent).toBe(33_500 + 8_000);
+  });
+
+  it('beginnt mit dem Startjahr; ohne Vorjahr im Zeitraum kein Vorjahreswert', async () => {
+    const { alpha } = await szenario(app);
+    await buche(app, { datum: '2025-09-01', gegenkonto: '8400', richtung: 'einnahme', bruttoCent: 11_900, steuerschluessel: 'UST19', projektId: alpha });
+    await json(app, 'PUT', '/api/einstellungen/projekte', { umlageStartjahr: 2026 });
+    const v = await vergleich(2026, 'kumuliert');
+    expect(v.projekte.every((p) => p.vorjahr === null)).toBe(true);
+    expect(v.projekte.find((p) => p.projektId === alpha)).toMatchObject({ umsatzCent: 10_000, ergebnisCent: 7_750 });
+    expect(v.jahresergebnisCent).toBe(33_500);
   });
 });
 
@@ -98,8 +116,32 @@ describe('Detail', () => {
     const d = await json<ProjektDetail>(app, 'GET', `/api/projekte/${beta}/auswertung?jahr=2026&modus=kumuliert`);
     expect(d.monate[0]!.monat).toBe('2026-03');
     expect(d.monate.at(-1)!.monat).toBe('2026-12');
+    expect(d.monate.at(-1)!.kumuliertCent).toBe(d.kumuliertZeile.ergebnisCent);
     const imJahr = await json<ProjektDetail>(app, 'GET', `/api/projekte/${beta}/auswertung?jahr=2026&modus=jahr`);
     expect(imJahr.monate.map((m) => m.monat)[0]).toBe('2026-01');
     expect(imJahr.monate).toHaveLength(12);
+  });
+
+  it('kumuliert: Jahre vor dem Startjahr fehlen, die Monatsreihe endet beim kumulierten Ergebnis', async () => {
+    const { alpha } = await szenario(app);
+    await buche(app, { datum: '2025-09-01', gegenkonto: '8400', richtung: 'einnahme', bruttoCent: 11_900, steuerschluessel: 'UST19', projektId: alpha });
+    await buche(app, { datum: '2025-10-01', gegenkonto: '4950', richtung: 'ausgabe', bruttoCent: 2_000, projektId: alpha, text: 'Beratung' });
+    await json(app, 'PUT', '/api/einstellungen/projekte', { umlageStartjahr: 2026 });
+    const d = await json<ProjektDetail>(app, 'GET', `/api/projekte/${alpha}/auswertung?jahr=2026&modus=kumuliert`);
+    expect(d.monate.some((m) => m.monat.startsWith('2025-'))).toBe(false);
+    expect(d.monate[0]!.monat).toBe('2026-01');
+    expect(d.kumuliertZeile.ergebnisCent).toBe(7_750);
+    expect(d.monate.at(-1)!.kumuliertCent).toBe(d.kumuliertZeile.ergebnisCent);
+  });
+
+  it('kumuliert: Umlage aus Monaten vor dem Projektstart steht im ersten Monat', async () => {
+    const { beta } = await szenario(app);
+    await buche(app, { datum: '2026-01-15', gegenkonto: '4380', richtung: 'ausgabe', bruttoCent: 1_000, text: 'Beitrag Januar' });
+    const d = await json<ProjektDetail>(app, 'GET', `/api/projekte/${beta}/auswertung?jahr=2026&modus=kumuliert`);
+    expect(d.monate[0]).toMatchObject({ monat: '2026-03', einnahmenCent: 30_000, umlageCent: -750, ergebnisCent: 29_250, kumuliertCent: 29_250 });
+    expect(d.kumuliertZeile).toMatchObject({ umlageCent: -4_500, ergebnisCent: 25_500 });
+    expect(d.monate.reduce((s, m) => s + m.umlageCent, 0)).toBe(d.kumuliertZeile.umlageCent);
+    expect(d.monate.reduce((s, m) => s + m.ergebnisCent, 0)).toBe(d.kumuliertZeile.ergebnisCent);
+    expect(d.monate.at(-1)!.kumuliertCent).toBe(d.kumuliertZeile.ergebnisCent);
   });
 });

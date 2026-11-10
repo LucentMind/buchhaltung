@@ -135,27 +135,44 @@ export class Projektauswertung {
     const jahrZeile = jahrV.projekte.find((p) => p.projektId === projektId)!;
     const kumuliertZeile = kumV.projekte.find((p) => p.projektId === projektId)!;
 
-    // Das ausgewertete Jahr gehört immer dazu, damit der Modus „jahr“ zwölf Monate liefert.
-    const erstes = Math.min(startjahr, Number(projekt.startDatum.slice(0, 4)), jahr);
-    const jahreListe = [...new Set([...this.jahreZwischen(erstes, jahr), jahr])].sort((a, b) => a - b);
+    // Ausgewertet wird ab dem Startjahr; das gewählte Jahr gehört immer dazu, damit der Modus „jahr“ zwölf Monate liefert.
+    const jahreListe = [...new Set([...this.jahreZwischen(startjahr, jahr), jahr])].sort((a, b) => a - b);
     const jahre = jahreListe.map((y) => this.jahrDaten(y, ids, startjahr));
-    const vonJahr = (y: number) => jahre.find((j) => j.jahr === y)?.projekte.find((p) => p.projektId === projektId) ?? null;
+    const projektJahr = (j: UmlageJahr) => j.projekte.find((p) => p.projektId === projektId)!;
 
     const reihe: ProjektMonat[] = [];
     let kumuliert = 0;
     for (const j of jahre) {
-      const p = j.projekte.find((x) => x.projektId === projektId)!;
-      p.monate.forEach((m, i) => {
+      projektJahr(j).monate.forEach((m, i) => {
         kumuliert += m.ergebnisCent;
         reihe.push({ monat: `${j.jahr}-${String(i + 1).padStart(2, '0')}`, ...m, kumuliertCent: kumuliert });
       });
     }
-    const startMonat = projekt.startDatum.slice(0, 7);
-    const monate = modus === 'jahr' ? reihe.filter((m) => m.monat.startsWith(`${jahr}-`)) : reihe.filter((m) => m.monat >= startMonat);
+    let monate: ProjektMonat[];
+    if (modus === 'jahr') monate = reihe.filter((m) => m.monat.startsWith(`${jahr}-`));
+    else {
+      // Ab Projektstart, frühestens ab Januar des Startjahres; Werte davor (ab Startjahr) stehen im ersten gezeigten Monat, damit Σ Monate = Kumuliert.
+      const projektStart = projekt.startDatum.slice(0, 7);
+      const beginn = projektStart > `${startjahr}-01` ? projektStart : `${startjahr}-01`;
+      const davor = reihe.filter((m) => m.monat >= `${startjahr}-01` && m.monat < beginn);
+      monate = reihe.filter((m) => m.monat >= beginn).map((m) => ({ ...m }));
+      const erster = monate[0];
+      if (erster) {
+        for (const m of davor) {
+          erster.einnahmenCent += m.einnahmenCent;
+          erster.ausgabenCent += m.ausgabenCent;
+          erster.umlageCent += m.umlageCent;
+          erster.ergebnisCent += m.ergebnisCent;
+        }
+      }
+    }
 
     const kumSumme = kumuliere(jahre.filter((j) => j.jahr >= startjahr)).projekte.find((p) => p.projektId === projektId);
-    const quelle: Partial<Record<Kategorie, KategorieWert>> = (modus === 'jahr' ? vonJahr(jahr)?.kategorien : kumSumme?.kategorien) ?? {};
-    const vorQuelle = modus === 'jahr' ? (this.gibtJahr(jahr - 1) ? (vonJahr(jahr - 1)?.kategorien ?? {}) : null) : null;
+    const quelle: Partial<Record<Kategorie, KategorieWert>> = (modus === 'jahr' ? projektJahr(jahre.find((j) => j.jahr === jahr)!).kategorien : kumSumme?.kategorien) ?? {};
+    // Vorjahr wie im Vergleich: Werte des Vorjahrs, wenn das Geschäftsjahr existiert (auch vor dem Startjahr).
+    const vorQuelle = modus === 'jahr' && this.gibtJahr(jahr - 1)
+      ? projektJahr(jahre.find((j) => j.jahr === jahr - 1) ?? this.jahrDaten(jahr - 1, ids, startjahr)).kategorien
+      : null;
     const umsatz = (modus === 'jahr' ? jahrZeile : kumuliertZeile).umsatzCent;
     const kategorien: ProjektKategorieZeile[] = (Object.entries(quelle) as [Kategorie, KategorieWert][])
       .filter(([, w]) => w.direktCent !== 0 || w.umlageCent !== 0)
