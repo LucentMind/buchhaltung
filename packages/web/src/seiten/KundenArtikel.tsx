@@ -1,6 +1,8 @@
-import { ArtikelEingabeSchema, EINHEITEN, feldFehler, formatEuro, KundeEingabeSchema, type Artikel, type ArtikelEingabe, type Kunde, type KundeEingabe } from '@buchhaltung/shared';
+import { ArtikelEingabeSchema, EINHEITEN, feldFehler, formatEuro, KundeEingabeSchema, type Artikel, type ArtikelEingabe, type Kunde, type KundeEingabe, type Projekt } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { useProjekte } from '../api/projekte';
+import { ProjektOptionen, projektWert } from '../komponenten/projekte/ProjektWahl';
 import { RECHNUNGS_KEYS, rechnungenApi, useArtikel, useKunden } from '../api/rechnungen';
 import { preisAnzeige, preisLesen } from '../komponenten/rechnung/rechnungHelfer';
 import { ZahlFeld } from '../komponenten/rechnung/ZahlFeld';
@@ -23,7 +25,7 @@ function TextFeld({ p, name, label, wert, setze }: { p: FeldPruefung; name: stri
 }
 
 /** Ein eigenes Bauteil je Maske, damit Hinweise mit dem Schließen der Schublade verschwinden. */
-function KundeMaske({ kunde, setKunde, meldung, onSpeichern, onAbbrechen }: { kunde: KundeBearbeitung; setKunde: (k: KundeBearbeitung) => void; meldung: ReactNode; onSpeichern: () => void; onAbbrechen: () => void }) {
+function KundeMaske({ kunde, setKunde, projekte, meldung, onSpeichern, onAbbrechen }: { kunde: KundeBearbeitung; setKunde: (k: KundeBearbeitung) => void; projekte: Projekt[]; meldung: ReactNode; onSpeichern: () => void; onAbbrechen: () => void }) {
   const p = useFeldPruefung(feldFehler(KundeEingabeSchema, kunde));
   const absenden = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); if (p.freigeben(e.currentTarget)) onSpeichern(); };
   const feld = (name: keyof KundeEingabe & string, label: string) => <TextFeld p={p} name={name} label={label} wert={kunde[name] as string | undefined} setze={(v) => setKunde({ ...kunde, [name]: v })} />;
@@ -45,6 +47,13 @@ function KundeMaske({ kunde, setKunde, meldung, onSpeichern, onAbbrechen }: { ku
         <label>Format
           <select value={kunde.format ?? 'zugferd'} onChange={(e) => setKunde({ ...kunde, format: e.target.value as Kunde['format'] })}>
             <option value="zugferd">ZUGFeRD (PDF mit XML)</option><option value="xrechnung">XRechnung (XML)</option><option value="pdf">PDF</option>
+          </select>
+        </label>
+      )}
+      {projekte.length > 0 && (
+        <label>Standardprojekt
+          <select value={kunde.standardProjektId ?? ''} onChange={(e) => setKunde({ ...kunde, standardProjektId: projektWert(e.target.value) })}>
+            <ProjektOptionen projekte={projekte} aktuell={kunde.standardProjektId ?? null} />
           </select>
         </label>
       )}
@@ -94,6 +103,7 @@ export function KundenArtikel() {
   const [artikel, setArtikel] = useState<ArtikelBearbeitung | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const { data: kunden = [] } = useKunden();
+  const { data: projekte = [] } = useProjekte();
   const { data: artikelListe = [] } = useArtikel();
   const queryClient = useQueryClient();
   const schliessen = () => { setKunde(null); setArtikel(null); setFehler(null); };
@@ -151,7 +161,7 @@ export function KundenArtikel() {
       </div>
 
       <Schublade titel={kunde?.id ? 'Kunde bearbeiten' : 'Neuer Kunde'} offen={kunde !== null} onSchliessen={schliessen}>
-        {kunde && <KundeMaske kunde={kunde} setKunde={setKunde} meldung={meldung} onSpeichern={() => void kundeSpeichern(kunde)} onAbbrechen={schliessen} />}
+        {kunde && <KundeMaske kunde={kunde} setKunde={setKunde} projekte={projekte} meldung={meldung} onSpeichern={() => void kundeSpeichern(kunde)} onAbbrechen={schliessen} />}
       </Schublade>
 
       <Schublade titel={artikel?.id ? 'Artikel bearbeiten' : 'Neuer Artikel'} offen={artikel !== null} onSchliessen={schliessen}>

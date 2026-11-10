@@ -7,6 +7,8 @@ export interface ZeilenAuswahl {
   gegenkonto: string;
   steuerschluessel: SteuerschluesselCode;
   vorlageId: number | null;
+  /** undefined: Projekt der Vorlage (setzt der Server); null: allgemein. */
+  projektId?: number | null;
 }
 
 /** Standardaktion je Zeile: Duplikat oder Lesefehler überspringen, mögliches Duplikat klären (mit Vorschlag), Vorschlag mit Konto buchen, sonst Klärung. */
@@ -48,7 +50,7 @@ export function klaerungenMitKontoBuchen(vorschau: VorschauZeile[], auswahl: Zei
   });
 }
 
-export function zuUebernahme(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[], profilId: number, saldoSpeichern: boolean): BankimportUebernehmen {
+export function zuUebernahme(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[], profilId: number, saldoSpeichern: boolean, guvKonten: Set<string> = new Set()): BankimportUebernehmen {
   const zeilen: BankimportZeileEingabe[] = [];
   for (const z of vorschau) {
     if (z.fehler !== null || z.datum === null || z.betragCent === null) continue;
@@ -59,6 +61,7 @@ export function zuUebernahme(vorschau: VorschauZeile[], auswahl: ZeilenAuswahl[]
       ...(z.vorschlag?.rechnung && a.aktion === 'buchen' && a.gegenkonto === '1400'
         ? { kundeId: z.vorschlag.rechnung.kundeId, rechnungen: z.vorschlag.rechnung.teile.map((t) => ({ rechnungId: t.rechnungId, betragCent: t.betragCent })) }
         : {}),
+      ...(a.projektId !== undefined && guvKonten.has(a.gegenkonto) ? { projektId: a.projektId } : {}),
       entgeltCent: z.entgeltCent, ...(z.notiz ? { notiz: z.notiz } : {}),
     });
   }

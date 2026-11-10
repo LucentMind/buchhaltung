@@ -1,13 +1,16 @@
 import { BankimportProfilEingabeSchema, STEUERSCHLUESSEL, feldFehler, formatEuro, parseBetrag, type BankimportProfilEingabe, type SteuerschluesselCode } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
+import { useProjekte } from '../api/projekte';
 import { RECHNUNGS_KEYS } from '../api/rechnungen';
-import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, type CsvErkennung, type UebernahmeErgebnis, type VorschauZeile } from '../api/hooks';
+import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, useVorlagen, type CsvErkennung, type UebernahmeErgebnis, type VorschauZeile } from '../api/hooks';
 import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
+import { guvKontoMenge } from '../komponenten/projekte/projektHelfer';
+import { ProjektOptionen, projektWert } from '../komponenten/projekte/ProjektWahl';
 import { KlaerungsListe } from '../komponenten/KlaerungsListe';
 import { Chip, StatusText } from '../komponenten/ui/Chip';
 import { Dateizone } from '../komponenten/ui/Dateizone';
@@ -34,6 +37,10 @@ export function BankImport() {
   const { data: profile = [] } = useBankimportProfile();
   const { data: konten = [] } = useKonten(true);
   const { data: salden = [] } = useKontoauszugSalden(jahr);
+  const { data: vorlagen = [] } = useVorlagen();
+  const { data: projekte = [] } = useProjekte();
+  const guvKonten = useMemo(() => guvKontoMenge(konten), [konten]);
+  const projektDerZeile = (a: ZeilenAuswahl) => (a.projektId !== undefined ? a.projektId : (vorlagen.find((v) => v.id === a.vorlageId)?.projektId ?? null));
   const queryClient = useQueryClient();
   const mitSperrpruefung = useMitSperrpruefung();
   const [datei, setDatei] = useState<File | null>(null);
@@ -135,7 +142,7 @@ export function BankImport() {
     setFehler(null);
     setLaeuft(true);
     try {
-      const e = await mitSperrpruefung(() => api<UebernahmeErgebnis>('/bankimport/uebernehmen', { method: 'POST', json: zuUebernahme(vorschau, auswahl, Number(profilId), saldoSpeichern) }));
+      const e = await mitSperrpruefung(() => api<UebernahmeErgebnis>('/bankimport/uebernehmen', { method: 'POST', json: zuUebernahme(vorschau, auswahl, Number(profilId), saldoSpeichern, guvKonten) }));
       setErgebnis(e);
       setVorschau(null);
       await Promise.all([...BUCHUNGS_KEYS, ...RECHNUNGS_KEYS].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
@@ -262,7 +269,7 @@ export function BankImport() {
           </div>
           <div className="karte ohne-rand-innen tabelle-rahmen">
           <table className="bankimport-vorschau">
-            <thead><tr><th>#</th><th>Datum</th><th>Text</th><th className="zahl">Betrag</th><th className="zahl">Saldo</th><th>Aktion</th><th>Gegenkonto</th><th>Steuer</th><th>Hinweis</th></tr></thead>
+            <thead><tr><th>#</th><th>Datum</th><th>Text</th><th className="zahl">Betrag</th><th className="zahl">Saldo</th><th>Aktion</th><th>Gegenkonto</th><th>Steuer</th>{projekte.length > 0 && <th>Projekt</th>}<th>Hinweis</th></tr></thead>
             <tbody>
               {vorschau.map((z) => {
                 const a = auswahl.find((x) => x.nr === z.nr)!;
@@ -278,7 +285,7 @@ export function BankImport() {
                       </select>
                     </td>
                     <td>
-                      <select aria-label={`Gegenkonto Zeile ${z.nr}`} value={a.gegenkonto} onChange={(e) => setzeAuswahl(z.nr, { gegenkonto: e.target.value, vorlageId: null, ...(a.aktion === 'klaerung' && e.target.value ? { aktion: 'buchen' as const } : {}) })}>
+                      <select aria-label={`Gegenkonto Zeile ${z.nr}`} value={a.gegenkonto} onChange={(e) => setzeAuswahl(z.nr, { gegenkonto: e.target.value, vorlageId: null, projektId: undefined, ...(a.aktion === 'klaerung' && e.target.value ? { aktion: 'buchen' as const } : {}) })}>
                         <option value="">– wählen –</option>
                         {konten.filter((k) => k.typ !== 'steuer').map((k) => <option key={k.nummer} value={k.nummer}>{k.nummer} {k.name}</option>)}
                       </select>
@@ -288,6 +295,13 @@ export function BankImport() {
                         {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code} title={s.bezeichnung}>{s.code}</option>)}
                       </select>
                     </td>
+                    {projekte.length > 0 && (
+                      <td>
+                        <select aria-label={`Projekt Zeile ${z.nr}`} value={projektDerZeile(a) ?? ''} disabled={!guvKonten.has(a.gegenkonto)} onChange={(e) => setzeAuswahl(z.nr, { projektId: projektWert(e.target.value) })}>
+                          <ProjektOptionen projekte={projekte} aktuell={projektDerZeile(a)} />
+                        </select>
+                      </td>
+                    )}
                     <td>
                       {hinweisText(z)}
                       {z.vorschlag?.rechnung && (

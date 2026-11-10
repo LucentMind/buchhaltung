@@ -111,6 +111,9 @@ export function RechnungAnsicht({ r, kunde, firma, heute, onAktion }: Props) {
         <strong>{r.nummer}</strong> · {r.kundeName} · {ZAHLSTATUS_TEXT[r.zahlstatus]} · {formatEuro(r.bruttoCent)} · offen {formatEuro(r.offenCent)}
         {r.ueberfaelligTage > 0 ? ` · ${r.ueberfaelligTage} Tage überfällig` : ''}
       </p>
+      {r.buchungId !== null && (r.buchungProjektId ?? null) !== (r.projektId ?? null) && (
+        <p className="leise">Die Buchung dieser Rechnung ist einem anderen Projekt zugeordnet als die Rechnung.</p>
+      )}
       <div className="aktionen">
         {r.dateiSha256 && <a className="knopf sekundaer" href={`/api/rechnungen/${r.id}/datei`} download>Herunterladen</a>}
         {r.sichtkopieSha256 && <a className="knopf sekundaer" href={`/api/rechnungen/${r.id}/sichtkopie`} download>Sichtkopie</a>}
