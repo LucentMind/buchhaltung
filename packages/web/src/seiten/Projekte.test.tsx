@@ -28,6 +28,23 @@ describe('Seite Projekte', () => {
     expect(screen.getByText(/vorläufig/)).toBeTruthy();
   });
 
+  it('zeigt Gemeinkosten als positive Kosten, auch in der Summenzeile', async () => {
+    stubApi({ '/projekte/auswertung': VERGLEICH, '/projekte': [ALPHA], '/einstellungen/projekte': { umlageStartjahr: 2025 } });
+    render(huelle(<Projekte />, { pfad: '/projekte', jahr: 2026 }));
+    const tabelle = await screen.findByRole('table', { name: 'Projektvergleich 2026' });
+    expect(within(tabelle).getAllByText('12,50')).toHaveLength(2);
+    expect(within(tabelle).queryByText('−12,50')).toBeNull();
+  });
+
+  it('meldet einen Fehler der Auswertung', async () => {
+    const f = vi.fn(async (url: string) => (url.includes('/projekte/auswertung')
+      ? new Response(JSON.stringify({ fehler: { code: 'INTERN', nachricht: 'Auswertung kaputt' } }), { status: 500 })
+      : new Response(JSON.stringify(url.includes('/einstellungen') ? { umlageStartjahr: 2025 } : [ALPHA]), { status: 200 })));
+    vi.stubGlobal('fetch', f);
+    render(huelle(<Projekte />, { pfad: '/projekte', jahr: 2026 }));
+    expect(await screen.findByText('Auswertung kaputt')).toBeTruthy();
+  });
+
   it('legt ein Projekt über die Schublade an', async () => {
     const f = stubApi({ '/projekte/auswertung': VERGLEICH, '/projekte': [ALPHA], '/einstellungen/projekte': { umlageStartjahr: 2025 } });
     render(huelle(<Projekte />, { pfad: '/projekte', jahr: 2026 }));

@@ -47,6 +47,16 @@ describe('journalFilter', () => {
     expect(ids(null)).toEqual([1, 2, 3]);
   });
 
+  it('schließt die Ergebnisbuchung des Jahresabschlusses aus Allgemein und Umsatz ohne Projekt aus', () => {
+    const z = (konto: string) => ({ id: 1, konto, kontoName: '', seite: 'soll' as const, betragCent: 100, steuerschluessel: null, erzeugtDurchSteuer: false });
+    const abschluss = b(9, '2026-12-31', 'Ergebnis', 100, { herkunft: 'abschluss', abschlussSchritt: 'ergebnis', zeilen: [z('8400'), z('9990')] });
+    const normal = b(8, '2026-01-02', 'B', 100, { zeilen: [z('8400'), z('1200')] });
+    const ids = (projekt: JournalFilter['projekt']) => filtereJournal([normal, abschluss], { ...LEERER_FILTER, projekt }).map((x) => x.id);
+    expect(ids('allgemein')).toEqual([8]);
+    expect(ids('umsatz_ohne')).toEqual([8]);
+    expect(ids(null)).toEqual([8, 9]);
+  });
+
   it('liest den Projektfilter aus der URL', () => {
     expect(projektFilterAusUrl('5')).toBe(5);
     expect(projektFilterAusUrl('allgemein')).toBe('allgemein');

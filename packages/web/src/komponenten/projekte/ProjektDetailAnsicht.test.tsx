@@ -71,6 +71,7 @@ describe('ProjektDetailAnsicht', () => {
     expect(screen.getByRole('table', { name: 'Kategorien Alpha 2026' })).toBeTruthy();
     expect(screen.getByText('Notebook')).toBeTruthy();
     expect(screen.getByText('Warenbestand')).toBeTruthy();
+    expect(screen.getAllByText(/Gemeinkosten 12,50 € · Schlüssel/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'AfA-Buchungen umhängen' }));
     await waitFor(() => expect(f.mock.calls.some(([u, i]) => u === '/api/projekte/1/afa-umhaengen' && (i as RequestInit | undefined)?.method === 'POST')).toBe(true));
     expect(await screen.findByText('1 AfA-Buchung umgehängt')).toBeTruthy();

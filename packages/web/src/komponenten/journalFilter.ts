@@ -10,6 +10,8 @@ const istUmsatzkonto = (konto: string) => /^8\d{3}$/.test(konto);
 function passtProjekt(b: Buchung, f: JournalFilter['projekt']): boolean {
   const p = b.projektId ?? null;
   if (f === null) return true;
+  // Die Ergebnisbuchung des Jahresabschlusses ist nie zuordenbar.
+  if ((f === 'allgemein' || f === 'umsatz_ohne') && b.abschlussSchritt === 'ergebnis') return false;
   if (f === 'allgemein') return p === null;
   if (f === 'umsatz_ohne') return p === null && b.zeilen.some((z) => istUmsatzkonto(z.konto));
   return p === f;

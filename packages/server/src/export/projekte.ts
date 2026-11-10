@@ -19,11 +19,11 @@ function guvTabelle(v: ProjektVergleich, nurId: number | null): Tabelle {
     titel: 'Projekt-GuV',
     spalten: [
       { titel: 'Projekt', art: 'text' }, { titel: 'Umsatz', art: 'betrag' }, { titel: 'Direkte Kosten', art: 'betrag' }, { titel: 'Deckungsbeitrag', art: 'betrag' },
-      { titel: 'Schlüssel', art: 'text' }, { titel: 'Umlage', art: 'betrag' }, { titel: 'Ergebnis', art: 'betrag' }, { titel: 'Marge', art: 'text' },
+      { titel: 'Schlüssel', art: 'text' }, { titel: 'Gemeinkosten', art: 'betrag' }, { titel: 'Ergebnis', art: 'betrag' }, { titel: 'Marge', art: 'text' },
     ],
     zeilen: [
       ...projekte.map((p): TabellenZeile => ({
-        zellen: [`${p.kuerzel} ${p.name}`, p.umsatzCent, p.direkteKostenCent, p.deckungsbeitragCent, prozent(p.schluessel), p.umlageCent, p.ergebnisCent, p.margeProzent === null ? '' : `${eineStelle(p.margeProzent)} %`],
+        zellen: [`${p.kuerzel} ${p.name}`, p.umsatzCent, p.direkteKostenCent, p.deckungsbeitragCent, prozent(p.schluessel), -p.umlageCent, p.ergebnisCent, p.margeProzent === null ? '' : `${eineStelle(p.margeProzent)} %`],
       })),
       ...(nurId === null
         ? [firma('Firma, nicht verteilt', v.nichtVerteiltCent, 'konto'), firma('Ertragsteuern', v.ertragsteuerCent, 'konto'), firma('Jahresergebnis laut GuV', v.jahresergebnisCent, 'summe')]

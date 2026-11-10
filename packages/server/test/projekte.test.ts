@@ -71,6 +71,17 @@ describe('Zuordnen', () => {
     const beta = await projekt('Beta', 'BE', { status: 'beendet' });
     expect((await send('POST', '/api/projekte/zuordnen', { buchungIds: ids, projektId: beta.id })).statusCode).toBe(400);
   });
+
+  it('Ergebnisbuchung des Jahresabschlusses ist nicht zuordenbar (einzeln und Sammel)', async () => {
+    const a = await projekt('Alpha', 'AL');
+    const normal = await buchung();
+    const abschluss = await buchung('4950');
+    db.prepare(`UPDATE buchung SET abschluss_schritt = 'ergebnis' WHERE id = ?`).run(abschluss);
+    const einzeln = await send('PUT', `/api/buchungen/${abschluss}/projekt`, { projektId: a.id });
+    expect(einzeln.statusCode).toBe(400);
+    expect(einzeln.json().fehler.nachricht).toMatch(/Erfolgskonto/);
+    expect((await send('POST', '/api/projekte/zuordnen', { buchungIds: [normal, abschluss], projektId: a.id })).json()).toEqual({ zugeordnet: 1, unveraendert: 0, ohneErfolgskonto: 1 });
+  });
 });
 
 describe('Kontokategorien und Startjahr', () => {

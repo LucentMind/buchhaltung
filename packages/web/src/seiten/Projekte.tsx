@@ -41,14 +41,14 @@ function Vergleich({ v }: { v: ProjektVergleich }) {
               <td className="zahl">{zahl(z.direkteKostenCent)}</td>
               <td className="zahl">{zahl(z.deckungsbeitragCent)}</td>
               <td className="zahl">{prozentText(z.schluessel)}</td>
-              <td className="zahl">{zahl(z.umlageCent)}</td>
+              <td className="zahl">{zahl(-z.umlageCent)}</td>
               <td className="zahl"><strong>{zahl(z.ergebnisCent)}</strong></td>
               <td className="zahl">{z.margeProzent === null ? '–' : `${z.margeProzent.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr><th scope="row">Summe Projekte</th><td className="zahl">{zahl(summe((z) => z.umsatzCent))}</td><td className="zahl">{zahl(summe((z) => z.direkteKostenCent))}</td><td className="zahl">{zahl(summe((z) => z.deckungsbeitragCent))}</td><td /><td className="zahl">{zahl(summe((z) => z.umlageCent))}</td><td className="zahl">{zahl(summe((z) => z.ergebnisCent))}</td><td /></tr>
+          <tr><th scope="row">Summe Projekte</th><td className="zahl">{zahl(summe((z) => z.umsatzCent))}</td><td className="zahl">{zahl(summe((z) => z.direkteKostenCent))}</td><td className="zahl">{zahl(summe((z) => z.deckungsbeitragCent))}</td><td /><td className="zahl">{zahl(-summe((z) => z.umlageCent))}</td><td className="zahl">{zahl(summe((z) => z.ergebnisCent))}</td><td /></tr>
           {v.nichtVerteiltCent !== 0 && <tr><th scope="row">Firma, nicht verteilt</th><td colSpan={5} /><td className="zahl">{zahl(v.nichtVerteiltCent)}</td><td /></tr>}
           <tr><th scope="row">Ertragsteuer</th><td colSpan={5} /><td className="zahl">{zahl(v.ertragsteuerCent)}</td><td /></tr>
           <tr><th scope="row">Jahresergebnis</th><td colSpan={5} /><td className="zahl"><strong>{zahl(v.jahresergebnisCent)}</strong></td><td /></tr>
@@ -63,7 +63,7 @@ export function Projekte() {
   const [params, setParams] = useSearchParams();
   const modus: AuswertungModus = params.get('modus') === 'kumuliert' ? 'kumuliert' : 'jahr';
   const projektParam = params.get('projekt');
-  const { data: v } = useProjektVergleich(jahr, modus);
+  const { data: v, error: vergleichFehler } = useProjektVergleich(jahr, modus);
   const { data: projekte = [] } = useProjekte();
   const { data: einstellung } = useProjektEinstellung();
   const [schublade, setSchublade] = useState<Projekt | 'neu' | null>(null);
@@ -109,6 +109,7 @@ export function Projekte() {
         <button type="button" onClick={() => setSchublade('neu')}>Projekt anlegen</button>
       </Seitenkopf>
       {fehler && <StatusText ton="fehler">{fehler}</StatusText>}
+      {vergleichFehler && <StatusText ton="fehler">{vergleichFehler instanceof Error ? vergleichFehler.message : 'Laden fehlgeschlagen'}</StatusText>}
       {v?.hinweise.map((h, i) => <Hinweis key={i} h={h} />)}
       {v && v.projekte.length > 0 && (
         <>
@@ -144,7 +145,7 @@ export function Projekte() {
       </div>
       {einstellung && (
         <label className="leise">Gemeinkosten umlegen ab
-          <input type="number" min={2000} max={2100} defaultValue={einstellung.umlageStartjahr} onBlur={(e) => void startjahrSetzen(e.target.value)} aria-label="Umlage ab Jahr" />
+          <input key={einstellung.umlageStartjahr} type="number" min={2000} max={2100} defaultValue={einstellung.umlageStartjahr} onBlur={(e) => void startjahrSetzen(e.target.value)} aria-label="Umlage ab Jahr" />
         </label>
       )}
       <Schublade titel={schublade === 'neu' ? 'Projekt anlegen' : 'Projekt bearbeiten'} offen={schublade !== null} onSchliessen={() => setSchublade(null)}>

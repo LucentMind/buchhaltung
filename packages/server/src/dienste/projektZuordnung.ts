@@ -11,7 +11,8 @@ export function projektVon(db: Db, buchungId: number): number | null {
 
 export function hatGuvZeile(db: Db, buchungId: number): boolean {
   return db
-    .prepare(`SELECT 1 FROM buchungszeile z JOIN konto k ON k.id = z.konto_id WHERE z.buchung_id = ? AND k.typ IN ('aufwand', 'ertrag') LIMIT 1`)
+    .prepare(`SELECT 1 FROM buchungszeile z JOIN konto k ON k.id = z.konto_id JOIN buchung b ON b.id = z.buchung_id
+              WHERE z.buchung_id = ? AND k.typ IN ('aufwand', 'ertrag') AND COALESCE(b.abschluss_schritt, '') <> 'ergebnis' LIMIT 1`)
     .get(buchungId) !== undefined;
 }
 

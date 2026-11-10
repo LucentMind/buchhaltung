@@ -16,8 +16,8 @@ describe('Projekt-Export', () => {
     expect(res.body.startsWith('﻿')).toBe(true);
     expect(res.headers['content-disposition']).toContain('projekte-2026-guv.csv');
     const zeilen = ohneBom(res.body).trim().split('\r\n');
-    expect(zeilen[0]).toBe('Projekt;Umsatz;Direkte Kosten;Deckungsbeitrag;Schlüssel;Umlage;Ergebnis;Marge');
-    expect(zeilen[1]).toBe('AL Alpha;100,00;10,00;90,00;25,0 %;-12,50;77,50;77,5 %');
+    expect(zeilen[0]).toBe('Projekt;Umsatz;Direkte Kosten;Deckungsbeitrag;Schlüssel;Gemeinkosten;Ergebnis;Marge');
+    expect(zeilen[1]).toBe('AL Alpha;100,00;10,00;90,00;25,0 %;12,50;77,50;77,5 %');
     expect(zeilen).toContain('Ertragsteuern;;;;;;-5,00;');
     expect(zeilen.at(-1)).toBe('Jahresergebnis laut GuV;;;;;;335,00;');
   });

@@ -37,7 +37,7 @@ function Kacheln({ titel, z }: { titel: string; z: ProjektZeile }) {
     <div className="kennzahlen">
       <Kennzahl titel={`Umsatz ${titel}`} wert={formatEuro(z.umsatzCent)} />
       <Kennzahl titel={`Deckungsbeitrag ${titel}`} wert={formatEuro(z.deckungsbeitragCent)} unter={`direkte Kosten ${formatEuro(z.direkteKostenCent)}`} />
-      <Kennzahl titel={`Ergebnis ${titel}`} wert={formatEuro(z.ergebnisCent)} unter={`Gemeinkosten ${formatEuro(z.umlageCent)} · Schlüssel ${prozentText(z.schluessel)}`} />
+      <Kennzahl titel={`Ergebnis ${titel}`} wert={formatEuro(z.ergebnisCent)} unter={`Gemeinkosten ${zahl(-z.umlageCent)} € · Schlüssel ${prozentText(z.schluessel)}`} />
     </div>
   );
 }
