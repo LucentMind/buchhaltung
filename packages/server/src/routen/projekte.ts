@@ -63,12 +63,12 @@ export const projekteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app,
     const details = ids.map((id) => auswertung.detail(id, q.jahr, q.modus));
     if (format === 'csv') {
       // Eine CSV hat eine Spaltenreihe: immer nur ein Teil.
-      const a = projektBericht(v, details, q.teil ?? 'guv');
+      const a = projektBericht(v, details, q.teil ?? 'guv', q.projekt !== undefined);
       reply.header('content-type', 'text/csv; charset=utf-8');
       reply.header('content-disposition', `attachment; filename="${a.dateiname}.csv"`);
       return reply.send(csvAusAuswertung(a));
     }
-    const a = projektBericht(v, details, q.teil);
+    const a = projektBericht(v, details, q.teil, q.projekt !== undefined);
     const pdf = await pdfAusAuswertung(a, leseStammdaten(db).firma, new Date(dienste.jetzt()));
     reply.header('content-type', 'application/pdf');
     reply.header('content-disposition', `attachment; filename="${a.dateiname}.pdf"`);

@@ -6,6 +6,10 @@ export type ProjektExportTeil = 'guv' | 'kategorien' | 'monate' | 'anlagen';
 const eineStelle = (x: number) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const prozent = (anteil: number | null): string => (anteil === null ? '' : `${eineStelle(Math.round(anteil * 1000) / 10)} %`);
 const monatText = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+const UMLAUTE: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
+/** Dateinamen-tauglich: Kleinbuchstaben, Umlaute umgeschrieben, nur [a-z0-9]. */
+const dateiKuerzel = (kuerzel: string, id: number): string =>
+  kuerzel.toLowerCase().replace(/[äöüß]/g, (c) => UMLAUTE[c]!).replace(/[^a-z0-9]/g, '') || `projekt${id}`;
 const zeitraum = (v: ProjektVergleich) => (v.modus === 'jahr' ? String(v.jahr) : `${v.startjahr}–${v.jahr} kumuliert`);
 
 function guvTabelle(v: ProjektVergleich, nurId: number | null): Tabelle {
@@ -49,8 +53,8 @@ const anlagenTabelle = (d: ProjektDetail): Tabelle => ({
 });
 
 /** Bericht für ein Projekt (details mit einem Eintrag) oder alle; ohne teil alle Abschnitte. */
-export function projektBericht(v: ProjektVergleich, details: ProjektDetail[], teil?: ProjektExportTeil): Auswertung {
-  const nur = details.length === 1 && v.projekte.length > 1 ? details[0]!.projekt : null;
+export function projektBericht(v: ProjektVergleich, details: ProjektDetail[], teil?: ProjektExportTeil, einzeln = details.length === 1 && v.projekte.length > 1): Auswertung {
+  const nur = einzeln && details.length === 1 ? details[0]!.projekt : null;
   const mit = (t: ProjektExportTeil) => teil === undefined || teil === t;
   const tabellen: Tabelle[] = [
     ...(mit('guv') ? [guvTabelle(v, nur?.id ?? null)] : []),
@@ -60,7 +64,7 @@ export function projektBericht(v: ProjektVergleich, details: ProjektDetail[], te
       ...(mit('anlagen') && (teil === 'anlagen' || d.anlagen.length > 0) ? [anlagenTabelle(d)] : []),
     ]),
   ];
-  const name = nur ? `${nur.kuerzel.toLowerCase()}-` : '';
+  const name = nur ? `${dateiKuerzel(nur.kuerzel, nur.id)}-` : '';
   return {
     titel: `Projektbericht ${nur ? `${nur.name} ` : ''}${zeitraum(v)}${v.vorlaeufig ? ' (vorläufig)' : ''}`,
     jahr: v.jahr,
