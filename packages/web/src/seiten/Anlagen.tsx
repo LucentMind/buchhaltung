@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { ApiFehler, api } from '../api/client';
 import { useAfaPlan, useAnlagen, useKonten } from '../api/hooks';
-import { projekteApi, useProjekte } from '../api/projekte';
+import { PROJEKT_AUSWERTUNG_KEYS, projekteApi, useProjekte } from '../api/projekte';
 import { ProjektOptionen, projektWert } from '../komponenten/projekte/ProjektWahl';
 import { AnlageFormular } from '../komponenten/AnlageFormular';
 import { datumDe, zahl } from '../komponenten/anzeige';
@@ -43,7 +43,7 @@ export function Anlagen() {
     setFehler(null);
     try {
       await projekteApi.anlageProjekt(a.id, projektId);
-      await Promise.all([aktualisieren(), ...['projektauswertung', 'projektdetail', 'buchungen'].map((k) => queryClient.invalidateQueries({ queryKey: [k] }))]);
+      await Promise.all([aktualisieren(), ...[...PROJEKT_AUSWERTUNG_KEYS, 'buchungen'].map((k) => queryClient.invalidateQueries({ queryKey: [k] }))]);
     } catch (e) {
       meldeFehler(e);
     }

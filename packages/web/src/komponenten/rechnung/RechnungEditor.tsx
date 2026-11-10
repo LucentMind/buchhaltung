@@ -26,7 +26,12 @@ export function RechnungEditor({ start, kunden, artikel, projekte = [], onSpeich
   const formular = useRef<HTMLFormElement>(null);
   const p = useFeldPruefung(feldFehler(RechnungEntwurfSchema, e));
   const setze = <K extends keyof RechnungEntwurf>(k: K, v: RechnungEntwurf[K]) => setE((x) => ({ ...x, [k]: v }));
-  const kundenStandard = kunden.find((k) => k.id === e.kundeId)?.standardProjektId ?? null;
+  // Nur aktive Projekte werden vorbelegt; der Server lehnt eine ausdrückliche Wahl ruhender oder beendeter Projekte ab.
+  const standardVon = (kundeId: number): number | null => {
+    const id = kunden.find((k) => k.id === kundeId)?.standardProjektId ?? null;
+    return id !== null && projekte.some((x) => x.id === id && x.status === 'aktiv') ? id : null;
+  };
+  const kundenStandard = standardVon(e.kundeId);
   const projektId = e.projektId !== undefined ? e.projektId : kundenStandard;
   const setzePos = (i: number, p: Partial<Position>) => setE((x) => ({ ...x, positionen: x.positionen.map((q, j) => (j === i ? { ...q, ...p } : q)) }));
   const ausArtikel = (i: number, id: number) => {
@@ -54,7 +59,7 @@ export function RechnungEditor({ start, kunden, artikel, projekte = [], onSpeich
   return (
     <form ref={formular} className="maske" noValidate onSubmit={(ev) => { ev.preventDefault(); void speichern(); }}>
       <label className="voll">Kunde
-        <select value={e.kundeId} onChange={(ev) => { const id = Number(ev.target.value); setE((x) => ({ ...x, kundeId: id, projektId: kunden.find((k) => k.id === id)?.standardProjektId ?? null })); }}>
+        <select value={e.kundeId} onChange={(ev) => { const id = Number(ev.target.value); setE((x) => ({ ...x, kundeId: id, projektId: standardVon(id) })); }}>
           {kunden.filter((k) => k.aktiv || k.id === e.kundeId).map((k) => <option key={k.id} value={k.id}>{k.nummer} · {k.name}</option>)}
         </select>
       </label>

@@ -49,6 +49,20 @@ describe('Konten', () => {
     expect(screen.getByRole('tab', { name: /Kontenplan/ }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByLabelText('Konten suchen')).toBeTruthy();
   });
+
+  it('meldet einen Fehler beim Ändern der Kategorie', async () => {
+    const f = stubApi({
+      '/konten': [{ id: 2, nummer: '4806', name: 'Wartungskosten', typ: 'aufwand', taxonomiePosition: null, aktiv: true }],
+      '/konten/kategorien': [{ konto: '4806', name: 'Wartungskosten', typ: 'aufwand', standard: 'software', kategorie: 'software', ueberschrieben: false }],
+      '/auswertungen/saldenliste': [], '/kontoauszug-saldo': [], '/geschaeftsjahre': [],
+    });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (init?.method === 'PUT'
+      ? new Response(JSON.stringify({ fehler: { code: 'UNGUELTIG', nachricht: 'Kategorie abgelehnt' } }), { status: 400 })
+      : f(url, init))));
+    render(huelle(<Konten />, { jahr: 2026, pfad: '/konten?ansicht=plan' }));
+    fireEvent.change(await screen.findByLabelText('Kategorie 4806'), { target: { value: 'buero' } });
+    expect(await screen.findByText('Kategorie abgelehnt')).toBeTruthy();
+  });
 });
 
 function Sonde() {

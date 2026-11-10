@@ -7,6 +7,9 @@ import { api } from './client';
 /** Nach jeder Zuordnung neu laden: Projektrechnung und Journal. */
 export const PROJEKT_KEYS = ['projekte', 'projektauswertung', 'projektdetail', 'konto-kategorien', 'projekt-einstellung', 'projekt-buchungen', 'buchungen', 'anlagen', 'rechnungen', 'rechnung'] as const;
 
+/** Nach Änderungen an Zuordnungen oder Kategorien neu laden: Projektrechnung. */
+export const PROJEKT_AUSWERTUNG_KEYS = ['projektauswertung', 'projektdetail'] as const;
+
 export const projekteApi = {
   liste: () => api<Projekt[]>('/projekte'),
   anlegen: (e: ProjektEingabe) => api<Projekt>('/projekte', { method: 'POST', json: e }),

@@ -41,6 +41,34 @@ describe('RechnungEditor', () => {
     expect((speichern.mock.calls[0] as unknown[])[0]).toMatchObject({ projektId: 4 });
   });
 
+  const projekt = (id: number, status: 'aktiv' | 'ruhend') => ({ id, name: `P${id}`, kuerzel: `P${id}`, ton: 1, beschreibung: '', status, startDatum: '2025-01-01', endeDatum: null });
+
+  it('belegt ein ruhendes Standardprojekt des Kunden nicht vor (Allgemein)', async () => {
+    const speichern = vi.fn(async () => ({}) as RechnungDetail);
+    render(<RechnungEditor start={leererEntwurf(1, '2026-11-02')} kunden={kunden} artikel={artikel} projekte={[projekt(3, 'ruhend')]} onSpeichern={speichern} />);
+    expect((screen.getByLabelText('Projekt') as HTMLSelectElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(speichern).toHaveBeenCalledTimes(1));
+    expect((speichern.mock.calls[0] as unknown[])[0]).toMatchObject({ projektId: null });
+  });
+
+  it('behält bei einem vorhandenen Entwurf ohne Projekt null und sendet es', async () => {
+    const speichern = vi.fn(async () => ({}) as RechnungDetail);
+    render(<RechnungEditor start={{ ...leererEntwurf(1, '2026-11-02'), projektId: null }} kunden={kunden} artikel={artikel} projekte={[projekt(3, 'aktiv')]} onSpeichern={speichern} />);
+    expect((screen.getByLabelText('Projekt') as HTMLSelectElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(speichern).toHaveBeenCalledTimes(1));
+    expect((speichern.mock.calls[0] as unknown[])[0]).toMatchObject({ projektId: null });
+  });
+
+  it('übernimmt beim Kundenwechsel das aktive Standardprojekt des neuen Kunden', () => {
+    const zwei = [{ ...kunden[0]!, standardProjektId: null }, { id: 2, nummer: 'K-00002', name: 'Zweitkunde', aktiv: true, standardProjektId: 4 }] as Kunde[];
+    render(<RechnungEditor start={leererEntwurf(1, '2026-11-02')} kunden={zwei} artikel={artikel} projekte={[projekt(3, 'aktiv'), projekt(4, 'aktiv')]} onSpeichern={vi.fn()} />);
+    expect((screen.getByLabelText('Projekt') as HTMLSelectElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText('Kunde'), { target: { value: '2' } });
+    expect((screen.getByLabelText('Projekt') as HTMLSelectElement).value).toBe('4');
+  });
+
   it('zeigt Fehler beim Speichern und ruft Festschreiben nur nach erfolgreichem Speichern', async () => {
     const speichern = vi.fn().mockRejectedValueOnce(new Error('Speichern abgelehnt')).mockResolvedValue({});
     const festschreiben = vi.fn();
