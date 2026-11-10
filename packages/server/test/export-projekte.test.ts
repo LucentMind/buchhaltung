@@ -26,8 +26,10 @@ describe('Projekt-Export', () => {
     const { alpha } = await szenario(app);
     const csv = await app.inject({ method: 'GET', url: `/api/exporte/projekte/csv?jahr=2026&projekt=${alpha}&teil=monate` });
     const zeilen = ohneBom(csv.body).trim().split('\r\n');
-    expect(zeilen[0]).toBe('Monat;Einnahmen;Ausgaben;Umlage;Ergebnis;Kumuliert');
+    expect(zeilen[0]).toBe('Monat;Einnahmen;Ausgaben;Gemeinkosten;Ergebnis;Kumuliert');
     expect(zeilen).toHaveLength(13);
+    expect(zeilen.slice(1).some((z) => z.split(';')[3]!.startsWith('-'))).toBe(false); // Gemeinkosten als positive Kosten
+    expect(zeilen.slice(1).some((z) => z.split(';')[3] !== '0,00')).toBe(true);
     const pdf = await app.inject({ method: 'GET', url: '/api/exporte/projekte/pdf?jahr=2026&modus=kumuliert' });
     expect(pdf.statusCode).toBe(200);
     expect(pdf.headers['content-type']).toBe('application/pdf');

@@ -9,7 +9,7 @@ import { BUCHUNGS_KEYS, useBankimportProfile, useKonten, useKontoauszugSalden, u
 import { hinweisText, klaerungenMitKontoBuchen, vorbelegung, zuUebernahme, type ZeilenAuswahl } from '../komponenten/bankimportHelfer';
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { Betrag } from '../komponenten/Betrag';
-import { guvKontoMenge } from '../komponenten/projekte/projektHelfer';
+import { guvKontoMenge, vorlagenProjekt } from '../komponenten/projekte/projektHelfer';
 import { ProjektOptionen, projektWert } from '../komponenten/projekte/ProjektWahl';
 import { KlaerungsListe } from '../komponenten/KlaerungsListe';
 import { Chip, StatusText } from '../komponenten/ui/Chip';
@@ -40,7 +40,7 @@ export function BankImport() {
   const { data: vorlagen = [] } = useVorlagen();
   const { data: projekte = [] } = useProjekte();
   const guvKonten = useMemo(() => guvKontoMenge(konten), [konten]);
-  const projektDerZeile = (a: ZeilenAuswahl) => (a.projektId !== undefined ? a.projektId : (vorlagen.find((v) => v.id === a.vorlageId)?.projektId ?? null));
+  const projektDerZeile = (a: ZeilenAuswahl) => (a.projektId !== undefined ? a.projektId : vorlagenProjekt(vorlagen.find((v) => v.id === a.vorlageId), projekte));
   const queryClient = useQueryClient();
   const mitSperrpruefung = useMitSperrpruefung();
   const [datei, setDatei] = useState<File | null>(null);

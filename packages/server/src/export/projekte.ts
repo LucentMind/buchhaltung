@@ -42,8 +42,8 @@ const kategorienTabelle = (d: ProjektDetail): Tabelle => ({
 
 const monateTabelle = (d: ProjektDetail): Tabelle => ({
   titel: `Monatsverlauf – ${d.projekt.name}`,
-  spalten: [{ titel: 'Monat', art: 'text' }, { titel: 'Einnahmen', art: 'betrag' }, { titel: 'Ausgaben', art: 'betrag' }, { titel: 'Umlage', art: 'betrag' }, { titel: 'Ergebnis', art: 'betrag' }, { titel: 'Kumuliert', art: 'betrag' }],
-  zeilen: d.monate.map((m) => ({ zellen: [monatText(m.monat), m.einnahmenCent, m.ausgabenCent, m.umlageCent, m.ergebnisCent, m.kumuliertCent] })),
+  spalten: [{ titel: 'Monat', art: 'text' }, { titel: 'Einnahmen', art: 'betrag' }, { titel: 'Ausgaben', art: 'betrag' }, { titel: 'Gemeinkosten', art: 'betrag' }, { titel: 'Ergebnis', art: 'betrag' }, { titel: 'Kumuliert', art: 'betrag' }],
+  zeilen: d.monate.map((m) => ({ zellen: [monatText(m.monat), m.einnahmenCent, m.ausgabenCent, -m.umlageCent, m.ergebnisCent, m.kumuliertCent] })),
 });
 
 const anlagenTabelle = (d: ProjektDetail): Tabelle => ({

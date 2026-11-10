@@ -1,6 +1,6 @@
 import type { Buchung, Konto } from '@buchhaltung/shared';
 import { describe, expect, it } from 'vitest';
-import { guvKontoMenge, hatGuvZeile, prozentText, sammelBestaetigung } from './projektHelfer';
+import { guvKontoMenge, hatGuvZeile, prozentText, sammelBestaetigung, vorlagenProjekt } from './projektHelfer';
 
 const konto = (nummer: string, typ: Konto['typ']): Konto => ({ id: Number(nummer), nummer, name: nummer, typ, taxonomiePosition: null, aktiv: true });
 
@@ -28,5 +28,15 @@ describe('projektHelfer', () => {
   it('formatiert Anteile', () => {
     expect(prozentText(0.25)).toBe('25,0 %');
     expect(prozentText(null)).toBe('–');
+  });
+});
+
+describe('vorlagenProjekt', () => {
+  const projekte = [{ id: 1, status: 'aktiv' }, { id: 2, status: 'beendet' }];
+  it('nur aktive Projekte der Vorlage', () => {
+    expect(vorlagenProjekt({ projektId: 1 }, projekte)).toBe(1);
+    expect(vorlagenProjekt({ projektId: 2 }, projekte)).toBeNull();
+    expect(vorlagenProjekt({ projektId: null }, projekte)).toBeNull();
+    expect(vorlagenProjekt(undefined, projekte)).toBeNull();
   });
 });

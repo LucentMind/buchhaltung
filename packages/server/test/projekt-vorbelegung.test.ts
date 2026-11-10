@@ -94,6 +94,13 @@ describe('Rechnung', () => {
     expect((await altposten('ALT-2')).projektId).toBeNull();
   });
 
+  it('Entwurf übernimmt das Standardprojekt nur, solange es aktiv ist', async () => {
+    const alpha = await projekt('Alpha', 'AL');
+    await kundeMitStandard(alpha);
+    await json('PUT', `/api/projekte/${alpha}`, { name: 'Alpha', kuerzel: 'AL', startDatum: '2025-01-01', status: 'beendet' });
+    expect((await entwurf(ctx.app, { positionen: [POS] })).projektId).toBeNull();
+  });
+
   it('Ausbuchung als Forderungsverlust bekommt das Projekt der Rechnung', async () => {
     const alpha = await projekt('Alpha', 'AL');
     await kundeMitStandard(alpha);

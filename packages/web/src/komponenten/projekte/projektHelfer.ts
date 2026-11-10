@@ -21,3 +21,9 @@ export function sammelBestaetigung(buchungen: { projektId?: number | null }[], f
   const name = ziel === null ? 'Allgemein' : `„${projekte.find((p) => p.id === ziel)?.name ?? ziel}“`;
   return `${buchungen.length} Buchungen dem Projekt ${name} zuordnen? Bestehende Zuordnungen werden überschrieben.`;
 }
+
+/** Projekt einer Vorlage als Vorgabe, nur solange es aktiv ist (der Server bucht sonst allgemein). */
+export function vorlagenProjekt(vorlage: { projektId: number | null } | undefined, projekte: { id: number; status: string }[]): number | null {
+  const id = vorlage?.projektId ?? null;
+  return id !== null && projekte.some((p) => p.id === id && p.status === 'aktiv') ? id : null;
+}
