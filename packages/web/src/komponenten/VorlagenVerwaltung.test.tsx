@@ -10,7 +10,7 @@ const konten: Konto[] = [
   { id: 1, nummer: '1200', name: 'Bank', typ: 'aktiv', taxonomiePosition: null, aktiv: true },
   { id: 2, nummer: '4970', name: 'Nebenkosten des Geldverkehrs', typ: 'aufwand', taxonomiePosition: null, aktiv: true },
 ];
-const vorlagen: Vorlage[] = [{ id: 1, name: 'Bankgebühren', textMuster: 'Bankgebühren', gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'bankgeb' }];
+const vorlagen: Vorlage[] = [{ id: 1, name: 'Bankgebühren', textMuster: 'Bankgebühren', gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'bankgeb', projektId: null }];
 
 describe('VorlagenVerwaltung', () => {
   it('listet, legt an und löscht', async () => {

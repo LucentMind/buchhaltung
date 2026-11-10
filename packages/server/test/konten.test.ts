@@ -60,7 +60,7 @@ describe('Kontenverwaltung', () => {
     expect(deaktivierungsSperre(db, '4200')).toBeNull();
 
     kontoAnlegen(db, konto('4930', 'Bürobedarf'));
-    erstelleVorlage(db, { name: 'Büro', textMuster: 'Büro', gegenkonto: '4930', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null });
+    erstelleVorlage(db, { name: 'Büro', textMuster: 'Büro', gegenkonto: '4930', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null, projektId: null });
     expect(() => kontoAendern(db, '4930', konto('4930', 'Bürobedarf', 'aufwand', false))).toThrow(/Vorlage „Büro“/);
   });
 

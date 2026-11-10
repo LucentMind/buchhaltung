@@ -98,7 +98,7 @@ describe('BuchungsMaske', () => {
 
   it('Vorlage füllt die Felder und sendet die vorlageId', async () => {
     const onSpeichern = vi.fn(async (_eingabe: BuchungEingabe) => {});
-    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: 'Bankgebühren Monat', gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null }];
+    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: 'Bankgebühren Monat', gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId: null }];
     render(<BuchungsMaske konten={konten} jahr={2025} vorlagen={vorlagen} onSpeichern={onSpeichern} />);
     fireEvent.change(screen.getByLabelText('Vorlage'), { target: { value: '7' } });
     expect((screen.getByLabelText('Text') as HTMLInputElement).value).toBe('Bankgebühren Monat');
@@ -117,7 +117,7 @@ describe('BuchungsMaske', () => {
         { id: 2, konto: '4970', kontoName: 'Nebenkosten des Geldverkehrs', seite: 'haben', betragCent: 50_000, steuerschluessel: null, erzeugtDurchSteuer: false },
       ],
     };
-    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: '', gegenkonto: '4970', gegenkontoName: '', finanzkonto: '1200', finanzkontoName: '', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null }];
+    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: '', gegenkonto: '4970', gegenkontoName: '', finanzkonto: '1200', finanzkontoName: '', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId: null }];
     render(<BuchungsMaske konten={konten} jahr={2025} vorlage={vorlage} vorlagen={vorlagen} onSpeichern={async () => {}} />);
     expect(screen.getByRole('radio', { name: 'Mehrzeilig' }).getAttribute('aria-checked')).toBe('true');
     // Beim Bearbeiten gibt es keine Vorlagenwahl.

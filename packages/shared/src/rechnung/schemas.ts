@@ -40,6 +40,7 @@ export const KundeEingabeSchema = z
     zahlungszielTage: z.number().int().min(0).max(365).nullable().default(null),
     notiz: T(1000).default(''),
     aktiv: z.boolean().default(true),
+    standardProjektId: z.number().int().nullable().default(null),
   })
   .transform((k) => (k.typ === 'privat' ? { ...k, format: 'pdf' as const } : k))
   .superRefine((k, ctx) => {
@@ -92,6 +93,8 @@ export const RechnungEntwurfSchema = z
     fusstext: T(2000).nullable().default(null),
     zahlungstext: T(2000).nullable().default(null),
     positionen: z.array(PositionEingabeSchema).max(200),
+    /** Weggelassen: Standardprojekt des Kunden; null: allgemein. */
+    projektId: z.number().int().nullable().optional(),
   })
   .refine((e) => e.leistungBis === null || e.leistungBis >= e.leistungVon, { path: ['leistungBis'], message: 'Leistungszeitraum endet vor dem Beginn' });
 export type RechnungEntwurf = z.output<typeof RechnungEntwurfSchema>;
@@ -209,6 +212,7 @@ export interface RechnungKopf {
   zahlstatus: Zahlstatus;
   kundeId: number;
   kundeName: string;
+  projektId?: number | null;
   betreff: string;
   rechnungsdatum: string;
   leistungVon: string;
