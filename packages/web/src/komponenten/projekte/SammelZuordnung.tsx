@@ -5,7 +5,7 @@ import { ProjektOptionen, projektWert } from './ProjektWahl';
 const ergebnisText = (e: SammelErgebnis) => `${e.zugeordnet} zugeordnet, ${e.unveraendert} unverändert, ${e.ohneErfolgskonto} ohne Erfolgskonto übersprungen`;
 
 /** Ordnet alle Buchungen der gefilterten Journalliste einem Projekt oder „allgemein“ zu. */
-export function SammelZuordnung({ anzahl, projekte, onZuordnen }: { anzahl: number; projekte: Projekt[]; onZuordnen: (projektId: number | null) => Promise<SammelErgebnis> }) {
+export function SammelZuordnung({ anzahl, projekte, onZuordnen, bestaetigung }: { anzahl: number; projekte: Projekt[]; onZuordnen: (projektId: number | null) => Promise<SammelErgebnis>; bestaetigung?: (projektId: number | null) => string | null }) {
   const [offen, setOffen] = useState(false);
   const [wahl, setWahl] = useState('');
   const [meldung, setMeldung] = useState<string | null>(null);
@@ -19,6 +19,8 @@ export function SammelZuordnung({ anzahl, projekte, onZuordnen }: { anzahl: numb
     );
   }
   const zuordnen = async () => {
+    const frage = bestaetigung?.(projektWert(wahl));
+    if (frage && !window.confirm(frage)) return;
     setLaeuft(true);
     try {
       setMeldung(ergebnisText(await onZuordnen(projektWert(wahl))));

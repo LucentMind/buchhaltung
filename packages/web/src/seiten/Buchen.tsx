@@ -11,7 +11,7 @@ import { BelegListe } from '../komponenten/BelegListe';
 import { BuchungsMaske } from '../komponenten/BuchungsMaske';
 import { ExportKnoepfe } from '../komponenten/ExportKnoepfe';
 import { fehltBeleg, filtereJournal, kontenImJournal, LEERER_FILTER, projektFilterAusUrl, type JournalFilter } from '../komponenten/journalFilter';
-import { guvKontoMenge } from '../komponenten/projekte/projektHelfer';
+import { guvKontoMenge, sammelBestaetigung } from '../komponenten/projekte/projektHelfer';
 import { SammelZuordnung } from '../komponenten/projekte/SammelZuordnung';
 import { JournalTabelle } from '../komponenten/JournalTabelle';
 import { useAgent } from '../kontext/AgentKontext';
@@ -156,7 +156,7 @@ export function Buchen() {
             {projekte.map((p) => <option key={p.id} value={p.id}>{p.kuerzel} · {p.name}</option>)}
           </select>
         )}
-        {projekte.length > 0 && <SammelZuordnung anzahl={gefiltert.length} projekte={projekte} onZuordnen={sammelZuordnen} />}
+        {projekte.length > 0 && <SammelZuordnung anzahl={gefiltert.length} projekte={projekte} onZuordnen={sammelZuordnen} bestaetigung={(ziel) => sammelBestaetigung(gefiltert, filter.projekt, ziel, projekte)} />}
         {(ohneBeleg > 0 || filter.ohneBeleg) && (
           <button type="button" className="filter-chip warnung-chip" aria-pressed={filter.ohneBeleg} onClick={() => setFilter({ ...filter, ohneBeleg: !filter.ohneBeleg })}>ohne Beleg · {ohneBeleg}</button>
         )}

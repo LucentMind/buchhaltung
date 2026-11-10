@@ -132,9 +132,9 @@ describe('Port-Adapter', () => {
     const { port, db } = aufbau();
     port.kontoAnlegen({ nummer: '4964', name: 'Software-Abos', typ: 'aufwand', taxonomiePosition: null, aktiv: true });
     const projekt = Number(db.prepare(`INSERT INTO projekt (name, kuerzel, status, start_datum) VALUES ('Alpha', 'AL', 'aktiv', '2025-01-01')`).run().lastInsertRowid);
-    const basis = { name: 'Hosting', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null };
+    const basis = { name: 'Hosting', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null } as const;
     const v = port.vorlageAnlegen({ ...basis, projektId: projekt });
-    expect((port.vorlageAendern(v.id, { ...basis, name: 'Hosting 2' }) as { projektId: number | null }).projektId).toBe(projekt);
+    expect((port.vorlageAendern(v.id, { ...basis, name: 'Hosting 2' } as never) as { projektId: number | null }).projektId).toBe(projekt);
     expect((port.vorlageAendern(v.id, { ...basis, projektId: null }) as { projektId: number | null }).projektId).toBeNull();
   });
 
