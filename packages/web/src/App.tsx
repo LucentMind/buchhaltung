@@ -15,6 +15,7 @@ import { ErfassungKontext, type ErfassungStart } from './kontext/ErfassungKontex
 import { Abschluss } from './seiten/Abschluss';
 import { Anlagen } from './seiten/Anlagen';
 import { Auswertungen } from './seiten/Auswertungen';
+import { Projekte } from './seiten/Projekte';
 import { BankImport } from './seiten/BankImport';
 import { Belegeingang } from './seiten/Belegeingang';
 import { Buchen } from './seiten/Buchen';
@@ -132,6 +133,7 @@ export function App() {
                   <Route path="/konten" element={<Konten />} />
                   <Route path="/anlagen" element={<Anlagen />} />
                   <Route path="/auswertungen" element={<Auswertungen />} />
+                  <Route path="/projekte" element={<Projekte />} />
                   <Route path="/abschluss" element={<Abschluss />} />
                   <Route path="/exporte" element={<Exporte />} />
                   <Route path="/elster" element={<Elster />} />

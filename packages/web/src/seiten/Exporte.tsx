@@ -105,6 +105,14 @@ export function Exporte() {
               </>
             )}
           </section>
+          <section className="karte">
+            <div className="karte-kopf"><h2>Projekte {jahr}</h2></div>
+            <p className="leise">Ergebnis je Projekt mit Umlage der Gemeinkosten.</p>
+            <div className="aktionen">
+              <a className="knopf sekundaer" href={`/api/exporte/projekte/pdf?jahr=${jahr}`} target="_blank" rel="noreferrer">PDF-Bericht</a>
+              <a className="knopf sekundaer" href={`/api/exporte/projekte/csv?jahr=${jahr}`} download>CSV</a>
+            </div>
+          </section>
           <section className="karte ohne-rand-innen">
             <div className="karte-kopf innen"><h2>Erzeugte Dateien</h2></div>
             {dateienFehler ? <p className="innen-text"><StatusText ton="fehler">Dateiliste konnte nicht geladen werden: {dateienError instanceof Error ? dateienError.message : 'unbekannter Fehler'}</StatusText></p> : dateien.length === 0 ? <p className="leise innen-text">Noch keine Dateien.</p> : (

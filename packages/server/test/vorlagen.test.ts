@@ -15,7 +15,7 @@ describe('Vorlagen', () => {
 
   it('legt an, ändert, löscht; Name eindeutig, Konto muss existieren', () => {
     const db = testDb();
-    const v = erstelleVorlage(db, { name: 'Versicherung', textMuster: 'Haftpflicht', gegenkonto: '4360', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'versicherung' });
+    const v = erstelleVorlage(db, { name: 'Versicherung', textMuster: 'Haftpflicht', gegenkonto: '4360', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: 'versicherung', projektId: null });
     expect(v).toMatchObject({ id: 7, name: 'Versicherung', gegenkontoName: 'Versicherungen' });
     expect(() => erstelleVorlage(db, { ...v, name: 'Bankgebühren' })).toThrow(KonfliktFehler);
     expect(() => erstelleVorlage(db, { ...v, name: 'x', gegenkonto: '9999' })).toThrow(ValidierungsFehler);
@@ -66,7 +66,7 @@ describe('API Vorlagen', () => {
 describe('Vorlagen mit Ist-Schlüssel', () => {
   it('lehnt UST19_NF und UST7_NF ab', () => {
     const db = testDb();
-    const v = { name: 'Erlös', textMuster: 'Zahlung', gegenkonto: '8400', finanzkonto: '1200', richtung: 'einnahme', steuerschluessel: 'UST19_NF', importRegex: null } as const;
+    const v = { name: 'Erlös', textMuster: 'Zahlung', gegenkonto: '8400', finanzkonto: '1200', richtung: 'einnahme', steuerschluessel: 'UST19_NF', importRegex: null, projektId: null } as const;
     expect(() => erstelleVorlage(db, v)).toThrow(/UST19_NF ist Rechnungen vorbehalten/);
     const ok = erstelleVorlage(db, { ...v, steuerschluessel: 'UST19' });
     expect(() => aendereVorlage(db, ok.id, { ...v, steuerschluessel: 'UST7_NF' })).toThrow(ValidierungsFehler);

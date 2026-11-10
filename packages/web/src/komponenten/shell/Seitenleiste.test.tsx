@@ -10,11 +10,11 @@ const zeige = (pfad: string, zaehler = { fehler: 0, fristen: 0, klaerungen: 0, b
   render(<MemoryRouter initialEntries={[pfad]}><Seitenleiste firma="Muster GmbH" zaehler={zaehler} /></MemoryRouter>);
 
 describe('Seitenleiste', () => {
-  it('zeigt alle sechzehn Ziele in vier benannten Gruppen', () => {
+  it('zeigt alle siebzehn Ziele in vier benannten Gruppen', () => {
     zeige('/');
     const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
-    // sechzehn Ziele plus die Firmenmarke, die zur Übersicht führt
-    expect(within(nav).getAllByRole('link')).toHaveLength(17);
+    // siebzehn Ziele plus die Firmenmarke, die zur Übersicht führt
+    expect(within(nav).getAllByRole('link')).toHaveLength(18);
     expect(within(nav).getByTitle('Zur Übersicht').getAttribute('href')).toBe('/');
     for (const gruppe of ['Laufend', 'Bücher', 'Jahresabschluss', 'System']) expect(within(nav).getByText(gruppe)).toBeTruthy();
     expect(within(nav).getByText('Muster GmbH')).toBeTruthy();

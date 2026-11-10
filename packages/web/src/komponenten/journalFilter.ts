@@ -2,8 +2,26 @@ import type { Buchung } from '@buchhaltung/shared';
 import { MONATE_LANG } from './anzeige';
 import { istAbschlussbuchung } from './buchungHelfer';
 
-export interface JournalFilter { text: string; monat: number | null; konto: string | null; herkunft: Buchung['herkunft'] | null; ohneBeleg: boolean }
-export const LEERER_FILTER: JournalFilter = { text: '', monat: null, konto: null, herkunft: null, ohneBeleg: false };
+export interface JournalFilter { text: string; monat: number | null; konto: string | null; herkunft: Buchung['herkunft'] | null; ohneBeleg: boolean; projekt: number | 'allgemein' | 'umsatz_ohne' | null }
+export const LEERER_FILTER: JournalFilter = { text: '', monat: null, konto: null, herkunft: null, ohneBeleg: false, projekt: null };
+
+const istUmsatzkonto = (konto: string) => /^8\d{3}$/.test(konto);
+
+function passtProjekt(b: Buchung, f: JournalFilter['projekt']): boolean {
+  const p = b.projektId ?? null;
+  if (f === null) return true;
+  // Die Ergebnisbuchung des Jahresabschlusses ist nie zuordenbar.
+  if ((f === 'allgemein' || f === 'umsatz_ohne') && b.abschlussSchritt === 'ergebnis') return false;
+  if (f === 'allgemein') return p === null;
+  if (f === 'umsatz_ohne') return p === null && b.zeilen.some((z) => istUmsatzkonto(z.konto));
+  return p === f;
+}
+
+/** Wert aus `?projekt=`: Zahl, „allgemein“ oder „umsatz_ohne“. */
+export function projektFilterAusUrl(wert: string | null): JournalFilter['projekt'] {
+  if (wert === 'allgemein' || wert === 'umsatz_ohne') return wert;
+  return wert && /^\d+$/.test(wert) ? Number(wert) : null;
+}
 
 const BELEG_GRENZE_CENT = 15_000;
 const ERFASST: Buchung['herkunft'][] = ['manuell', 'vorlage', 'bankimport'];
@@ -24,7 +42,8 @@ export function filtereJournal(buchungen: Buchung[], f: JournalFilter): Buchung[
       (f.monat === null || Number(b.datum.slice(5, 7)) === f.monat) &&
       (f.konto === null || b.zeilen.some((z) => z.konto === f.konto)) &&
       (f.herkunft === null || b.herkunft === f.herkunft) &&
-      (!f.ohneBeleg || fehltBeleg(b, buchungen)),
+      (!f.ohneBeleg || fehltBeleg(b, buchungen)) &&
+      passtProjekt(b, f.projekt),
   );
 }
 

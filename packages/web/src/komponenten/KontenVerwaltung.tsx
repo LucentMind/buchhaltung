@@ -1,4 +1,4 @@
-import { kontoTypVorschlag, type Konto, type KontoEingabe, type KontoTyp } from '@buchhaltung/shared';
+import { KATEGORIEN, kontoTypVorschlag, type Kategorie, type KontoKategorieZeile, type Konto, type KontoEingabe, type KontoTyp } from '@buchhaltung/shared';
 import { useCallback, useState, type FormEvent } from 'react';
 import { KONTOTYP_NAMEN } from './anzeige';
 import { Icon } from './shell/Icon';
@@ -11,6 +11,8 @@ interface Props {
   konten: Konto[];
   /** neu = true legt an, sonst wird das Konto mit derselben Nummer geändert; ein Fehler wird angezeigt. */
   onSpeichern: (neu: boolean, e: KontoEingabe) => Promise<void>;
+  kategorien?: KontoKategorieZeile[];
+  onKategorie?: (konto: string, kategorie: Kategorie | null) => Promise<void>;
 }
 
 export { KONTOTYP_NAMEN };
@@ -20,7 +22,8 @@ type TypFilter = KontoTyp | 'alle' | 'inaktiv';
 const leer = (): KontoEingabe => ({ nummer: '', name: '', typ: 'aufwand', taxonomiePosition: null, aktiv: true });
 const ausKonto = (k: Konto): KontoEingabe => ({ nummer: k.nummer, name: k.name, typ: k.typ, taxonomiePosition: k.taxonomiePosition, aktiv: k.aktiv });
 
-export function KontenVerwaltung({ konten, onSpeichern }: Props) {
+export function KontenVerwaltung({ konten, onSpeichern, kategorien = [], onKategorie }: Props) {
+  const kategorieVon = new Map(kategorien.map((k) => [k.konto, k]));
   const [f, setF] = useState<KontoEingabe>(leer);
   const [bearbeite, setBearbeite] = useState(false);
   const [typGewaehlt, setTypGewaehlt] = useState(false);
@@ -108,13 +111,22 @@ export function KontenVerwaltung({ konten, onSpeichern }: Props) {
       {fehler && schublade === null && <p><StatusText ton="fehler">{fehler}</StatusText></p>}
       <div className="karte ohne-rand-innen tabelle-rahmen">
         <table>
-          <thead><tr><th scope="col">Konto</th><th scope="col">Bezeichnung</th><th scope="col">Typ</th><th scope="col">Status</th><th scope="col"><span className="unsichtbar">Bearbeiten</span></th></tr></thead>
+          <thead><tr><th scope="col">Konto</th><th scope="col">Bezeichnung</th><th scope="col">Typ</th>{onKategorie && <th scope="col">Kategorie</th>}<th scope="col">Status</th><th scope="col"><span className="unsichtbar">Bearbeiten</span></th></tr></thead>
           <tbody>
             {gefiltert.map((k) => (
               <tr key={k.nummer} className={k.aktiv ? undefined : 'inaktiv'}>
                 <td className="mono">{k.nummer}</td>
                 <td>{k.name}</td>
                 <td><Chip>{KONTOTYP_NAMEN[k.typ]}</Chip></td>
+                {onKategorie && (
+                  <td>
+                    {kategorieVon.has(k.nummer) && (
+                      <select aria-label={`Kategorie ${k.nummer}`} value={kategorieVon.get(k.nummer)!.kategorie} onChange={(e) => void onKategorie(k.nummer, e.target.value as Kategorie)}>
+                        {KATEGORIEN.map((x) => <option key={x.schluessel} value={x.schluessel}>{x.name}{x.schluessel === kategorieVon.get(k.nummer)!.standard ? ' (Standard)' : ''}</option>)}
+                      </select>
+                    )}
+                  </td>
+                )}
                 <td>
                   <span className="schalter-zeile">
                     <button type="button" role="switch" aria-checked={k.aktiv} aria-label={`${k.nummer} aktiv`} className="schalter" onClick={() => speichere(false, { ...ausKonto(k), aktiv: !k.aktiv })}><span className="schalter-knopf" aria-hidden="true" /></button>

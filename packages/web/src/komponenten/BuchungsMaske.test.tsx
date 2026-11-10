@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Buchung, BuchungEingabe, Konto, Vorlage } from '@buchhaltung/shared';
+import type { Buchung, BuchungEingabe, Konto, Projekt, Vorlage } from '@buchhaltung/shared';
 import { BuchungsMaske } from './BuchungsMaske';
 
 afterEach(cleanup);
@@ -12,6 +12,11 @@ const konten: Konto[] = [
   { id: 3, nummer: '4970', name: 'Nebenkosten des Geldverkehrs', typ: 'aufwand', taxonomiePosition: null, aktiv: true },
   { id: 4, nummer: '1360', name: 'Geldtransit', typ: 'aktiv', taxonomiePosition: null, aktiv: true },
   { id: 5, nummer: '1780', name: 'Umsatzsteuer-Vorauszahlungen', typ: 'steuer', taxonomiePosition: null, aktiv: true },
+];
+
+const projekte: Projekt[] = [
+  { id: 1, name: 'Alpha', kuerzel: 'AL', ton: 1, beschreibung: '', status: 'aktiv', startDatum: '2025-01-01', endeDatum: null },
+  { id: 2, name: 'Beta', kuerzel: 'BE', ton: 2, beschreibung: '', status: 'beendet', startDatum: '2025-01-01', endeDatum: '2025-12-31' },
 ];
 
 describe('BuchungsMaske', () => {
@@ -98,7 +103,7 @@ describe('BuchungsMaske', () => {
 
   it('Vorlage füllt die Felder und sendet die vorlageId', async () => {
     const onSpeichern = vi.fn(async (_eingabe: BuchungEingabe) => {});
-    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: 'Bankgebühren Monat', gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null }];
+    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: 'Bankgebühren Monat', gegenkonto: '4970', gegenkontoName: 'Nebenkosten des Geldverkehrs', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId: null }];
     render(<BuchungsMaske konten={konten} jahr={2025} vorlagen={vorlagen} onSpeichern={onSpeichern} />);
     fireEvent.change(screen.getByLabelText('Vorlage'), { target: { value: '7' } });
     expect((screen.getByLabelText('Text') as HTMLInputElement).value).toBe('Bankgebühren Monat');
@@ -117,7 +122,7 @@ describe('BuchungsMaske', () => {
         { id: 2, konto: '4970', kontoName: 'Nebenkosten des Geldverkehrs', seite: 'haben', betragCent: 50_000, steuerschluessel: null, erzeugtDurchSteuer: false },
       ],
     };
-    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: '', gegenkonto: '4970', gegenkontoName: '', finanzkonto: '1200', finanzkontoName: '', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null }];
+    const vorlagen: Vorlage[] = [{ id: 7, name: 'Bankgebühren', textMuster: '', gegenkonto: '4970', gegenkontoName: '', finanzkonto: '1200', finanzkontoName: '', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId: null }];
     render(<BuchungsMaske konten={konten} jahr={2025} vorlage={vorlage} vorlagen={vorlagen} onSpeichern={async () => {}} />);
     expect(screen.getByRole('radio', { name: 'Mehrzeilig' }).getAttribute('aria-checked')).toBe('true');
     // Beim Bearbeiten gibt es keine Vorlagenwahl.
@@ -155,5 +160,65 @@ describe('BuchungsMaske', () => {
     const optionen = [...(screen.getByLabelText('Gegenkonto') as HTMLSelectElement).options].map((o) => o.value);
     expect(optionen).not.toContain('9990');
     expect(optionen).toContain('4970');
+  });
+
+  it('Projekt: erst mit Erfolgskonto wählbar, nur aktive Projekte, wird mitgesendet', async () => {
+    const onSpeichern = vi.fn(async (_eingabe: BuchungEingabe) => {});
+    render(<BuchungsMaske konten={konten} jahr={2025} projekte={projekte} onSpeichern={onSpeichern} />);
+    const wahl = screen.getByLabelText('Projekt') as HTMLSelectElement;
+    expect(wahl.disabled).toBe(true);
+    expect([...wahl.options].map((o) => o.text)).toEqual(['Allgemein', 'AL · Alpha']);
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Gebühr' } });
+    fireEvent.change(screen.getByLabelText('Betrag brutto'), { target: { value: '5,00' } });
+    fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '4970' } });
+    expect(wahl.disabled).toBe(false);
+    fireEvent.change(wahl, { target: { value: '1' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Buchen' }).closest('form')!);
+    await vi.waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ projektId: 1 });
+  });
+
+  it('Projekt: beim Bearbeiten bleibt ein beendetes Projekt sichtbar; ohne Erfolgskonto wird null gesendet', async () => {
+    const onSpeichern = vi.fn(async (_eingabe: BuchungEingabe) => {});
+    const b: Buchung = {
+      id: 9, jahr: 2025, datum: '2025-03-01', belegnummer: '2025-03-001', text: 'Gebühr', herkunft: 'manuell', abschlussSchritt: null, stornoFuerId: null, notiz: null, projektId: 2,
+      zeilen: [
+        { id: 1, konto: '4970', kontoName: 'Nebenkosten', seite: 'soll', betragCent: 500, steuerschluessel: null, erzeugtDurchSteuer: false },
+        { id: 2, konto: '1200', kontoName: 'Bank', seite: 'haben', betragCent: 500, steuerschluessel: null, erzeugtDurchSteuer: false },
+      ],
+    };
+    render(<BuchungsMaske konten={konten} jahr={2025} vorlage={b} projekte={projekte} onSpeichern={onSpeichern} />);
+    const wahl = screen.getByLabelText('Projekt') as HTMLSelectElement;
+    expect(wahl.value).toBe('2');
+    expect([...wahl.options].map((o) => o.text)).toContain('BE · Beta (beendet)');
+    fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '1360' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Änderung speichern' }).closest('form')!);
+    await vi.waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ projektId: null });
+  });
+
+  it('Projekt: Vorlage mit aktivem Projekt setzt es, mit beendetem Projekt fällt die Auswahl auf Allgemein', async () => {
+    const onSpeichern = vi.fn(async (_eingabe: BuchungEingabe) => {});
+    const vorlage = (id: number, projektId: number): Vorlage => ({ id, name: `V${id}`, textMuster: 'Gebühr', gegenkonto: '4970', gegenkontoName: '', finanzkonto: '1200', finanzkontoName: '', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId });
+    render(<BuchungsMaske konten={konten} jahr={2025} vorlagen={[vorlage(7, 1), vorlage(8, 2)]} projekte={projekte} onSpeichern={onSpeichern} />);
+    const wahl = screen.getByLabelText('Projekt') as HTMLSelectElement;
+    fireEvent.change(screen.getByLabelText('Vorlage'), { target: { value: '7' } });
+    expect(wahl.value).toBe('1');
+    fireEvent.change(screen.getByLabelText('Vorlage'), { target: { value: '8' } });
+    expect(wahl.value).toBe('');
+    fireEvent.change(screen.getByLabelText('Betrag brutto'), { target: { value: '5,00' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Buchen' }).closest('form')!);
+    await vi.waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ projektId: null });
+  });
+
+  it('Projekt: ohne Erfolgskonto zeigt die gesperrte Auswahl Allgemein', () => {
+    render(<BuchungsMaske konten={konten} jahr={2025} projekte={projekte} onSpeichern={async () => {}} />);
+    const wahl = screen.getByLabelText('Projekt') as HTMLSelectElement;
+    fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '4970' } });
+    fireEvent.change(wahl, { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '1360' } });
+    expect(wahl.disabled).toBe(true);
+    expect(wahl.value).toBe('');
   });
 });

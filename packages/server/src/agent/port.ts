@@ -16,13 +16,15 @@ import { leseEinstellungen, schreibeEinstellungen } from '../dienste/einstellung
 import { fristenUebersicht, setzeFristStatus } from '../dienste/fristen';
 import { erledigeKlaerung, leseKlaerung, zaehleOffeneKlaerungen } from '../dienste/klaerung';
 import { kontoAendern, kontoAnlegen, leseKonten } from '../dienste/konten';
+import { leseProjekte, sammelZuordnen } from '../dienste/projekte';
+import { Projektauswertung } from '../dienste/projektauswertung';
 import { leseProtokoll } from '../dienste/protokoll';
 import { zaehlePruefungen } from '../dienste/pruefungen';
 import { jahresergebnis, kontenblatt, kontostaende, saldenliste } from '../dienste/salden';
 import { leseStammdaten, schreibeStammdaten } from '../dienste/stammdaten';
 import { ustvaDetail } from '../dienste/ustva';
 import { ustvaJahresuebersicht } from '../dienste/ustvaJahr';
-import { aendereVorlage, erstelleVorlage, holeVorlage, leseVorlagen, loescheVorlage } from '../dienste/vorlagen';
+import { aendereVorlage, parseVorlageAenderung, erstelleVorlage, holeVorlage, leseVorlagen, loescheVorlage } from '../dienste/vorlagen';
 import { AppFehler } from '../fehler';
 import { betroffeneJahre } from '../migration/ergebnisuebernahme';
 import { datumBerlin } from '../zeit';
@@ -151,7 +153,7 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     kontoAnlegen: (e) => uebersetze(() => kontoAnlegen(db, KontoEingabeSchema.parse(e))),
     kontoAendern: (nummer, e) => uebersetze(() => kontoAendern(db, nummer, KontoEingabeSchema.parse(e))),
     vorlageAnlegen: (e) => uebersetze(() => erstelleVorlage(db, VorlageEingabeSchema.parse(e))),
-    vorlageAendern: (id, e) => uebersetze(() => aendereVorlage(db, id, VorlageEingabeSchema.parse(e))),
+    vorlageAendern: (id, e) => uebersetze(() => aendereVorlage(db, id, parseVorlageAenderung(db, id, e))),
     vorlageLoeschen: (id) => uebersetze(() => loescheVorlage(db, id)),
     anlageAnlegen: (e) => uebersetze(() => dienste.anlagen.erstellen(AnlageEingabeSchema.parse(e))),
     anlageAendern: (id, e) => uebersetze(() => dienste.anlagen.aendern(id, AnlageEingabeSchema.parse(e))),
@@ -177,6 +179,7 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
       const r = dienste.rechnungen.hole(id);
       const bisher = {
         kundeId: r.kundeId, betreff: r.betreff, rechnungsdatum: r.rechnungsdatum, leistungVon: r.leistungVon, leistungBis: r.leistungBis, preisart: r.preisart,
+        projektId: r.projektId ?? null,
         format: r.format, kaeuferreferenz: r.kaeuferreferenz, kopftext: r.kopftext, fusstext: r.fusstext, zahlungstext: r.zahlungstext,
         positionen: r.positionen.map((p) => ({
           artikelId: p.artikelId, text: p.text, mengeMilli: p.mengeMilli, einheit: p.einheit, preisCent: p.preisCent, steuersatz: p.steuersatz,
@@ -186,6 +189,12 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
       const aenderung = Object.fromEntries(Object.entries((e ?? {}) as Record<string, unknown>).filter(([, v]) => v !== undefined));
       return dienste.rechnungen.entwurfErsetzen(id, { ...bisher, ...aenderung });
     }),
+    projekte: () => uebersetze(() => leseProjekte(db)),
+    projektauswertung: (jahr, modus, projektId) => uebersetze(() => {
+      const a = new Projektauswertung(db, dienste.anlagen);
+      return projektId === undefined ? a.vergleich(jahr, modus) : a.detail(projektId, jahr, modus);
+    }),
+    projektZuordnen: (buchungIds, projektId) => uebersetze(() => sammelZuordnen(db, { buchungIds, projektId }, 'agent')),
     kundeAnlegen: (e) => uebersetze(() => kundeAnlegen(db, e, Number(heute().slice(0, 4)))),
   };
 }

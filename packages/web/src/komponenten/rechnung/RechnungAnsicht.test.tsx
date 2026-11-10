@@ -35,6 +35,18 @@ function zeige(r: RechnungDetail = rechnung, weitere: Record<string, unknown> = 
   return api;
 }
 
+describe('RechnungAnsicht: Projekt', () => {
+  it('weist darauf hin, wenn die Buchung einem anderen Projekt zugeordnet ist', async () => {
+    zeige({ ...rechnung, projektId: 3, buchungProjektId: 4 });
+    expect(await screen.findByText('Die Buchung dieser Rechnung ist einem anderen Projekt zugeordnet als die Rechnung.')).toBeTruthy();
+  });
+
+  it('zeigt keinen Hinweis bei gleichem Projekt', () => {
+    zeige({ ...rechnung, projektId: 3, buchungProjektId: 3 });
+    expect(screen.queryByText('Die Buchung dieser Rechnung ist einem anderen Projekt zugeordnet als die Rechnung.')).toBeNull();
+  });
+});
+
 describe('RechnungAnsicht: Rückfragen', () => {
   it('Stornieren fragt nach und sendet erst nach „Bestätigen“', async () => {
     const api = zeige();

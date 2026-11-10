@@ -77,6 +77,9 @@ export interface BuchhaltungsPort {
   offenePosten(stichtag?: string): unknown;
   kunden(): unknown;
   artikel(): unknown;
+  projekte(): unknown;
+  projektauswertung(jahr: number, modus: 'jahr' | 'kumuliert', projektId?: number): unknown;
+  projektZuordnen(buchungIds: number[], projektId: number | null): unknown;
   /** Heutiger Kalendertag (JJJJ-MM-TT) der Anwendung, wie in der Kontextzeile; nicht der UTC-Tag. */
   heute(): string;
   // schreibend

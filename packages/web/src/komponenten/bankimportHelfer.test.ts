@@ -42,6 +42,19 @@ describe('zuUebernahme', () => {
     expect(zuUebernahme(vorschau, auswahl, 5, false).saldo).toBeNull();
   });
 
+  it('sendet ein gewähltes Projekt nur bei Erfolgskonten; ohne Wahl entscheidet die Vorlage', () => {
+    const auswahl = vorbelegung(vorschau);
+    const guv = new Set(['4970', '8400']);
+    expect(zuUebernahme(vorschau, auswahl, 5, false, guv).zeilen[0]).not.toHaveProperty('projektId');
+    auswahl[0] = { ...auswahl[0]!, projektId: 3 };
+    auswahl[1] = { ...auswahl[1]!, aktion: 'buchen', gegenkonto: '1360', projektId: 3 };
+    const u = zuUebernahme(vorschau, auswahl, 5, false, guv);
+    expect(u.zeilen[0]).toMatchObject({ projektId: 3 });
+    expect(u.zeilen[1]).not.toHaveProperty('projektId');
+    auswahl[0] = { ...auswahl[0]!, projektId: null };
+    expect(zuUebernahme(vorschau, auswahl, 5, false, guv).zeilen[0]).toMatchObject({ projektId: null });
+  });
+
   it('lässt Zeilen mit Lesefehler weg, auch wenn Datum und Betrag 0 vorhanden sind', () => {
     const mitNullbetrag: VorschauZeile[] = [
       ...vorschau,

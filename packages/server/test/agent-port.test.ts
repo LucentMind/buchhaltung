@@ -117,8 +117,8 @@ describe('Port-Adapter', () => {
   it('schreibende Stammdaten-Methoden laufen durch die Dienste', () => {
     const { port } = aufbau();
     port.kontoAnlegen({ nummer: '4964', name: 'Software-Abos', typ: 'aufwand', taxonomiePosition: null, aktiv: true });
-    const v = port.vorlageAnlegen({ name: 'Hosting', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null });
-    port.vorlageAendern(v.id, { name: 'Hosting Hetzner', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null });
+    const v = port.vorlageAnlegen({ name: 'Hosting', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null, projektId: null });
+    port.vorlageAendern(v.id, { name: 'Hosting Hetzner', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null, projektId: null });
     port.vorlageLoeschen(v.id);
     const a = port.anlageAnlegen({ bezeichnung: 'Laptop', konto: '0490', afaKonto: '4830', anschaffungDatum: '2026-01-10', anschaffungCent: 150000, nutzungsdauerMonate: 36, methode: 'linear', restwertCent: 0, abgangDatum: null, anschaffungsBuchungId: null, buchwertStartCent: null, buchwertStartJahr: null });
     expect(port.afaPlan(a.id, 2028)).toHaveLength(3);
@@ -126,6 +126,16 @@ describe('Port-Adapter', () => {
     port.fristErledigt(2026, 'ust', '2026-07-31', '');
     expect((port.fristen(2026) as { art: string; erledigtAm: string | null }[]).find((f) => f.art === 'ust')?.erledigtAm).toBe('2026-07-31');
     expect(port.einstellungenSchreiben({ hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }).hebesatzProzent).toBe(490);
+  });
+
+  it('vorlageAendern ohne projektId behält das Projekt, mit null löscht es', () => {
+    const { port, db } = aufbau();
+    port.kontoAnlegen({ nummer: '4964', name: 'Software-Abos', typ: 'aufwand', taxonomiePosition: null, aktiv: true });
+    const projekt = Number(db.prepare(`INSERT INTO projekt (name, kuerzel, status, start_datum) VALUES ('Alpha', 'AL', 'aktiv', '2025-01-01')`).run().lastInsertRowid);
+    const basis = { name: 'Hosting', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null } as const;
+    const v = port.vorlageAnlegen({ ...basis, projektId: projekt });
+    expect((port.vorlageAendern(v.id, { ...basis, name: 'Hosting 2' } as never) as { projektId: number | null }).projektId).toBe(projekt);
+    expect((port.vorlageAendern(v.id, { ...basis, projektId: null }) as { projektId: number | null }).projektId).toBeNull();
   });
 
   it('stammdaten_schreiben ändert nur übergebene Felder', () => {

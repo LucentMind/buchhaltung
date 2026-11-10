@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useAnpassungsvorschlag, useEinstellungen, useGeschaeftsjahre, useKonten, useStammdaten, useVorlagen } from '../api/hooks';
+import { useProjekte } from '../api/projekte';
 import { AssistentEinstellungen } from '../komponenten/agent/AssistentEinstellungen';
 import { BelegeingangEinstellungen } from '../komponenten/belegeingang/BelegeingangEinstellungen';
 import { RechnungEinstellungKarte } from '../komponenten/rechnung/RechnungEinstellungKarte';
@@ -51,6 +52,7 @@ export function Einstellungen() {
   const { data: jahre = [] } = useGeschaeftsjahre();
   const { data: konten = [] } = useKonten(true);
   const { data: vorlagen = [] } = useVorlagen();
+  const { data: projekte = [] } = useProjekte();
   const { jahr } = useJahr();
   const { data: stammdaten } = useStammdaten();
   const { data: steuerParameter } = useEinstellungen();
@@ -137,7 +139,7 @@ export function Einstellungen() {
               <BelegeingangEinstellungen />
             </section>
           )}
-          {bereich === 'vorlagen' && <VorlagenVerwaltung konten={konten} vorlagen={vorlagen} onSpeichern={vorlageSpeichern} onLoeschen={vorlageLoeschen} />}
+          {bereich === 'vorlagen' && <VorlagenVerwaltung konten={konten} vorlagen={vorlagen} projekte={projekte} onSpeichern={vorlageSpeichern} onLoeschen={vorlageLoeschen} />}
           {bereich === 'sicherung' && <Datensicherung />}
           {bereich === 'import' && (
             <>

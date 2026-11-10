@@ -52,3 +52,10 @@
 .unterzeile td:first-child { padding-left: 32px; color: var(--text-3); }
 .leerer-wert { color: var(--text-aus); }
 .leerzustand { background: var(--flaeche); border: 1px dashed var(--linie-stark); border-radius: var(--radius-gross); padding: 28px; text-align: center; color: var(--text-3); }
+
+.projekt-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--text-3); white-space: nowrap; }
+.projekt-punkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+
+.farbwahl { display: flex; gap: 12px; border: 0; padding: 0; margin: 0; }
+.farbwahl-punkt { display: inline-flex; align-items: center; gap: 4px; }
+.farbwahl-punkt .projekt-punkt { width: 14px; height: 14px; }

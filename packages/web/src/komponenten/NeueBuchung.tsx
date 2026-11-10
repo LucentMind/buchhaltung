@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useKonten, useVorlagen } from '../api/hooks';
+import { useProjekte } from '../api/projekte';
 import { useJahr } from '../kontext/JahrKontext';
 import { useMitSperrpruefung } from '../kontext/SperrKontext';
 import { BuchungsMaske } from './BuchungsMaske';
@@ -27,6 +28,7 @@ export function NeueBuchung({ offen, onSchliessen, vorbelegung = null, titel, na
   const { jahr } = useJahr();
   const { data: konten = [] } = useKonten(true);
   const { data: vorlagen = [] } = useVorlagen();
+  const { data: projekte = [] } = useProjekte();
   const queryClient = useQueryClient();
   const mitSperrpruefung = useMitSperrpruefung();
   const [zuletzt, setZuletzt] = useState<Buchung | null>(null);
@@ -71,7 +73,7 @@ export function NeueBuchung({ offen, onSchliessen, vorbelegung = null, titel, na
   return (
     <Schublade titel={titel ?? 'Neue Buchung'} offen={offen} onSchliessen={schliessen} breit>
       {/* Mit nachBuchen kommt der Beleg aus dem Eingang; das Dateifeld der Maske entfällt. Nach einem Fehler beim Zuordnen ist „Buchen“ gesperrt: die Buchung existiert schon. */}
-      <BuchungsMaske key={`${jahr}-${JSON.stringify(vorbelegung)}`} konten={konten} jahr={jahr} vorlagen={vorlagen} vorbelegung={vorbelegung} onSpeichern={speichern} onBelegAnhaengen={nachBuchen ? undefined : belegAnhaengen} onAbbrechen={schliessen} hinweis={hinweis} gesperrt={nachFehler !== null} />
+      <BuchungsMaske key={`${jahr}-${JSON.stringify(vorbelegung)}`} konten={konten} jahr={jahr} vorlagen={vorlagen} projekte={projekte} vorbelegung={vorbelegung} onSpeichern={speichern} onBelegAnhaengen={nachBuchen ? undefined : belegAnhaengen} onAbbrechen={schliessen} hinweis={hinweis} gesperrt={nachFehler !== null} />
     </Schublade>
   );
 }

@@ -28,6 +28,7 @@ import type { Buchungen, ErstellOptionen } from './buchungen';
 import { leseEinstellungen, leseUeberschriebeneSteuern, schreibeUeberschriebeneSteuern } from './einstellungen';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
 import { ARCHIV_UST_HINWEIS, istArchivjahr, pruefungen, type Pruefung } from './pruefungen';
+import { setzeProjekt } from './projektZuordnung';
 import { guvSalden, jahresbewegungOhne, jahresergebnis, saldoBis } from './salden';
 
 export type SchrittStatus = 'offen' | 'aktuell' | 'veraltet' | 'entfaellt';
@@ -37,6 +38,8 @@ export interface SollBuchung {
   text: string;
   zeilen: ZeileEingabe[];
   notiz?: string;
+  /** Nur Schritt afa: Anlage, zu der die Buchung gehört. */
+  anlageId?: number;
 }
 
 export interface SchrittInfo {
@@ -142,7 +145,7 @@ export class Abschluss {
     const stichtag = `${jahr}-12-31`;
     switch (schritt) {
       case 'afa':
-        return this.anlagen.afaSoll(jahr).map((p) => ({ datum: stichtag, text: `AfA ${jahr}: ${p.bezeichnung}`.slice(0, 200), zeilen: p.zeilen }));
+        return this.anlagen.afaSoll(jahr).map((p) => ({ datum: stichtag, text: `AfA ${jahr}: ${p.bezeichnung}`.slice(0, 200), zeilen: p.zeilen, anlageId: p.anlageId }));
       case 'ust': {
         const zeilen: ZeileEingabe[] = [];
         let netto = 0;
@@ -353,9 +356,15 @@ export class Abschluss {
     if (!optionen.sperreUmgehen) this.jahre.pruefeSchreibzugriff(bj);
     return this.db.transaction(() => {
       for (const b of this.vorhandene(jahr, schritt)) this.buchungen.loeschenAbschlussbuchung(b.id, optionen);
-      return soll.map((s) =>
-        this.buchungen.erstellen({ art: 'manuell', datum: s.datum, text: s.text, zeilen: s.zeilen, ...(s.notiz ? { notiz: s.notiz } : {}) }, herkunft, schritt, optionen),
-      );
+      return soll.map((s) => {
+        const b = this.buchungen.erstellen({ art: 'manuell', datum: s.datum, text: s.text, zeilen: s.zeilen, ...(s.notiz ? { notiz: s.notiz } : {}) }, herkunft, schritt, optionen);
+        if (s.anlageId !== undefined) {
+          this.db.prepare('INSERT INTO anlage_afa_buchung (buchung_id, anlage_id) VALUES (?, ?)').run(b.id, s.anlageId);
+          const p = (this.db.prepare('SELECT projekt_id FROM anlage WHERE id = ?').get(s.anlageId) as { projekt_id: number | null }).projekt_id;
+          if (p !== null) setzeProjekt(this.db, b.id, p, 'anlage', { pruefeAktiv: false });
+        }
+        return b;
+      });
     })();
   }
 

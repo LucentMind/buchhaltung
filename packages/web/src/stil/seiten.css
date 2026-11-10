@@ -52,6 +52,8 @@ table.journal tr:hover .zeilen-aktionen, table.journal tr:focus-within .zeilen-a
 table.journal tr.aufgeklappt, table.journal tr.detailzeile { background: var(--akzent-zart); }
 table.journal tr.markiert { box-shadow: inset 3px 0 0 var(--akzent); }
 .detail { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; padding: 4px 0 14px 80px; }
+.detail-projekt { display: flex; align-items: center; gap: 8px; }
+.sammel-zuordnung { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .detail-info { display: flex; flex-direction: column; gap: 8px; font-size: 0.87rem; color: var(--text-3); max-width: 360px; }
 table.vorschau { width: auto; min-width: 420px; border: 1px solid var(--linie); border-radius: var(--radius); font-size: 0.87rem; }
 table.vorschau td, table.vorschau th { padding: 6px 10px; height: auto; }

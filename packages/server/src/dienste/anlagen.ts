@@ -44,11 +44,12 @@ interface Row {
   anschaffungs_buchung_id: number | null;
   buchwert_start_cent: number | null;
   buchwert_start_jahr: number | null;
+  projekt_id: number | null;
 }
 
 const SELECT = `SELECT a.id, a.bezeichnung, k.nummer AS konto, k.name AS konto_name, f.nummer AS afa_konto, f.name AS afa_konto_name,
   a.anschaffung_datum, a.anschaffung_cent, a.nutzungsdauer_monate, a.methode, a.restwert_cent, a.abgang_datum,
-  a.anschaffungs_buchung_id, a.buchwert_start_cent, a.buchwert_start_jahr
+  a.anschaffungs_buchung_id, a.buchwert_start_cent, a.buchwert_start_jahr, a.projekt_id
   FROM anlage a JOIN konto k ON k.id = a.konto_id JOIN konto f ON f.id = a.afa_konto_id`;
 
 const mapRow = (r: Row): Anlage => ({
@@ -67,6 +68,7 @@ const mapRow = (r: Row): Anlage => ({
   anschaffungsBuchungId: r.anschaffungs_buchung_id,
   buchwertStartCent: r.buchwert_start_cent,
   buchwertStartJahr: r.buchwert_start_jahr,
+  projektId: r.projekt_id,
 });
 
 interface AnlagenKonten { konto: string; afaKonto: string }

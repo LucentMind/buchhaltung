@@ -18,7 +18,7 @@ export const BUCHUNG: Buchung = {
   ],
 };
 
-const VORLAGE: Vorlage = { id: 1, name: 'Adobe', textMuster: 'Adobe', gegenkonto: '4964', gegenkontoName: 'Software-Abos', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'RC19_EU', importRegex: null };
+const VORLAGE: Vorlage = { id: 1, name: 'Adobe', textMuster: 'Adobe', gegenkonto: '4964', gegenkontoName: 'Software-Abos', finanzkonto: '1200', finanzkontoName: 'Bank', richtung: 'ausgabe', steuerschluessel: 'RC19_EU', importRegex: null, projektId: null };
 
 /** Zeichnet jeden Aufruf auf; `fehlerBei` lässt eine Methode mit PortFehler scheitern. */
 export class FakePort implements BuchhaltungsPort {
@@ -58,6 +58,9 @@ export class FakePort implements BuchhaltungsPort {
   offenePosten(stichtag?: string) { return this.merke('offenePosten', [stichtag], []); }
   kunden() { return this.merke('kunden', [], []); }
   artikel() { return this.merke('artikel', [], []); }
+  projekte() { return this.merke('projekte', [], []); }
+  projektauswertung(jahr: number, modus: 'jahr' | 'kumuliert', projektId?: number) { return this.merke('projektauswertung', [jahr, modus, projektId], {}); }
+  projektZuordnen(buchungIds: number[], projektId: number | null) { return this.merke('projektZuordnen', [buchungIds, projektId], { zugeordnet: buchungIds.length, unveraendert: 0, ohneErfolgskonto: 0 }); }
   anhaenge() { return this.merke('anhaenge', [], [{ id: 4, dateiname: 'rechnung.pdf', mime: 'application/pdf' as const, groesseBytes: 1234, pfad: 'C:/daten/agent/arbeitsordner/1/4.pdf', belegSha256: null }]); }
   buchungErstellen(eingabe: unknown) { return this.merke('buchungErstellen', [eingabe], BUCHUNG); }
   buchungAendern(id: number, eingabe: unknown) { return this.merke('buchungAendern', [id, eingabe], BUCHUNG); }
@@ -70,7 +73,7 @@ export class FakePort implements BuchhaltungsPort {
   vorlageAnlegen(eingabe: unknown) { return this.merke('vorlageAnlegen', [eingabe], VORLAGE); }
   vorlageAendern(id: number, eingabe: unknown) { return this.merke('vorlageAendern', [id, eingabe], VORLAGE); }
   vorlageLoeschen(id: number) { return this.merke('vorlageLoeschen', [id], undefined); }
-  anlageAnlegen(eingabe: unknown) { return this.merke('anlageAnlegen', [eingabe], { id: 1, kontoName: 'BGA', afaKontoName: 'AfA', bezeichnung: 'Laptop', konto: '0490', afaKonto: '4830', anschaffungDatum: '2026-01-10', anschaffungCent: 150000, nutzungsdauerMonate: 36, methode: 'linear' as const, restwertCent: 0, abgangDatum: null, anschaffungsBuchungId: null, buchwertStartCent: null, buchwertStartJahr: null }); }
+  anlageAnlegen(eingabe: unknown) { return this.merke('anlageAnlegen', [eingabe], { id: 1, kontoName: 'BGA', afaKontoName: 'AfA', bezeichnung: 'Laptop', konto: '0490', afaKonto: '4830', anschaffungDatum: '2026-01-10', anschaffungCent: 150000, nutzungsdauerMonate: 36, methode: 'linear' as const, restwertCent: 0, abgangDatum: null, anschaffungsBuchungId: null, buchwertStartCent: null, buchwertStartJahr: null, projektId: null }); }
   anlageAendern(id: number, eingabe: unknown) { return this.merke('anlageAendern', [id, eingabe], this.anlageAnlegen(eingabe)); }
   anlageLoeschen(id: number) { return this.merke('anlageLoeschen', [id], undefined); }
   klaerungErledigen(id: number) { return this.merke('klaerungErledigen', [id], undefined); }

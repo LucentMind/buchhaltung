@@ -1,5 +1,6 @@
-import { EINHEITEN, feldFehler, formatEuro, RechnungEntwurfSchema, type Artikel, type EinheitCode, type Kunde, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
+import { EINHEITEN, feldFehler, formatEuro, RechnungEntwurfSchema, type Artikel, type EinheitCode, type Kunde, type Projekt, type RechnungDetail, type RechnungEntwurf } from '@buchhaltung/shared';
 import { useRef, useState } from 'react';
+import { ProjektOptionen, projektWert } from '../projekte/ProjektWahl';
 import { Feld, FeldHinweis, useFeldPruefung } from '../ui/Feld';
 import { ganzerMonat, mengeAnzeige, mengeLesen, preisAnzeige, preisLesen } from './rechnungHelfer';
 import { ZahlFeld } from './ZahlFeld';
@@ -11,19 +12,27 @@ interface Props {
   start: RechnungEntwurf;
   kunden: Kunde[];
   artikel: Artikel[];
+  projekte?: Projekt[];
   onSpeichern: (e: RechnungEntwurf) => Promise<RechnungDetail>;
   onVorschau?: () => void;
   onFestschreiben?: () => void;
   onLoeschen?: () => void;
 }
 
-export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau, onFestschreiben, onLoeschen }: Props) {
+export function RechnungEditor({ start, kunden, artikel, projekte = [], onSpeichern, onVorschau, onFestschreiben, onLoeschen }: Props) {
   const [e, setE] = useState<RechnungEntwurf>(start);
   const [fehler, setFehler] = useState<string | null>(null);
   const [preisartGewechselt, setPreisartGewechselt] = useState(false);
   const formular = useRef<HTMLFormElement>(null);
   const p = useFeldPruefung(feldFehler(RechnungEntwurfSchema, e));
   const setze = <K extends keyof RechnungEntwurf>(k: K, v: RechnungEntwurf[K]) => setE((x) => ({ ...x, [k]: v }));
+  // Nur aktive Projekte werden vorbelegt; der Server lehnt eine ausdrückliche Wahl ruhender oder beendeter Projekte ab.
+  const standardVon = (kundeId: number): number | null => {
+    const id = kunden.find((k) => k.id === kundeId)?.standardProjektId ?? null;
+    return id !== null && projekte.some((x) => x.id === id && x.status === 'aktiv') ? id : null;
+  };
+  const kundenStandard = standardVon(e.kundeId);
+  const projektId = e.projektId !== undefined ? e.projektId : kundenStandard;
   const setzePos = (i: number, p: Partial<Position>) => setE((x) => ({ ...x, positionen: x.positionen.map((q, j) => (j === i ? { ...q, ...p } : q)) }));
   const ausArtikel = (i: number, id: number) => {
     const a = artikel.find((x) => x.id === id);
@@ -36,7 +45,7 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
     setFehler(null);
     if (!p.freigeben(formular.current!)) return false;
     try {
-      await onSpeichern(e);
+      await onSpeichern(projekte.length > 0 ? { ...e, projektId } : e);
       return true;
     } catch (err) {
       setFehler(err instanceof Error ? err.message : 'Speichern fehlgeschlagen');
@@ -50,11 +59,18 @@ export function RechnungEditor({ start, kunden, artikel, onSpeichern, onVorschau
   return (
     <form ref={formular} className="maske" noValidate onSubmit={(ev) => { ev.preventDefault(); void speichern(); }}>
       <label className="voll">Kunde
-        <select value={e.kundeId} onChange={(ev) => setze('kundeId', Number(ev.target.value))}>
+        <select value={e.kundeId} onChange={(ev) => { const id = Number(ev.target.value); setE((x) => ({ ...x, kundeId: id, projektId: standardVon(id) })); }}>
           {kunden.filter((k) => k.aktiv || k.id === e.kundeId).map((k) => <option key={k.id} value={k.id}>{k.nummer} · {k.name}</option>)}
         </select>
       </label>
       <Feld pruefung={p} name="betreff" label="Betreff" className="voll"><input {...p.eingabe('betreff')} value={e.betreff} onChange={(ev) => setze('betreff', ev.target.value)} /></Feld>
+      {projekte.length > 0 && (
+        <label>Projekt
+          <select value={projektId ?? ''} onChange={(ev) => setze('projektId', projektWert(ev.target.value))}>
+            <ProjektOptionen projekte={projekte} aktuell={projektId} />
+          </select>
+        </label>
+      )}
       <Feld pruefung={p} name="rechnungsdatum" label="Rechnungsdatum"><input {...p.eingabe('rechnungsdatum')} type="date" value={e.rechnungsdatum} onChange={(ev) => setze('rechnungsdatum', ev.target.value)} /></Feld>
       <label>Preise
         <select value={e.preisart} onChange={(ev) => { setze('preisart', ev.target.value as RechnungEntwurf['preisart']); if (e.positionen.length > 0) setPreisartGewechselt(true); }}>

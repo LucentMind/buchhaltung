@@ -9,6 +9,7 @@ import { mahnungPdf, rechnungPdf } from '../../export/rechnungPdf';
 import type { Belege } from '../belege';
 import type { Buchungen } from '../buchungen';
 import type { Geschaeftsjahre } from '../geschaeftsjahre';
+import { pruefeProjektWaehlbar, setzeProjekt } from '../projektZuordnung';
 import { leseStammdaten } from '../stammdaten';
 import { pruefeErloeskonto } from './artikel';
 import { forderungsZeilen } from './buchungszeilen';
@@ -66,7 +67,7 @@ export class Rechnungen {
         .prepare(`INSERT INTO rechnung (art, status, kunde_id, rechnungsdatum, leistung_von, preisart, format) VALUES ('rechnung', 'entwurf', ?, ?, ?, ?, 'pdf')`)
         .run(e.kundeId, e.rechnungsdatum, e.leistungVon, e.preisart);
       const neu = Number(info.lastInsertRowid);
-      this.schreibeEntwurf(neu, e);
+      this.schreibeEntwurf(neu, e, true);
       return neu;
     })();
     return this.hole(id);
@@ -77,7 +78,7 @@ export class Rechnungen {
     const e = this.pruefeEntwurf(eingabe);
     const row = holeRow(this.db, id);
     if (row.art === 'korrektur' && e.kundeId !== row.kunde_id) throw new ValidierungsFehler('Eine Rechnungskorrektur gehört zum Kunden der Ursprungsrechnung');
-    this.db.transaction(() => this.schreibeEntwurf(id, e))();
+    this.db.transaction(() => this.schreibeEntwurf(id, e, false))();
     return this.hole(id);
   }
 
@@ -125,9 +126,9 @@ export class Rechnungen {
     if (o.status !== 'festgeschrieben' || (o.art !== 'rechnung' && o.art !== 'altposten')) throw new ValidierungsFehler('Korrigieren lassen sich nur festgeschriebene Rechnungen und Altposten');
     const neu = this.db.transaction(() => {
       const info = this.db
-        .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz)
-                  VALUES ('korrektur', ?, 'entwurf', ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, o.kunde_id, `Rechnungskorrektur zu ${o.nummer}`, this.o.heute(), o.leistung_von, o.leistung_bis, o.preisart, o.format, o.kaeuferreferenz);
+        .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz, projekt_id)
+                  VALUES ('korrektur', ?, 'entwurf', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, o.kunde_id, `Rechnungskorrektur zu ${o.nummer}`, this.o.heute(), o.leistung_von, o.leistung_bis, o.preisart, o.format, o.kaeuferreferenz, o.projekt_id);
       return this.uebernehmePositionen(Number(info.lastInsertRowid), o);
     })();
     return this.hole(neu);
@@ -140,9 +141,9 @@ export class Rechnungen {
     pruefeNichtVorRechnung(o, datum ?? this.o.heute());
     const sid = this.db.transaction(() => {
       const info = this.db
-        .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz, kopftext)
-                  VALUES ('storno', ?, 'entwurf', ?, ?, ?, ?, ?, ?, ?, ?, '')`)
-        .run(id, o.kunde_id, `Stornorechnung zu ${o.nummer}`, datum ?? this.o.heute(), o.leistung_von, o.leistung_bis, o.preisart, o.format, o.kaeuferreferenz);
+        .prepare(`INSERT INTO rechnung (art, bezug_id, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, preisart, format, kaeuferreferenz, kopftext, projekt_id)
+                  VALUES ('storno', ?, 'entwurf', ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`)
+        .run(id, o.kunde_id, `Stornorechnung zu ${o.nummer}`, datum ?? this.o.heute(), o.leistung_von, o.leistung_bis, o.preisart, o.format, o.kaeuferreferenz, o.projekt_id);
       return this.uebernehmePositionen(Number(info.lastInsertRowid), o);
     })();
     try {
@@ -174,6 +175,8 @@ export class Rechnungen {
     if (e.buchen) this.o.jahre.pruefeSchreibzugriff(jahrVon(e.rechnungsdatum));
     const id = this.db.transaction(() => {
       const kunde = leseKunde(this.db, e.kundeId);
+      // Das Standardprojekt des Kunden gilt nur, solange es aktiv ist.
+      const projektId = this.aktivesProjekt(kunde.standardProjektId);
       const buchung = e.buchen
         ? this.o.buchungen.erstellen({
             art: 'manuell', datum: e.rechnungsdatum, belegnummer: e.nummer, text: `${kunde.name} · ${e.nummer} (Altposten)`.slice(0, 200),
@@ -182,9 +185,10 @@ export class Rechnungen {
         : null;
       const info = this.db
         .prepare(`INSERT INTO rechnung (art, nummer, status, kunde_id, betreff, rechnungsdatum, leistung_von, leistung_bis, faellig_am, preisart, format, netto_cent, steuer_cent, brutto_cent,
-                  versteuerung, daten_json, buchung_id, altposten_gebucht, festgeschrieben_am) VALUES ('altposten', ?, 'festgeschrieben', ?, ?, ?, ?, ?, ?, 'netto', 'pdf', ?, ?, ?, ?, ?, ?, ?, ?)`)
+                  versteuerung, daten_json, buchung_id, altposten_gebucht, festgeschrieben_am, projekt_id) VALUES ('altposten', ?, 'festgeschrieben', ?, ?, ?, ?, ?, ?, 'netto', 'pdf', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(e.nummer, e.kundeId, e.betreff, e.rechnungsdatum, e.leistungVon, e.leistungBis, e.faelligAm, netto, st, netto + st, versteuerung, JSON.stringify({ steuer }),
-          buchung?.id ?? null, e.buchen ? 1 : 0, new Date(this.o.jetzt()).toISOString());
+          buchung?.id ?? null, e.buchen ? 1 : 0, new Date(this.o.jetzt()).toISOString(), projektId);
+      if (buchung && projektId !== null) setzeProjekt(this.db, buchung.id, projektId, 'rechnung', { pruefeAktiv: false, jetzt: this.o.jetzt });
       const aid = Number(info.lastInsertRowid);
       const ins = this.db.prepare(`INSERT INTO rechnung_position (rechnung_id, pos, text, menge_milli, einheit, preis_cent, steuersatz, befreiungsgrund, erloeskonto, netto_cent) VALUES (?, ?, ?, 1000, 'C62', ?, ?, ?, ?, ?)`);
       e.saetze.forEach((s, i) => ins.run(aid, i + 1, `Altposten ${e.nummer}`, s.nettoCent, s.satz, s.befreiungsgrund, s.erloeskonto, s.nettoCent));
@@ -268,6 +272,8 @@ export class Rechnungen {
           zeilen: forderungsZeilen({ positionen: daten.positionen, steuer: daten.steuer, bruttoCent: daten.bruttoCent, versteuerung: daten.versteuerung, gegen: row.art !== 'rechnung' }),
         }, 'manuell', null, { rechnungsdienst: true });
         for (const a of abgelegt) this.o.belege.verknuepfen(buchung.id, a);
+        const projektId = holeRow(this.db, id).projekt_id;
+        if (projektId !== null) setzeProjekt(this.db, buchung.id, projektId, 'rechnung', { pruefeAktiv: false, jetzt: this.o.jetzt });
         this.db
           .prepare(`UPDATE rechnung SET nummer = ?, status = 'festgeschrieben', faellig_am = ?, versteuerung = ?, daten_json = ?, buchung_id = ?, datei_sha256 = ?, sichtkopie_sha256 = ?,
                     fusstext = ?, zahlungstext = ?, festgeschrieben_am = ?, geaendert_am = ? WHERE id = ?`)
@@ -366,17 +372,26 @@ export class Rechnungen {
     return e;
   }
 
+  /** Das Projekt, sofern es existiert und aktiv ist, sonst null (Standardprojekt des Kunden). */
+  private aktivesProjekt(id: number | null | undefined): number | null {
+    return id != null && this.db.prepare(`SELECT 1 FROM projekt WHERE id = ? AND status = 'aktiv'`).get(id) ? id : null;
+  }
+
   /** Schreibt Kopf und Positionen; Format und Käuferreferenz kommen ohne Angabe vom Kunden. */
-  protected schreibeEntwurf(id: number, e: RechnungEntwurf): void {
+  protected schreibeEntwurf(id: number, e: RechnungEntwurf, istNeu: boolean): void {
     const kunde = leseKunde(this.db, e.kundeId);
+    const bisher = (this.db.prepare('SELECT projekt_id FROM rechnung WHERE id = ?').get(id) as { projekt_id: number | null }).projekt_id;
+    if (e.projektId !== undefined) pruefeProjektWaehlbar(this.db, e.projektId, bisher);
+    // Weggelassen: beim neuen Entwurf das Standardprojekt des Kunden, sonst bleibt das bisherige Projekt (auch allgemein).
+    const projektId = e.projektId !== undefined ? e.projektId : istNeu ? this.aktivesProjekt(kunde.standardProjektId) : bisher;
     const format = kunde.typ === 'privat' ? 'pdf' : (e.format ?? kunde.format);
     const kaeuferreferenz = e.kaeuferreferenz ?? (kunde.kaeuferreferenz === '' ? null : kunde.kaeuferreferenz);
     const s = berechneRechnung(e.positionen, e.preisart);
     this.db
       .prepare(`UPDATE rechnung SET kunde_id = ?, betreff = ?, rechnungsdatum = ?, leistung_von = ?, leistung_bis = ?, preisart = ?, format = ?, kaeuferreferenz = ?,
-                kopftext = ?, fusstext = ?, zahlungstext = ?, netto_cent = ?, steuer_cent = ?, brutto_cent = ?, geaendert_am = ? WHERE id = ?`)
+                kopftext = ?, fusstext = ?, zahlungstext = ?, netto_cent = ?, steuer_cent = ?, brutto_cent = ?, projekt_id = ?, geaendert_am = ? WHERE id = ?`)
       .run(e.kundeId, e.betreff, e.rechnungsdatum, e.leistungVon, e.leistungBis, e.preisart, format, kaeuferreferenz, e.kopftext, e.fusstext, e.zahlungstext,
-        s.nettoCent, s.steuerCent, s.bruttoCent, new Date(this.o.jetzt()).toISOString(), id);
+        s.nettoCent, s.steuerCent, s.bruttoCent, projektId, new Date(this.o.jetzt()).toISOString(), id);
     this.db.prepare('DELETE FROM rechnung_position WHERE rechnung_id = ?').run(id);
     const ins = this.db.prepare('INSERT INTO rechnung_position (rechnung_id, pos, artikel_id, text, menge_milli, einheit, preis_cent, steuersatz, befreiungsgrund, erloeskonto, netto_cent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     for (const p of s.positionen) ins.run(id, p.pos, p.artikelId, p.text, p.mengeMilli, p.einheit, p.preisCent, p.steuersatz, p.befreiungsgrund, p.erloeskonto, p.nettoCent);

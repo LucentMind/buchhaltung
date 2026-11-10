@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const aufrufe = (f: ReturnType<typeof stubApi>, url: string, methode: string) =>
   f.mock.calls.filter(([u, init]) => u === url && (init as RequestInit | undefined)?.method === methode).map(([, init]) => JSON.parse(String((init as RequestInit).body)));
 
-const KUNDE = { id: 1, nummer: 'K-00001', typ: 'unternehmen', name: 'Kundenfirma GmbH', zusatz: '', ansprechpartner: '', strasse: '', hausnummer: '', plz: '', ort: '', email: 'info@kundenfirma.example', ustId: '', kaeuferreferenz: '', format: 'zugferd', zahlungszielTage: null, notiz: '', aktiv: true };
+const KUNDE = { id: 1, nummer: 'K-00001', typ: 'unternehmen', name: 'Kundenfirma GmbH', zusatz: '', ansprechpartner: '', strasse: '', hausnummer: '', plz: '', ort: '', email: 'info@kundenfirma.example', ustId: '', kaeuferreferenz: '', format: 'zugferd', zahlungszielTage: null, notiz: '', aktiv: true, standardProjektId: null };
 const ARTIKEL = { id: 4, nummer: 'A-00001', name: 'Beratung', beschreibung: '', einheit: 'HUR', preisCent: 9_500, preisBrutto: false, steuersatz: 19, befreiungsgrund: '', erloeskonto: '8400', aktiv: true };
 
 describe('Seite Kunden & Artikel', () => {
@@ -21,6 +21,18 @@ describe('Seite Kunden & Artikel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(f.mock.calls.some(([url, init]) => url === '/api/kunden' && (init as RequestInit | undefined)?.method === 'POST')).toBe(true));
     expect(aufrufe(f, '/api/kunden', 'POST')[0]).toMatchObject({ typ: 'unternehmen', name: 'Kundenfirma GmbH', format: 'zugferd' });
+  });
+
+  it('speichert das Standardprojekt des Kunden', async () => {
+    const f = stubApi({ '/kunden': [KUNDE], '/artikel': [], '/projekte': [{ id: 3, name: 'Alpha', kuerzel: 'AL', ton: 1, beschreibung: '', status: 'aktiv', startDatum: '2025-01-01', endeDatum: null }] });
+    render(huelle(<KundenArtikel />, { pfad: '/kunden-artikel' }));
+    fireEvent.click(await screen.findByText('Kundenfirma GmbH'));
+    const wahl = (await screen.findByLabelText('Standardprojekt')) as HTMLSelectElement;
+    await waitFor(() => expect(wahl.options.length).toBe(2));
+    fireEvent.change(wahl, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(aufrufe(f, '/api/kunden/1', 'PUT')).toHaveLength(1));
+    expect(aufrufe(f, '/api/kunden/1', 'PUT')[0]).toMatchObject({ standardProjektId: 3 });
   });
 
   it('ändert einen Kunden per PUT, ohne die id des Datensatzes mitzusenden', async () => {

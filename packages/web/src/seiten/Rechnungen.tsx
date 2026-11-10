@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiFehler } from '../api/client';
 import { BUCHUNGS_KEYS, useStammdaten } from '../api/hooks';
+import { useProjekte } from '../api/projekte';
 import { RECHNUNGS_KEYS, rechnungenApi, useArtikel, useKunden, useRechnung, useRechnungen } from '../api/rechnungen';
 import { datumDe, heuteIso } from '../komponenten/anzeige';
 import { AltpostenFormular } from '../komponenten/rechnung/AltpostenFormular';
@@ -24,7 +25,7 @@ const FILTER: { wert: Filter; name: string }[] = [
 const TON: Partial<Record<RechnungDetail['zahlstatus'], 'ok' | 'warnung'>> = { bezahlt: 'ok', teilbezahlt: 'warnung' };
 
 const alsEntwurf = (r: RechnungDetail): RechnungEntwurf => ({
-  kundeId: r.kundeId, betreff: r.betreff, rechnungsdatum: r.rechnungsdatum, leistungVon: r.leistungVon, leistungBis: r.leistungBis, preisart: r.preisart, format: r.format,
+  kundeId: r.kundeId, projektId: r.projektId ?? null, betreff: r.betreff, rechnungsdatum: r.rechnungsdatum, leistungVon: r.leistungVon, leistungBis: r.leistungBis, preisart: r.preisart, format: r.format,
   kaeuferreferenz: r.kaeuferreferenz, kopftext: r.kopftext, fusstext: r.fusstext, zahlungstext: r.zahlungstext,
   positionen: r.positionen.map((p) => ({ artikelId: p.artikelId, text: p.text, mengeMilli: p.mengeMilli, einheit: p.einheit, preisCent: p.preisCent, steuersatz: p.steuersatz, befreiungsgrund: p.befreiungsgrund, erloeskonto: p.erloeskonto })),
 });
@@ -39,6 +40,7 @@ export function Rechnungen() {
   const [fehler, setFehler] = useState<string | null>(null);
   const { data: liste = [] } = useRechnungen(filter === 'alle' ? undefined : filter);
   const { data: kunden = [] } = useKunden();
+  const { data: projekte = [] } = useProjekte();
   const { data: artikel = [] } = useArtikel();
   const { data: stammdaten } = useStammdaten();
   const { data: detail } = useRechnung(typeof offen === 'number' ? offen : null);
@@ -110,11 +112,11 @@ export function Rechnungen() {
       <Schublade titel={offen === 'neu' ? 'Neue Rechnung' : detail?.nummer ?? 'Entwurf'} offen={offen !== null} breit onSchliessen={schliessen}>
         {meldung}
         {offen === 'neu' && kunden[0] && (
-          <RechnungEditor start={leererEntwurf(kunden[0].id, heute)} kunden={kunden} artikel={artikel}
+          <RechnungEditor start={leererEntwurf(kunden[0].id, heute)} kunden={kunden} artikel={artikel} projekte={projekte}
             onSpeichern={async (e) => { const r = await rechnungenApi.anlegen(e); await aktualisieren(); setOffen(r.id); return r; }} />
         )}
         {detail && detail.status === 'entwurf' && (
-          <RechnungEditor key={detail.id} start={alsEntwurf(detail)} kunden={kunden} artikel={artikel}
+          <RechnungEditor key={detail.id} start={alsEntwurf(detail)} kunden={kunden} artikel={artikel} projekte={projekte}
             onSpeichern={async (e) => { const r = await rechnungenApi.ersetzen(detail.id, e); await aktualisieren(); return r; }}
             onVorschau={() => window.open(`/api/rechnungen/${detail.id}/vorschau`, '_blank')}
             onFestschreiben={() => void aktion(async () => { setDialog(await rechnungenApi.berechnen(detail.id)); })}

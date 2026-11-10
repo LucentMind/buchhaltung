@@ -1,10 +1,12 @@
-import { SCHRITT_NAMEN, formatEuro, istAbschlussSchritt, type Buchung } from '@buchhaltung/shared';
+import { SCHRITT_NAMEN, formatEuro, istAbschlussSchritt, type Buchung, type Projekt } from '@buchhaltung/shared';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { datumKurz, HERKUNFT_NAMEN, STEUER_KURZ } from './anzeige';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { buchungsBetrag, istAbschlussbuchung, istEinfach } from './buchungHelfer';
 import { fehltBeleg, nachMonat, type Monatsgruppe } from './journalFilter';
+import { ProjektChip, ProjektOptionen, projektWert } from './projekte/ProjektWahl';
+import { hatGuvZeile } from './projekte/projektHelfer';
 import { Icon } from './shell/Icon';
 import { Chip } from './ui/Chip';
 
@@ -31,6 +33,11 @@ interface Props {
   renderBearbeitung?: (b: Buchung) => ReactNode;
   /** Buchungen, die zu einer Rechnung gehören: verlinkt und nur über die Seite Rechnungen änderbar. */
   rechnungsbezug?: Rechnungsbezug[];
+  /** Projekte für Chip und Umhängen; ohne Angabe keine Projektanzeige. */
+  projekte?: Projekt[];
+  /** Kontonummern der Erfolgskonten; nur solche Buchungen lassen sich umhängen. */
+  guvKonten?: Set<string>;
+  onProjekt?: (b: Buchung, projektId: number | null) => void;
 }
 
 const ABSCHLUSS_HINWEIS = 'Abschlussbuchung: wird über den Abschlussablauf ersetzt';
@@ -64,7 +71,7 @@ function Geldfluss({ g }: { g: Monatsgruppe }) {
   );
 }
 
-export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbeiten, onStorno, onLoeschen, renderBelege, markiertId = null, neuesteZuerst = true, bearbeitetId = null, renderBearbeitung, rechnungsbezug = [] }: Props) {
+export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbeiten, onStorno, onLoeschen, renderBelege, markiertId = null, neuesteZuerst = true, bearbeitetId = null, renderBearbeitung, rechnungsbezug = [], projekte = [], guvKonten, onProjekt }: Props) {
   const [offen, setOffen] = useState<number | null>(markiertId);
   useEffect(() => {
     if (markiertId === null) return;
@@ -111,6 +118,7 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                       <div className="journal-text">
                         <button type="button" className="zeilen-knopf" aria-expanded={aufgeklappt} title={b.text} onClick={() => setOffen(offen === b.id ? null : b.id)}>{b.text}</button>
                         <span className="journal-tags">
+                          <ProjektChip projekt={projekte.find((p) => p.id === b.projektId)} />
                           {steuer && <Chip>{STEUER_KURZ[steuer]}</Chip>}
                           {abschluss && <Chip>Abschluss</Chip>}
                           {b.stornoFuerId !== null && <Chip>Storno zu {alle.find((x) => x.id === b.stornoFuerId)?.belegnummer ?? `#${b.stornoFuerId}`}</Chip>}
@@ -154,6 +162,13 @@ export function JournalTabelle({ buchungen, alle = buchungen, gesperrt, onBearbe
                             <BuchungsVorschau zeilen={b.zeilen} />
                             <div className="detail-info">
                               <span>Herkunft: {HERKUNFT_NAMEN[b.herkunft]}{b.abschlussSchritt ? ` · ${istAbschlussSchritt(b.abschlussSchritt) ? SCHRITT_NAMEN[b.abschlussSchritt] : b.abschlussSchritt}` : ''}</span>
+                              {onProjekt && guvKonten && hatGuvZeile(b, guvKonten) && b.abschlussSchritt !== 'ergebnis' && (
+                                <label className="detail-projekt">Projekt
+                                  <select aria-label={`Projekt ${b.belegnummer}`} value={b.projektId ?? ''} onChange={(e) => onProjekt(b, projektWert(e.target.value))}>
+                                    <ProjektOptionen projekte={projekte} aktuell={b.projektId ?? null} />
+                                  </select>
+                                </label>
+                              )}
                               {b.notiz && <span className="leise">{b.notiz}</span>}
                               {/* An Abschlussbuchungen keine Belege: der Abschlussablauf löscht und erzeugt sie neu. */}
                               {renderBelege && !abschluss && renderBelege(b)}

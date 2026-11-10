@@ -7,6 +7,7 @@ const PFADE = {
   konten: 'M4 6h16M4 12h16M4 18h10',
   anlagen: 'M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4',
   auswertungen: 'M5 20V11M11 20V5M17 20v-7M3 20h18',
+  projekte: 'M3 7h7l2 2h9v10H3z M8 13h8 M8 16h5',
   abschluss: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   fristen: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
   elster: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',

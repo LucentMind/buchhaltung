@@ -30,6 +30,8 @@ const BuchungKopfSchema = z.object({
   belegnummer: z.string().trim().min(1).max(30).optional(),
   text: z.string().trim().min(1).max(200),
   notiz: z.string().max(1000).optional(),
+  /** Projekt der Buchung; weggelassen = Vorgabe (Vorlage) bzw. beim Ändern unverändert, null = allgemein. */
+  projektId: z.number().int().nullable().optional(),
 });
 
 export const EinfacheBuchungEingabeSchema = BuchungKopfSchema.extend({
@@ -88,6 +90,7 @@ export const BuchungSchema = z.object({
   notiz: z.string().nullable(),
   zeilen: z.array(ZeileSchema),
   belege: z.array(BelegInfoSchema).optional(),
+  projektId: z.number().int().nullable().optional(),
 });
 export type Buchung = z.infer<typeof BuchungSchema>;
 
@@ -166,7 +169,7 @@ export const AnlageEingabeSchema = AnlageFelderSchema.refine((a) => (a.buchwertS
   path: ['buchwertStartJahr'],
 });
 export type AnlageEingabe = z.infer<typeof AnlageEingabeSchema>;
-export const AnlageSchema = AnlageFelderSchema.extend({ id: z.number().int(), kontoName: z.string(), afaKontoName: z.string() });
+export const AnlageSchema = AnlageFelderSchema.extend({ id: z.number().int(), kontoName: z.string(), afaKontoName: z.string(), projektId: z.number().int().nullable() });
 export type Anlage = z.infer<typeof AnlageSchema>;
 
 const VorlageFelderSchema = z.object({
@@ -177,6 +180,7 @@ const VorlageFelderSchema = z.object({
   richtung: z.enum(['ausgabe', 'einnahme']),
   steuerschluessel: SteuerschluesselCodeSchema.default('KEIN'),
   importRegex: z.string().trim().max(200).nullable().default(null),
+  projektId: z.number().int().nullable().default(null),
 });
 export const VorlageEingabeSchema = VorlageFelderSchema.refine(
   (v) => {
@@ -254,6 +258,8 @@ export const BankimportZeileEingabeSchema = z.object({
   /** Zahlung auf Rechnungen: Kunde und Teilbeträge; ersetzt Gegenkonto und Steuerschlüssel. */
   kundeId: z.number().int().optional(),
   rechnungen: z.array(z.object({ rechnungId: z.number().int(), betragCent: CentSchema })).min(1).optional(),
+  /** Projekt der Buchung; weggelassen = Projekt der Vorlage. */
+  projektId: z.number().int().nullable().optional(),
 });
 export type BankimportZeileEingabe = z.infer<typeof BankimportZeileEingabeSchema>;
 export const BankimportUebernehmenSchema = z.object({

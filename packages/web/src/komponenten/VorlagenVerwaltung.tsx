@@ -1,17 +1,19 @@
-import { STEUERSCHLUESSEL, VorlageEingabeSchema, feldFehler, type Konto, type SteuerschluesselCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
+import { STEUERSCHLUESSEL, VorlageEingabeSchema, feldFehler, type Konto, type Projekt, type SteuerschluesselCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
 import { useState, type FormEvent } from 'react';
+import { ProjektOptionen, projektWert } from './projekte/ProjektWahl';
 import { Feld, useFeldPruefung } from './ui/Feld';
 
 interface Props {
   konten: Konto[];
   vorlagen: Vorlage[];
+  projekte?: Projekt[];
   onSpeichern: (id: number | null, e: VorlageEingabe) => Promise<void>;
   onLoeschen: (id: number) => Promise<void>;
 }
 
-const leer = (): VorlageEingabe => ({ name: '', textMuster: '', gegenkonto: '', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null });
+const leer = (): VorlageEingabe => ({ name: '', textMuster: '', gegenkonto: '', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId: null });
 
-export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }: Props) {
+export function VorlagenVerwaltung({ konten, vorlagen, projekte = [], onSpeichern, onLoeschen }: Props) {
   const [id, setId] = useState<number | null>(null);
   const [f, setF] = useState<VorlageEingabe>(leer);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }
   const bearbeiten = (v: Vorlage) => {
     p.zuruecksetzen();
     setId(v.id);
-    setF({ name: v.name, textMuster: v.textMuster, gegenkonto: v.gegenkonto, finanzkonto: v.finanzkonto, richtung: v.richtung, steuerschluessel: v.steuerschluessel, importRegex: v.importRegex });
+    setF({ name: v.name, textMuster: v.textMuster, gegenkonto: v.gegenkonto, finanzkonto: v.finanzkonto, richtung: v.richtung, steuerschluessel: v.steuerschluessel, importRegex: v.importRegex, projektId: v.projektId });
   };
 
   const absenden = async (e: FormEvent<HTMLFormElement>) => {
@@ -84,6 +86,13 @@ export function VorlagenVerwaltung({ konten, vorlagen, onSpeichern, onLoeschen }
             {STEUERSCHLUESSEL.filter((s) => !s.nurRechnung).map((s) => <option key={s.code} value={s.code}>{s.bezeichnung}</option>)}
           </select>
         </label>
+        {projekte.length > 0 && (
+          <label>Projekt
+            <select value={f.projektId ?? ''} onChange={(e) => setze('projektId', projektWert(e.target.value))}>
+              <ProjektOptionen projekte={projekte} aktuell={f.projektId ?? null} />
+            </select>
+          </label>
+        )}
         <Feld pruefung={p} name="importRegex" label="Import-Regex" className="voll"><input {...p.eingabe('importRegex')} value={f.importRegex ?? ''} placeholder="z. B. bankgeb|entgelt" onChange={(e) => setze('importRegex', e.target.value)} /></Feld>
         {fehler && <p className="voll fehler">{fehler}</p>}
         <div className="voll aktionen">

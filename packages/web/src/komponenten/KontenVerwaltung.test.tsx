@@ -15,6 +15,17 @@ const speichern = () => vi.fn(async (_neu: boolean, _e: KontoEingabe) => {});
 const absenden = () => fireEvent.submit(screen.getByLabelText('Kontonummer').closest('form')!);
 
 describe('KontenVerwaltung', () => {
+  it('zeigt die Kategorie der Erfolgskonten und setzt sie', async () => {
+    const onKategorie = vi.fn(async () => {});
+    const kategorien = [{ konto: '4806', name: 'Wartungskosten für Hard- und Software', typ: 'aufwand' as const, standard: 'software' as const, kategorie: 'software' as const, ueberschrieben: false }];
+    render(<KontenVerwaltung konten={konten} onSpeichern={speichern()} kategorien={kategorien} onKategorie={onKategorie} />);
+    const wahl = screen.getByLabelText('Kategorie 4806') as HTMLSelectElement;
+    expect(wahl.value).toBe('software');
+    expect(screen.queryByLabelText('Kategorie 1200')).toBeNull();
+    fireEvent.change(wahl, { target: { value: 'buero' } });
+    expect(onKategorie).toHaveBeenCalledWith('4806', 'buero');
+  });
+
   it('legt ein Konto an und schlägt den Typ aus der Nummer vor', async () => {
     const onSpeichern = speichern();
     render(<KontenVerwaltung konten={konten} onSpeichern={onSpeichern} />);

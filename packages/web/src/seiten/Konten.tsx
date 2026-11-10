@@ -1,9 +1,10 @@
-import { formatEuro, type KontoEingabe } from '@buchhaltung/shared';
+import { formatEuro, type Kategorie, type KontoEingabe } from '@buchhaltung/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useKontenblatt, useKonten, useKontoauszugSalden, useSaldenliste, type Kontenblatt, type SaldenlisteZeile } from '../api/hooks';
+import { PROJEKT_AUSWERTUNG_KEYS, projekteApi, useKontoKategorien } from '../api/projekte';
 import { datumDe, datumKurz, saldoSH, zahl } from '../komponenten/anzeige';
 import { Sparkline } from '../komponenten/diagramme/Sparkline';
 import { ExportKnoepfe } from '../komponenten/ExportKnoepfe';
@@ -121,6 +122,8 @@ export function Konten() {
   const { setAuswahl } = useAgent();
   useEffect(() => { setAuswahl(konto ? { konto } : null); return () => setAuswahl(null); }, [konto, setAuswahl]);
   const { data: alleKonten = [] } = useKonten(false);
+  const { data: kategorien = [] } = useKontoKategorien();
+  const [kategorieFehler, setKategorieFehler] = useState<string | null>(null);
   const [filter, setFilter] = useState<SaldenFilter>('bewegung');
   const queryClient = useQueryClient();
 
@@ -129,11 +132,23 @@ export function Konten() {
     await Promise.all(['konten', 'saldenliste', 'kontenblatt'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
   };
 
+  const kategorieSetzen = async (konto: string, kategorie: Kategorie | null) => {
+    setKategorieFehler(null);
+    try {
+      await projekteApi.kategorieSetzen(konto, kategorie);
+      await Promise.all(['konto-kategorien', ...PROJEKT_AUSWERTUNG_KEYS].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    } catch (e) {
+      setKategorieFehler(e instanceof Error ? e.message : 'Kategorie konnte nicht gespeichert werden');
+      await queryClient.invalidateQueries({ queryKey: ['konto-kategorien'] });
+    }
+  };
+
   return (
     <section>
       <Seitenkopf bereich="Bücher" titel={`Konten ${jahr}`}>{ansicht === 'salden' && <ExportKnoepfe art="saldenliste" jahr={jahr} />}</Seitenkopf>
       <Reiter label="Ansicht" reiter={[{ wert: 'salden', name: 'Summen und Salden' }, { wert: 'plan', name: 'Kontenplan', anzahl: alleKonten.length }]} aktiv={ansicht} onWahl={(w) => setze({ ansicht: w === 'plan' ? 'plan' : null, konto: null })} />
-      {ansicht === 'plan' ? <KontenVerwaltung konten={alleKonten} onSpeichern={kontoSpeichern} /> : (
+      {ansicht === 'plan' && kategorieFehler && <StatusText ton="fehler">{kategorieFehler}</StatusText>}
+      {ansicht === 'plan' ? <KontenVerwaltung konten={alleKonten} onSpeichern={kontoSpeichern} kategorien={kategorien} onKategorie={kategorieSetzen} /> : (
         <>
           <div className="filterleiste">
             {FILTER.map(([w, name]) => <button key={w} type="button" className="filter-chip" aria-pressed={filter === w} onClick={() => setFilter(w)}>{name}</button>)}

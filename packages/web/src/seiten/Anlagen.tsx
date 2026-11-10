@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { ApiFehler, api } from '../api/client';
 import { useAfaPlan, useAnlagen, useKonten } from '../api/hooks';
+import { PROJEKT_AUSWERTUNG_KEYS, projekteApi, useProjekte } from '../api/projekte';
+import { ProjektOptionen, projektWert } from '../komponenten/projekte/ProjektWahl';
 import { AnlageFormular } from '../komponenten/AnlageFormular';
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { StatusText } from '../komponenten/ui/Chip';
@@ -18,6 +20,7 @@ export function Anlagen() {
   const { jahr } = useJahr();
   const { data: anlagen = [], isLoading } = useAnlagen();
   const { data: konten = [] } = useKonten(true);
+  const { data: projekte = [] } = useProjekte();
   const [bearbeitet, setBearbeitet] = useState<Anlage | null>(null);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
   const { data: plan = [] } = useAfaPlan(gewaehlt, jahr + 3);
@@ -34,6 +37,16 @@ export function Anlagen() {
   const meldeFehler = (e: unknown) => {
     if (e instanceof ApiFehler && (e.code === 'JAHR_GESPERRT' || e.code === 'DIALOG_OFFEN')) return;
     setFehler(e instanceof Error ? e.message : 'Aktion fehlgeschlagen');
+  };
+
+  const projektSetzen = async (a: Anlage, projektId: number | null) => {
+    setFehler(null);
+    try {
+      await projekteApi.anlageProjekt(a.id, projektId);
+      await Promise.all([aktualisieren(), ...[...PROJEKT_AUSWERTUNG_KEYS, 'buchungen'].map((k) => queryClient.invalidateQueries({ queryKey: [k] }))]);
+    } catch (e) {
+      meldeFehler(e);
+    }
   };
 
   const speichern = async (e: AnlageEingabe) => {
@@ -66,7 +79,7 @@ export function Anlagen() {
       ) : (
         <div className="karte ohne-rand-innen tabelle-rahmen">
           <table>
-            <thead><tr><th scope="col">Bezeichnung</th><th scope="col">Konto</th><th scope="col">Anschaffung</th><th scope="col" className="zahl">AK netto</th><th scope="col">Nutzung</th><th scope="col">Abgang</th><th scope="col"><span className="unsichtbar">Aktionen</span></th></tr></thead>
+            <thead><tr><th scope="col">Bezeichnung</th><th scope="col">Konto</th><th scope="col">Anschaffung</th><th scope="col" className="zahl">AK netto</th><th scope="col">Nutzung</th><th scope="col">Abgang</th>{projekte.length > 0 && <th scope="col">Projekt</th>}<th scope="col"><span className="unsichtbar">Aktionen</span></th></tr></thead>
             <tbody>
               {anlagen.map((a) => (
                 <tr key={a.id} className={gewaehlt === a.id ? 'gewaehlt' : undefined}>
@@ -76,6 +89,13 @@ export function Anlagen() {
                   <td className="zahl">{zahl(a.anschaffungCent)}</td>
                   <td>{a.methode === 'linear' ? `${a.nutzungsdauerMonate} Monate linear` : 'GWG'}</td>
                   <td>{a.abgangDatum ? datumDe(a.abgangDatum) : '–'}</td>
+                  {projekte.length > 0 && (
+                    <td>
+                      <select aria-label={`Projekt ${a.bezeichnung}`} value={a.projektId ?? ''} onChange={(e) => void projektSetzen(a, projektWert(e.target.value))}>
+                        <ProjektOptionen projekte={projekte} aktuell={a.projektId} />
+                      </select>
+                    </td>
+                  )}
                   <td className="zahl">
                     <Menue label={`Aktionen für ${a.bezeichnung}`} punkte={[
                       { name: 'AfA-Plan', onWahl: () => setGewaehlt(a.id) },

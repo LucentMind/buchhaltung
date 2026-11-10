@@ -75,6 +75,7 @@ const port: BuchhaltungsPort = {
   einstellungenSchreiben: nichtImplementiert, stammdatenSchreiben: nichtImplementiert,
   rechnungen: () => [], rechnung: nichtImplementiert, offenePosten: () => [], kunden: () => [], artikel: () => [],
   rechnungEntwurfAnlegen: nichtImplementiert, rechnungEntwurfAendern: nichtImplementiert, kundeAnlegen: nichtImplementiert,
+  projekte: () => [], projektauswertung: () => ({}), projektZuordnen: nichtImplementiert,
 };
 
 /** Rohbeobachtungen aus den SDK-Nachrichten, die die Ereignisse der Sitzung nicht tragen. */
