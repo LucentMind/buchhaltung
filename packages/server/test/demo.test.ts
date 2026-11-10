@@ -19,7 +19,7 @@ let db: Db;
 let ordner: string;
 let anzahl: number;
 let projekte: { j2025: ProjektVergleich; j2026: ProjektVergleich; kumuliert: ProjektVergleich };
-let pruefungen:{ code: string; grad: string }[];
+let pruefungen: { code: string; grad: string }[];
 let rechnungen: { nummer: string; zahlstatus: string; mahnstufe: number; kundeName: string }[];
 let offenePosten: { nummer: string | null; offenCent: number; mahnstufe: number; ueberfaelligTage: number }[];
 
