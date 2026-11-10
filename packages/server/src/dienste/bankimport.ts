@@ -402,6 +402,7 @@ export class Bankimport {
             gegenkonto: z.gegenkonto,
             steuerschluessel: z.steuerschluessel,
             vorlageId: z.vorlageId,
+            ...(z.projektId !== undefined ? { projektId: z.projektId } : {}),
             ...(z.entgeltCent ? { entgeltCent: z.entgeltCent } : {}),
             ...(z.notiz ? { notiz: z.notiz } : {}),
           },

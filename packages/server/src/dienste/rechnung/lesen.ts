@@ -6,13 +6,14 @@ import {
 import type { Db } from '../../db/connect';
 import { datumDe } from '../../export/csv';
 import { NichtGefundenFehler, ValidierungsFehler } from '../../fehler';
+import { projektVon } from '../projektZuordnung';
 
 export interface RechnungRow {
   id: number; art: RechnungArt; bezug_id: number | null; nummer: string | null; status: RechnungStatus; kunde_id: number; kunde_name: string; betreff: string;
   rechnungsdatum: string; leistung_von: string; leistung_bis: string | null; faellig_am: string | null; preisart: Preisart; format: RechnungFormat;
   kaeuferreferenz: string | null; kopftext: string; fusstext: string | null; zahlungstext: string | null; netto_cent: number; steuer_cent: number; brutto_cent: number;
   versteuerung: Versteuerung | null; daten_json: string | null; buchung_id: number | null; datei_sha256: string | null; sichtkopie_sha256: string | null;
-  altposten_gebucht: 0 | 1 | null;
+  altposten_gebucht: 0 | 1 | null; projekt_id: number | null;
 }
 
 export interface PosRow { pos: number; artikel_id: number | null; text: string; menge_milli: number; einheit: PositionEingabe['einheit']; preis_cent: number; steuersatz: PositionEingabe['steuersatz']; befreiungsgrund: string; erloeskonto: string }
@@ -102,6 +103,7 @@ export function kopf(db: Db, row: RechnungRow, heute: string): RechnungKopf {
     format: row.format, nettoCent: row.netto_cent, steuerCent: row.steuer_cent, bruttoCent: row.brutto_cent, offenCent: offen,
     ueberfaelligTage: offen > 0 && row.faellig_am !== null && row.faellig_am < heute ? tageZwischen(row.faellig_am, heute) : 0,
     mahnstufe, versteuerung: row.versteuerung, buchungId: row.buchung_id, altpostenGebucht: row.altposten_gebucht === null ? null : row.altposten_gebucht === 1,
+    projektId: row.projekt_id, buchungProjektId: row.buchung_id === null ? null : projektVon(db, row.buchung_id),
   };
 }
 

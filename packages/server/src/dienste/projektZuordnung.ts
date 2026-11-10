@@ -21,6 +21,14 @@ export function vorlageProjekt(db: Db, vorlageId: number | null): number | null 
   return r?.projekt_id ?? null;
 }
 
+/** Für Vorgabefelder (Vorlage, Kunde, Rechnung, Anlage): Projekt muss existieren und aktiv sein, außer es ist schon gesetzt. */
+export function pruefeProjektWaehlbar(db: Db, projektId: number | null, bisher: number | null = null): void {
+  if (projektId === null || projektId === bisher) return;
+  const p = db.prepare('SELECT name, status FROM projekt WHERE id = ?').get(projektId) as { name: string; status: string } | undefined;
+  if (!p) throw new NichtGefundenFehler(`Projekt ${projektId}`);
+  if (p.status !== 'aktiv') throw new ValidierungsFehler(`Projekt „${p.name}“ ist nicht aktiv`);
+}
+
 /** Storno-Partner: das Original einer Stornobuchung und die Stornos eines Originals. */
 function partner(db: Db, buchungId: number): number[] {
   return (db

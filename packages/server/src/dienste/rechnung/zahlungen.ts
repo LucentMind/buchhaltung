@@ -3,6 +3,7 @@ import type { Db } from '../../db/connect';
 import { ValidierungsFehler } from '../../fehler';
 import type { Buchungen } from '../buchungen';
 import { kontoAnlegen } from '../konten';
+import { hatGuvZeile, setzeProjekt } from '../projektZuordnung';
 import { ausbuchungsZeilen, umbuchungsZeilen, zahlungsZeilen } from './buchungszeilen';
 import { leseRechnungEinstellung } from './einstellung';
 import { holeRow, offenCent, offenJeSatz, pruefeNichtVorRechnung, steuerZeilen, type RechnungRow } from './lesen';
@@ -139,6 +140,8 @@ export class Zahlungen {
         art: 'manuell', datum: e.datum, text: `${e.art === 'rest' ? 'Restbetrag ausgebucht' : 'Forderungsverlust'} · ${row.nummer}`, ...(e.begruendung ? { notiz: e.begruendung } : {}),
         zeilen: ausbuchungsZeilen({ anteile, versteuerung: row.versteuerung ?? 'soll' }),
       });
+      // Forderungsverlust und Rest landen auf Erfolgskonten: Projekt der Rechnung übernehmen.
+      if (row.projekt_id !== null && hatGuvZeile(this.db, b.id)) setzeProjekt(this.db, b.id, row.projekt_id, 'rechnung', { pruefeAktiv: false });
       this.db.prepare(`INSERT INTO zahlung_zuordnung (buchung_id, rechnung_id, kunde_id, art, datum, betrag_cent, netto_json) VALUES (?, ?, ?, 'ausbuchung', ?, ?, ?)`)
         .run(b.id, row.id, row.kunde_id, e.datum, offen, JSON.stringify(anteile));
     })();

@@ -213,6 +213,8 @@ export interface RechnungKopf {
   kundeId: number;
   kundeName: string;
   projektId?: number | null;
+  /** Projekt der erzeugten Buchung; weicht es vom Projekt der Rechnung ab, zeigt die Rechnungsansicht das an. */
+  buchungProjektId?: number | null;
   betreff: string;
   rechnungsdatum: string;
   leistungVon: string;
