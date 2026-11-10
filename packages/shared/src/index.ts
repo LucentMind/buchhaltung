@@ -22,3 +22,4 @@ export * from './belegeingang';
 export * from './abschluss';
 export * from './ebilanz';
 export * from './rechnung/index';
+export * from './projekte/index';
