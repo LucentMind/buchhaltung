@@ -1,6 +1,6 @@
 import type { Buchung } from '@buchhaltung/shared';
 import { describe, expect, it } from 'vitest';
-import { fehltBeleg, filtereJournal, kontenImJournal, LEERER_FILTER, nachMonat } from './journalFilter';
+import { fehltBeleg, filtereJournal, kontenImJournal, LEERER_FILTER, nachMonat, projektFilterAusUrl, type JournalFilter } from './journalFilter';
 
 const b = (id: number, datum: string, text: string, betragCent: number, felder: Partial<Buchung> = {}): Buchung => ({
   id, jahr: 2026, datum, belegnummer: `2026-${datum.slice(5, 7)}-00${id}`, text, herkunft: 'bankimport', abschlussSchritt: null, stornoFuerId: null, notiz: null, belege: [],
@@ -33,6 +33,26 @@ describe('journalFilter', () => {
     expect(filtereJournal(liste, { ...LEERER_FILTER, konto: '8400' }).map((x) => x.id)).toEqual([2]);
     expect(filtereJournal(liste, { ...LEERER_FILTER, herkunft: 'manuell' }).map((x) => x.id)).toEqual([3]);
     expect(filtereJournal(liste, { ...LEERER_FILTER, ohneBeleg: true }).map((x) => x.id)).toEqual([1, 2]);
+  });
+
+  it('filtert nach Projekt, allgemein und Umsatz ohne Projekt', () => {
+    const z = (konto: string) => ({ id: 1, konto, kontoName: '', seite: 'soll' as const, betragCent: 100, steuerschluessel: null, erzeugtDurchSteuer: false });
+    const a = b(1, '2026-01-01', 'A', 100, { projektId: 3, zeilen: [z('8400'), z('1200')] });
+    const c2 = b(2, '2026-01-02', 'B', 100, { projektId: null, zeilen: [z('8400'), z('1200')] });
+    const c3 = b(3, '2026-01-03', 'C', 100, { projektId: null, zeilen: [z('4970'), z('1200')] });
+    const ids = (projekt: JournalFilter['projekt']) => filtereJournal([a, c2, c3], { ...LEERER_FILTER, projekt }).map((x) => x.id);
+    expect(ids(3)).toEqual([1]);
+    expect(ids('allgemein')).toEqual([2, 3]);
+    expect(ids('umsatz_ohne')).toEqual([2]);
+    expect(ids(null)).toEqual([1, 2, 3]);
+  });
+
+  it('liest den Projektfilter aus der URL', () => {
+    expect(projektFilterAusUrl('5')).toBe(5);
+    expect(projektFilterAusUrl('allgemein')).toBe('allgemein');
+    expect(projektFilterAusUrl('umsatz_ohne')).toBe('umsatz_ohne');
+    expect(projektFilterAusUrl('x')).toBeNull();
+    expect(projektFilterAusUrl(null)).toBeNull();
   });
 
   it('gruppiert nach Monat mit Ein- und Ausgaben über die Finanzkonten', () => {

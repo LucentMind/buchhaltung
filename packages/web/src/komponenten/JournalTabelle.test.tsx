@@ -114,4 +114,19 @@ describe('JournalTabelle', () => {
     expect(screen.getByRole('link', { name: 'Kundenguthaben' }).getAttribute('href')).toBe('/rechnungen');
     expect(aktionen('G-1').map((k) => k.disabled)).toEqual([true, true, true]);
   });
+
+  it('zeigt das Projekt als Chip und hängt in der Aufklappzeile um', () => {
+    const onProjekt = vi.fn();
+    const projekte = [{ id: 3, name: 'Alpha', kuerzel: 'AL', ton: 1, beschreibung: '', status: 'aktiv' as const, startDatum: '2025-01-01', endeDatum: null }];
+    const b = { ...buchung({}), projektId: 3 };
+    render(
+      <MemoryRouter>
+        <JournalTabelle buchungen={[b]} gesperrt={false} onBearbeiten={ohne} onStorno={ohne} onLoeschen={ohne} projekte={projekte} guvKonten={new Set(b.zeilen.map((z) => z.konto))} onProjekt={onProjekt} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTitle('Alpha').textContent).toBe('AL');
+    fireEvent.click(screen.getByRole('button', { name: b.text }));
+    fireEvent.change(screen.getByLabelText(`Projekt ${b.belegnummer}`), { target: { value: '' } });
+    expect(onProjekt).toHaveBeenCalledWith(b, null);
+  });
 });
