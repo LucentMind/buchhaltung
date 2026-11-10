@@ -1,7 +1,9 @@
-import { SAMMELKONTO_ERGEBNIS, STEUERSCHLUESSEL, erzeugeZeilen, istSelbstberechnend, steuerschluesselNachCode, parseBetrag, type Buchung, type BuchungEingabe, type Konto, type SteuerschluesselCode, type Vorlage } from '@buchhaltung/shared';
+import { SAMMELKONTO_ERGEBNIS, STEUERSCHLUESSEL, erzeugeZeilen, istSelbstberechnend, steuerschluesselNachCode, parseBetrag, type Buchung, type BuchungEingabe, type Konto, type Projekt, type SteuerschluesselCode, type Vorlage } from '@buchhaltung/shared';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { BuchungsVorschau } from './BuchungsVorschau';
 import { istEinfach, type BuchungVorbelegung } from './buchungHelfer';
+import { guvKontoMenge } from './projekte/projektHelfer';
+import { ProjektOptionen, projektWert } from './projekte/ProjektWahl';
 import { Feld, useFeldPruefung } from './ui/Feld';
 import { betragFehler, datumFehler, laengeFehler } from './ui/pruefHelfer';
 import { ZeilenEditor, entwurfZuZeilen, leereZeile, zeilenFehler, zeilenZuEntwurf, type ZeileEntwurf } from './ZeilenEditor';
@@ -15,6 +17,8 @@ interface Props {
   vorlagen?: Vorlage[];
   /** Startwerte einer neuen Buchung, z. B. aus `?neu=1&…`; beim Bearbeiten ohne Wirkung. */
   vorbelegung?: BuchungVorbelegung | null;
+  /** Projekte für die Auswahl „Projekt“; ohne Projekte entfällt das Feld und die Eingabe enthält kein projektId. */
+  projekte?: Projekt[];
   onSpeichern: (eingabe: BuchungEingabe) => Promise<Buchung | void>;
   /** Hängt einen Beleg an eine soeben gebuchte Buchung an (nur bei neuer Buchung). */
   onBelegAnhaengen?: (buchungId: number, datei: File) => Promise<void>;
@@ -29,7 +33,7 @@ const FINANZKONTEN = ['1000', '1200', '1360'];
 
 function ausVorlage(v: Buchung | undefined, jahr: number) {
   if (!v) {
-    return { datum: `${jahr}-01-01`, belegnummer: '', text: '', betrag: '', richtung: 'ausgabe' as const, finanzkonto: '1200', gegenkonto: '', steuerschluessel: 'KEIN' as SteuerschluesselCode, notiz: '', vorlageId: null as number | null };
+    return { datum: `${jahr}-01-01`, belegnummer: '', text: '', betrag: '', richtung: 'ausgabe' as const, finanzkonto: '1200', gegenkonto: '', steuerschluessel: 'KEIN' as SteuerschluesselCode, notiz: '', vorlageId: null as number | null, projektId: null as number | null };
   }
   const finanz = v.zeilen.find((z) => FINANZKONTEN.includes(z.konto));
   const sach = v.zeilen.find((z) => !z.erzeugtDurchSteuer && z !== finanz);
@@ -44,10 +48,11 @@ function ausVorlage(v: Buchung | undefined, jahr: number) {
     steuerschluessel: (sach?.steuerschluessel ?? 'KEIN') as SteuerschluesselCode,
     notiz: v.notiz ?? '',
     vorlageId: null as number | null,
+    projektId: v.projektId ?? null,
   };
 }
 
-export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegung, onSpeichern, onBelegAnhaengen, onAbbrechen, hinweis, gesperrt = false }: Props) {
+export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegung, projekte = [], onSpeichern, onBelegAnhaengen, onAbbrechen, hinweis, gesperrt = false }: Props) {
   const [f, setF] = useState(() => ({ ...ausVorlage(vorlage, jahr), ...(vorlage ? {} : (vorbelegung ?? {})) }));
   const [manuell, setManuell] = useState(() => (vorlage ? !istEinfach(vorlage) : false));
   const [zeilen, setZeilen] = useState<ZeileEntwurf[]>(() => (vorlage ? zeilenZuEntwurf(vorlage.zeilen) : [leereZeile('soll'), leereZeile('haben')]));
@@ -57,6 +62,8 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
   const [beleg, setBeleg] = useState<File | null>(null);
   const [dateiKey, setDateiKey] = useState(0);
   const setze = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((alt) => ({ ...alt, [k]: v }));
+  const guvKonten = useMemo(() => guvKontoMenge(konten), [konten]);
+  const mitProjekt = manuell ? zeilen.some((z) => guvKonten.has(z.konto)) : guvKonten.has(f.gegenkonto);
   const p = useFeldPruefung({
     datum: datumFehler(f.datum),
     belegnummer: laengeFehler(f.belegnummer, 30),
@@ -80,7 +87,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
     setGewaehlteVorlage(id);
     const v = vorlagen.find((x) => String(x.id) === id);
     if (!v) return setze('vorlageId', null);
-    setF((alt) => ({ ...alt, text: v.textMuster || v.name, richtung: v.richtung, finanzkonto: v.finanzkonto, gegenkonto: v.gegenkonto, steuerschluessel: v.steuerschluessel, vorlageId: v.id }));
+    setF((alt) => ({ ...alt, text: v.textMuster || v.name, richtung: v.richtung, finanzkonto: v.finanzkonto, gegenkonto: v.gegenkonto, steuerschluessel: v.steuerschluessel, vorlageId: v.id, projektId: v.projektId ?? null }));
     setManuell(false);
   };
 
@@ -94,6 +101,8 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
       // Beim Bearbeiten nur eine geänderte Belegnummer senden, damit der Server automatische Nummern neu ableiten kann.
       ...((vorlage ? f.belegnummer.trim() !== vorlage.belegnummer : f.belegnummer.trim() !== '') ? { belegnummer: f.belegnummer.trim() } : {}),
       ...(f.notiz.trim() ? { notiz: f.notiz.trim() } : {}),
+      // Ohne Erfolgskonto gibt es kein Projekt; null überschreibt auch die Vorgabe der Vorlage.
+      ...(projekte.length > 0 ? { projektId: mitProjekt ? f.projektId : null } : {}),
     };
     let eingabe: BuchungEingabe;
     if (manuell) {
@@ -119,7 +128,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
       if (!vorlage) {
         setBeleg(null);
         setDateiKey((k) => k + 1);
-        setF((alt) => ({ ...alt, belegnummer: '', text: '', betrag: '', notiz: '', vorlageId: null }));
+        setF((alt) => ({ ...alt, belegnummer: '', text: '', betrag: '', notiz: '', vorlageId: null, projektId: null }));
         setZeilen([leereZeile('soll'), leereZeile('haben')]);
         setGewaehlteVorlage('');
       }
@@ -189,6 +198,13 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
         )}
         {!vorlage && onBelegAnhaengen && (
           <label className="voll">Beleg (PDF, PNG, JPG)<input key={dateiKey} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setBeleg(e.target.files?.[0] ?? null)} /></label>
+        )}
+        {projekte.length > 0 && (
+          <label className="sp-3">Projekt
+            <select value={f.projektId ?? ''} disabled={!mitProjekt} title={mitProjekt ? undefined : 'Nur für Buchungen mit Ertrags- oder Aufwandskonto'} onChange={(e) => setze('projektId', projektWert(e.target.value))}>
+              <ProjektOptionen projekte={projekte} aktuell={vorlage?.projektId ?? null} />
+            </select>
+          </label>
         )}
         <Feld pruefung={p} name="notiz" label="Notiz" className="voll"><textarea {...p.eingabe('notiz')} rows={2} value={f.notiz} onChange={(e) => setze('notiz', e.target.value)} /></Feld>
       </div>

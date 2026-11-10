@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiFehler, api, apiUpload } from '../api/client';
 import { BUCHUNGS_KEYS, useBuchungen, useGeschaeftsjahre, useKonten } from '../api/hooks';
+import { useProjekte } from '../api/projekte';
 import { useRechnungsbezug } from '../api/rechnungen';
 import { HERKUNFT_NAMEN, MONATE_LANG } from '../komponenten/anzeige';
 import { BelegListe } from '../komponenten/BelegListe';
@@ -23,6 +24,7 @@ export function Buchen() {
   const [params] = useSearchParams();
   const markiertId = params.get('beleg') ? Number(params.get('beleg')) : null;
   const { data: konten = [] } = useKonten(true);
+  const { data: projekte = [] } = useProjekte();
   const { data: buchungen = [], isLoading } = useBuchungen(jahr);
   const { data: jahre = [] } = useGeschaeftsjahre();
   const { data: rechnungsbezug = [] } = useRechnungsbezug(jahr);
@@ -140,7 +142,7 @@ export function Buchen() {
           buchungen={gefiltert} alle={buchungen} gesperrt={gesperrt} markiertId={markiertId} neuesteZuerst={neuesteZuerst}
           onBearbeiten={bearbeiten} onStorno={storno} onLoeschen={loeschen} bearbeitetId={bearbeitetId} rechnungsbezug={rechnungsbezug}
           renderBearbeitung={(b) => (
-            <BuchungsMaske key={b.id} konten={konten} jahr={jahr} vorlage={b} onSpeichern={(e) => speichern(b.id, e)} onAbbrechen={() => setBearbeitetId(null)} />
+            <BuchungsMaske key={b.id} konten={konten} jahr={jahr} vorlage={b} projekte={projekte} onSpeichern={(e) => speichern(b.id, e)} onAbbrechen={() => setBearbeitetId(null)} />
           )}
           renderBelege={(b) => <BelegListe belege={b.belege ?? []} onAnhaengen={(d) => belegAnhaengen(b.id, d)} onEntfernen={(s) => belegEntfernen(b.id, s)} />}
         />
