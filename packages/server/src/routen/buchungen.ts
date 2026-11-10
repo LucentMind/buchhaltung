@@ -11,6 +11,7 @@ const ListeQuery = z.object({
   jahr: JahrSchema.optional(),
   konto: KontoNummerSchema.optional(),
   text: z.string().optional(),
+  projekt: z.union([z.literal('allgemein'), z.coerce.number().int()]).optional(),
 });
 
 export const buchungenRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {

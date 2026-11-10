@@ -17,6 +17,7 @@ import { AbschlussbuchungFehler, AppFehler, NichtGefundenFehler, ValidierungsFeh
 import { belegeJeBuchung } from './belege';
 import { naechsteBelegnummer } from './belegnummer';
 import type { Geschaeftsjahre } from './geschaeftsjahre';
+import { hatGuvZeile, projektVon, setzeProjekt, vorlageProjekt } from './projektZuordnung';
 import { schreibeProtokoll } from './protokoll';
 
 export interface BuchungsFilter {
@@ -26,6 +27,7 @@ export interface BuchungsFilter {
   id?: number;
   abschlussSchritt?: string;
   herkunft?: Herkunft;
+  projekt?: number | 'allgemein';
 }
 
 export interface ErstellOptionen {
@@ -47,6 +49,7 @@ function pruefeKeineRechnungsschluessel(zeilen: ZeileEingabe[]): void {
 }
 
 interface BuchungRow {
+  projekt_id: number | null;
   id: number;
   jahr: number;
   datum: string;
@@ -121,12 +124,28 @@ export class Buchungen {
         .run(gj.id, eingabe.datum, belegnummer, eingabe.text, herkunft, abschlussSchritt, stornoFuerId, eingabe.notiz ?? null);
       const id = Number(info.lastInsertRowid);
       this.schreibeZeilen(id, zeilen, herkunft === 'migration');
+      this.uebernehmeProjekt(id, eingabe, herkunft, stornoFuerId);
       const buchung = this.hole(id);
       if (gj.status !== 'offen' || optionen.begruendung) {
         schreibeProtokoll(this.db, { geschaeftsjahrId: gj.id, buchungId: id, aktion: 'erstellt', nachher: buchung, begruendung: optionen.begruendung ?? null });
       }
       return buchung;
     })();
+  }
+
+  /** Storno: Projekt des Originals; sonst ausdrücklich gesetzt oder aus der Vorlage (nur wenn eine GuV-Zeile da ist). */
+  private uebernehmeProjekt(id: number, eingabe: BuchungEingabe, herkunft: Herkunft, stornoFuerId: number | null): void {
+    if (stornoFuerId !== null) {
+      const p = projektVon(this.db, stornoFuerId);
+      if (p !== null) setzeProjekt(this.db, id, p, 'storno', { pruefeAktiv: false });
+      return;
+    }
+    if (eingabe.projektId !== undefined) {
+      if (eingabe.projektId !== null) setzeProjekt(this.db, id, eingabe.projektId, herkunft === 'bankimport' ? 'bankimport' : 'erfassung');
+      return;
+    }
+    const ausVorlage = eingabe.art === 'einfach' ? vorlageProjekt(this.db, eingabe.vorlageId) : null;
+    if (ausVorlage !== null && hatGuvZeile(this.db, id)) setzeProjekt(this.db, id, ausVorlage, 'vorlage', { pruefeAktiv: false });
   }
 
   aendern(id: number, eingabe: BuchungEingabe, begruendung?: string): Buchung {
@@ -156,6 +175,8 @@ export class Buchungen {
         .run(gjNeu.id, eingabe.datum, belegnummer, eingabe.text, eingabe.notiz ?? null, new Date().toISOString(), id);
       this.db.prepare('DELETE FROM buchungszeile WHERE buchung_id = ?').run(id);
       this.schreibeZeilen(id, zeilen);
+      if (eingabe.projektId !== undefined) setzeProjekt(this.db, id, eingabe.projektId, 'erfassung');
+      else if (projektVon(this.db, id) !== null && !hatGuvZeile(this.db, id)) setzeProjekt(this.db, id, null, 'erfassung');
       const nachher = this.hole(id);
       if (gjAlt.status !== 'offen' || begruendung) {
         schreibeProtokoll(this.db, { geschaeftsjahrId: gjAlt.id, buchungId: id, aktion: 'geaendert', vorher, nachher, begruendung: begruendung ?? null });
@@ -257,11 +278,18 @@ export class Buchungen {
       bedingungen.push('b.herkunft = ?');
       params.push(filter.herkunft);
     }
+    if (filter.projekt !== undefined) {
+      if (filter.projekt === 'allgemein') bedingungen.push('bp.projekt_id IS NULL');
+      else {
+        bedingungen.push('bp.projekt_id = ?');
+        params.push(filter.projekt);
+      }
+    }
     const where = bedingungen.length > 0 ? `WHERE ${bedingungen.join(' AND ')}` : '';
     const rows = this.db
       .prepare(
-        `SELECT b.id, g.jahr, b.datum, b.belegnummer, b.text, b.herkunft, b.abschluss_schritt, b.storno_fuer_id, b.notiz
-         FROM buchung b JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id
+        `SELECT b.id, g.jahr, b.datum, b.belegnummer, b.text, b.herkunft, b.abschluss_schritt, b.storno_fuer_id, b.notiz, bp.projekt_id
+         FROM buchung b JOIN geschaeftsjahr g ON g.id = b.geschaeftsjahr_id LEFT JOIN buchung_projekt bp ON bp.buchung_id = b.id
          ${where} ORDER BY b.datum, b.belegnummer, b.id`,
       )
       .all(...params) as BuchungRow[];
@@ -283,6 +311,7 @@ export class Buchungen {
       stornoFuerId: r.storno_fuer_id,
       notiz: r.notiz,
       belege: belege.get(r.id) ?? [],
+      projektId: r.projekt_id,
       zeilen: (zeilenStmt.all(r.id) as ZeileRow[]).map((z) => ({
         id: z.id,
         konto: z.konto,
