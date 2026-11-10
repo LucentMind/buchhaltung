@@ -128,6 +128,16 @@ describe('Port-Adapter', () => {
     expect(port.einstellungenSchreiben({ hebesatzProzent: 490, verlustvortragKstCent: 0, verlustvortragGewstCent: 0, verlustvortragStandJahr: null }).hebesatzProzent).toBe(490);
   });
 
+  it('vorlageAendern ohne projektId behält das Projekt, mit null löscht es', () => {
+    const { port, db } = aufbau();
+    port.kontoAnlegen({ nummer: '4964', name: 'Software-Abos', typ: 'aufwand', taxonomiePosition: null, aktiv: true });
+    const projekt = Number(db.prepare(`INSERT INTO projekt (name, kuerzel, status, start_datum) VALUES ('Alpha', 'AL', 'aktiv', '2025-01-01')`).run().lastInsertRowid);
+    const basis = { name: 'Hosting', textMuster: 'Hetzner', gegenkonto: '4964', finanzkonto: '1200', richtung: 'ausgabe', steuerschluessel: 'VST19', importRegex: null };
+    const v = port.vorlageAnlegen({ ...basis, projektId: projekt });
+    expect((port.vorlageAendern(v.id, { ...basis, name: 'Hosting 2' }) as { projektId: number | null }).projektId).toBe(projekt);
+    expect((port.vorlageAendern(v.id, { ...basis, projektId: null }) as { projektId: number | null }).projektId).toBeNull();
+  });
+
   it('stammdaten_schreiben ändert nur übergebene Felder', () => {
     const { port, db } = aufbau();
     setzeMusterStammdaten(db);

@@ -1,4 +1,4 @@
-import { steuerschluesselNachCode, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
+import { steuerschluesselNachCode, VorlageEingabeSchema, type Vorlage, type VorlageEingabe } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
 import { pruefeProjektWaehlbar } from './projektZuordnung';
@@ -82,6 +82,13 @@ export function aendereVorlage(db: Db, id: number, e: VorlageEingabe): Vorlage {
     `UPDATE vorlage SET name = ?, text_muster = ?, gegenkonto_id = ?, finanzkonto_id = ?, richtung = ?, steuerschluessel_id = ?, import_regex = ?, projekt_id = ?, geaendert_am = ? WHERE id = ?`,
   ).run(e.name, e.textMuster, k.gegen, k.finanz, e.richtung, k.schluessel, e.importRegex || null, e.projektId, new Date().toISOString(), id);
   return holeVorlage(db, id);
+}
+
+/** Roheingabe einer Änderung prüfen. Fehlt `projektId` ganz, bleibt das gespeicherte Projekt; ein ausdrückliches `null` heißt „Allgemein“. */
+export function parseVorlageAenderung(db: Db, id: number, roh: unknown): VorlageEingabe {
+  const e = VorlageEingabeSchema.parse(roh);
+  const gesendet = typeof roh === 'object' && roh !== null && Object.prototype.hasOwnProperty.call(roh, 'projektId');
+  return gesendet ? e : { ...e, projektId: holeVorlage(db, id).projektId };
 }
 
 export function loescheVorlage(db: Db, id: number): void {

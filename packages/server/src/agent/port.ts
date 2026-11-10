@@ -24,7 +24,7 @@ import { jahresergebnis, kontenblatt, kontostaende, saldenliste } from '../diens
 import { leseStammdaten, schreibeStammdaten } from '../dienste/stammdaten';
 import { ustvaDetail } from '../dienste/ustva';
 import { ustvaJahresuebersicht } from '../dienste/ustvaJahr';
-import { aendereVorlage, erstelleVorlage, holeVorlage, leseVorlagen, loescheVorlage } from '../dienste/vorlagen';
+import { aendereVorlage, parseVorlageAenderung, erstelleVorlage, holeVorlage, leseVorlagen, loescheVorlage } from '../dienste/vorlagen';
 import { AppFehler } from '../fehler';
 import { betroffeneJahre } from '../migration/ergebnisuebernahme';
 import { datumBerlin } from '../zeit';
@@ -153,7 +153,7 @@ export function erstellePort(dienste: Dienste, speicher: AgentSpeicher, unterhal
     kontoAnlegen: (e) => uebersetze(() => kontoAnlegen(db, KontoEingabeSchema.parse(e))),
     kontoAendern: (nummer, e) => uebersetze(() => kontoAendern(db, nummer, KontoEingabeSchema.parse(e))),
     vorlageAnlegen: (e) => uebersetze(() => erstelleVorlage(db, VorlageEingabeSchema.parse(e))),
-    vorlageAendern: (id, e) => uebersetze(() => aendereVorlage(db, id, VorlageEingabeSchema.parse(e))),
+    vorlageAendern: (id, e) => uebersetze(() => aendereVorlage(db, id, parseVorlageAenderung(db, id, e))),
     vorlageLoeschen: (id) => uebersetze(() => loescheVorlage(db, id)),
     anlageAnlegen: (e) => uebersetze(() => dienste.anlagen.erstellen(AnlageEingabeSchema.parse(e))),
     anlageAendern: (id, e) => uebersetze(() => dienste.anlagen.aendern(id, AnlageEingabeSchema.parse(e))),

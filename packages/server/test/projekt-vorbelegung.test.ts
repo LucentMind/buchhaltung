@@ -31,6 +31,13 @@ describe('Vorlage und Kunde speichern ihr Projekt', () => {
     expect((await json('PUT', `/api/vorlagen/${v.id}`, { name: 'Gebühr', gegenkonto: '4970', richtung: 'ausgabe', projektId: null })).projektId).toBeNull();
   });
 
+  it('Vorlage ändern ohne projektId behält das Projekt', async () => {
+    const alpha = await projekt('Alpha', 'AL');
+    const v = await json('POST', '/api/vorlagen', { name: 'Gebühr', gegenkonto: '4970', richtung: 'ausgabe', projektId: alpha });
+    expect((await json('PUT', `/api/vorlagen/${v.id}`, { name: 'Gebühren', gegenkonto: '4970', richtung: 'ausgabe' })).projektId).toBe(alpha);
+    expect((await json('GET', `/api/vorlagen/${v.id}`)).projektId).toBe(alpha);
+  });
+
   it('Kunde: Standardprojekt, nur aktive Projekte neu wählbar', async () => {
     const alpha = await projekt('Alpha', 'AL');
     expect((await kundeMitStandard(alpha)).standardProjektId).toBe(alpha);
