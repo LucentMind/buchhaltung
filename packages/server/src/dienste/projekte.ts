@@ -1,11 +1,11 @@
 // packages/server/src/dienste/projekte.ts
 import {
-  KontoKategorieSchema, ProjektEingabeSchema, ProjektEinstellungSchema, SammelZuordnungSchema, standardKategorie,
-  type Kategorie, type KontoKategorieZeile, type KontoTyp, type Projekt, type ProjektEinstellung, type SammelErgebnis,
+  afaPlan, KontoKategorieSchema, ProjektEingabeSchema, ProjektZuordnungSchema, ProjektEinstellungSchema, SammelZuordnungSchema, standardKategorie,
+  type AfaUmhaengenErgebnis, type Anlage, type Kategorie, type KontoKategorieZeile, type KontoTyp, type Projekt, type ProjektEinstellung, type SammelErgebnis,
 } from '@buchhaltung/shared';
 import type { Db } from '../db/connect';
 import { KonfliktFehler, NichtGefundenFehler, ValidierungsFehler } from '../fehler';
-import { hatGuvZeile, setzeProjekt } from './projektZuordnung';
+import { hatGuvZeile, pruefeProjektWaehlbar, setzeProjekt } from './projektZuordnung';
 
 interface Row { id: number; name: string; kuerzel: string; ton: number; beschreibung: string; status: Projekt['status']; start_datum: string; ende_datum: string | null }
 const map = (r: Row): Projekt => ({ id: r.id, name: r.name, kuerzel: r.kuerzel, ton: r.ton, beschreibung: r.beschreibung, status: r.status, startDatum: r.start_datum, endeDatum: r.ende_datum });
@@ -120,4 +120,54 @@ export function schreibeProjektEinstellung(db: Db, eingabe: unknown): ProjektEin
   const e = ProjektEinstellungSchema.parse(eingabe);
   db.prepare('INSERT OR REPLACE INTO einstellung (schluessel, wert) VALUES (?, ?)').run(STARTJAHR, String(e.umlageStartjahr));
   return leseProjektEinstellung(db);
+}
+
+interface AnlageRow { id: number; bezeichnung: string; projekt_id: number | null; anschaffungs_buchung_id: number | null }
+
+/** Projekt einer Anlage; Anschaffungsbuchung (nur mit GuV-Zeile, also GWG) und verknüpfte AfA-Buchungen gehen mit. Ohne Jahressperre. */
+export function setzeAnlageProjekt(db: Db, anlageId: number, eingabe: unknown, holeAnlage: (id: number) => Anlage): Anlage {
+  const { projektId } = ProjektZuordnungSchema.parse(eingabe);
+  const a = db.prepare('SELECT id, bezeichnung, projekt_id, anschaffungs_buchung_id FROM anlage WHERE id = ?').get(anlageId) as AnlageRow | undefined;
+  if (!a) throw new NichtGefundenFehler(`Anlage ${anlageId}`);
+  pruefeProjektWaehlbar(db, projektId, a.projekt_id);
+  db.transaction(() => {
+    db.prepare('UPDATE anlage SET projekt_id = ? WHERE id = ?').run(projektId, anlageId);
+    const buchungen = (db.prepare('SELECT buchung_id FROM anlage_afa_buchung WHERE anlage_id = ?').all(anlageId) as { buchung_id: number }[]).map((r) => r.buchung_id);
+    if (a.anschaffungs_buchung_id !== null && hatGuvZeile(db, a.anschaffungs_buchung_id)) buchungen.push(a.anschaffungs_buchung_id);
+    for (const id of buchungen) setzeProjekt(db, id, projektId, 'anlage', { pruefeAktiv: false });
+  })();
+  return holeAnlage(anlageId);
+}
+
+/**
+ * Ordnet die AfA-Buchungen eines Jahres für alle Anlagen des Projekts dem Projekt zu. Ohne Bezug in anlage_afa_buchung
+ * wird gesucht: Schritt afa, Datum 31.12., Soll auf dem AfA-Konto und Haben auf dem Anlagekonto mit der Soll-AfA. Nur ein Treffer zählt.
+ */
+export function afaUmhaengen(db: Db, projektId: number, jahr: number, anlagen: Anlage[]): AfaUmhaengenErgebnis {
+  holeProjekt(db, projektId);
+  const ergebnis: AfaUmhaengenErgebnis = { umgehaengt: 0, ohneTreffer: [] };
+  db.transaction(() => {
+    for (const a of anlagen.filter((x) => x.projektId === projektId)) {
+      const verknuepft = db
+        .prepare(`SELECT ab.buchung_id AS id FROM anlage_afa_buchung ab JOIN buchung b ON b.id = ab.buchung_id WHERE ab.anlage_id = ? AND substr(b.datum, 1, 4) = ?`)
+        .all(a.id, String(jahr)) as { id: number }[];
+      let treffer = verknuepft.map((r) => r.id);
+      if (treffer.length === 0) {
+        const soll = afaPlan(a, jahr).find((j) => j.jahr === jahr)?.afaCent ?? 0;
+        treffer = soll <= 0 ? [] : (db.prepare(
+          `SELECT b.id FROM buchung b
+           WHERE b.abschluss_schritt = 'afa' AND b.datum = ? AND b.id NOT IN (SELECT buchung_id FROM anlage_afa_buchung)
+             AND EXISTS (SELECT 1 FROM buchungszeile z JOIN konto k ON k.id = z.konto_id WHERE z.buchung_id = b.id AND k.nummer = ? AND z.seite = 'soll' AND z.betrag_cent = ?)
+             AND EXISTS (SELECT 1 FROM buchungszeile z JOIN konto k ON k.id = z.konto_id WHERE z.buchung_id = b.id AND k.nummer = ? AND z.seite = 'haben' AND z.betrag_cent = ?)`,
+        ).all(`${jahr}-12-31`, a.afaKonto, soll, a.konto, soll) as { id: number }[]).map((r) => r.id);
+        if (treffer.length === 1) db.prepare('INSERT INTO anlage_afa_buchung (buchung_id, anlage_id) VALUES (?, ?)').run(treffer[0], a.id);
+      }
+      if (treffer.length !== 1) {
+        ergebnis.ohneTreffer.push(a.bezeichnung);
+        continue;
+      }
+      if (setzeProjekt(db, treffer[0]!, projektId, 'anlage', { pruefeAktiv: false })) ergebnis.umgehaengt++;
+    }
+  })();
+  return ergebnis;
 }

@@ -45,7 +45,7 @@ const statusVon = (a: Abschluss, jahr: number) => Object.fromEntries(a.status(ja
 describe('Abschluss: Soll je Schritt', () => {
   it('AfA, USt-Verrechnung und Ergebnis vor dem ersten Schritt', () => {
     const { abschluss } = gewinnjahr();
-    expect(abschluss.soll(2025, 'afa')).toEqual([{ datum: '2025-12-31', text: 'AfA 2025: Laptop', zeilen: [zeile('4830', 'soll', 33_333), zeile('0490', 'haben', 33_333)] }]);
+    expect(abschluss.soll(2025, 'afa')).toEqual([{ datum: '2025-12-31', text: 'AfA 2025: Laptop', anlageId: 1, zeilen: [zeile('4830', 'soll', 33_333), zeile('0490', 'haben', 33_333)] }]);
     expect(abschluss.soll(2025, 'ust')).toEqual([{ datum: '2025-12-31', text: 'Umsatzsteuer-Verrechnung 2025', zeilen: [
       zeile('1576', 'haben', 19), zeile('1776', 'soll', 19_000), zeile('1780', 'haben', 100), zeile('1790', 'haben', 18_881),
     ] }]);

@@ -3,6 +3,8 @@ import type { Cent } from '../geld';
 import { IsoDatumSchema } from '../schemas';
 import { KATEGORIE_SCHLUESSEL, type Kategorie } from './kategorien';
 
+export interface AfaUmhaengenErgebnis { umgehaengt: number; ohneTreffer: string[] }
+
 export const ProjektStatusSchema = z.enum(['aktiv', 'ruhend', 'beendet']);
 export type ProjektStatus = z.infer<typeof ProjektStatusSchema>;
 

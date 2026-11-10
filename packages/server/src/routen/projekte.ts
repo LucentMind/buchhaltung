@@ -4,10 +4,11 @@ import type { FastifyPluginCallback } from 'fastify';
 import { z } from 'zod';
 import type { Dienste } from '../app';
 import {
-  leseKontoKategorien, leseProjekte, leseProjektEinstellung, projektAendern, projektAnlegen, projektLoeschen, sammelZuordnen,
-  schreibeProjektEinstellung, setzeKontoKategorie,
+  afaUmhaengen, leseKontoKategorien, leseProjekte, leseProjektEinstellung, projektAendern, projektAnlegen, projektLoeschen, sammelZuordnen,
+  schreibeProjektEinstellung, setzeAnlageProjekt, setzeKontoKategorie,
 } from '../dienste/projekte';
 import { projektVon, setzeProjekt } from '../dienste/projektZuordnung';
+import { JahrSchema } from './schemas';
 
 const IdParam = z.object({ id: z.coerce.number().int() });
 const KontoParam = z.object({ nummer: KontoNummerSchema });
@@ -26,6 +27,11 @@ export const projekteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app,
     const { projektId } = ProjektZuordnungSchema.parse(req.body);
     setzeProjekt(db, id, projektId, 'umhaengen', { jetzt: dienste.jetzt });
     return { buchungId: id, projektId: projektVon(db, id) };
+  });
+  app.put('/anlagen/:id/projekt', async (req) => setzeAnlageProjekt(db, IdParam.parse(req.params).id, req.body, (id) => dienste.anlagen.hole(id)));
+  app.post('/projekte/:id/afa-umhaengen', async (req) => {
+    const { jahr } = z.object({ jahr: JahrSchema }).parse(req.body);
+    return afaUmhaengen(db, IdParam.parse(req.params).id, jahr, dienste.anlagen.liste());
   });
   app.post('/projekte/zuordnen', async (req) => sammelZuordnen(db, req.body));
   app.get('/konten/kategorien', async () => leseKontoKategorien(db));
