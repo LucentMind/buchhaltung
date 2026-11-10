@@ -5,6 +5,7 @@ export const SEITEN: Record<string, string> = {
   '/': 'Dashboard',
   '/buchen': 'Buchen',
   '/rechnungen': 'Rechnungen',
+  '/projekte': 'Projekte',
   '/offene-posten': 'Offene Posten',
   '/kunden-artikel': 'Kunden & Artikel',
   '/bank-import': 'Bank-Import',
