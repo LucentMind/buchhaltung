@@ -19,9 +19,13 @@ import { guvKontoMenge, hatGuvZeile, prozentText } from './projektHelfer';
 /** Umsatz → direkte Kosten je Kategorie → Deckungsbeitrag → Gemeinkosten → Ergebnis. */
 export function wasserfallSchritte(d: ProjektDetail): WasserfallSchritt[] {
   const z = d.modus === 'kumuliert' ? d.kumuliertZeile : d.jahrZeile;
+  const deltas = d.kategorien.filter((k) => k.kategorie !== 'umsatz' && k.direktCent !== 0).map((k) => ({ name: k.name, cent: k.direktCent, art: 'delta' as const }));
+  // Kategorie-Überschreibungen können vom Umsatz-Posten abweichen; der Rest hält die Summen stimmig.
+  const rest = z.deckungsbeitragCent - z.umsatzCent - deltas.reduce((s, x) => s + x.cent, 0);
   return [
     { name: 'Umsatz', cent: z.umsatzCent, art: 'start' },
-    ...d.kategorien.filter((k) => k.kategorie !== 'umsatz' && k.direktCent !== 0).map((k) => ({ name: k.name, cent: k.direktCent, art: 'delta' as const })),
+    ...deltas,
+    ...(rest !== 0 ? [{ name: 'Sonstige Zuordnung', cent: rest, art: 'delta' as const }] : []),
     { name: 'Deckungsbeitrag', cent: z.deckungsbeitragCent, art: 'summe' },
     { name: 'Gemeinkosten', cent: z.umlageCent, art: 'delta' },
     { name: 'Ergebnis', cent: z.ergebnisCent, art: 'summe' },
@@ -45,6 +49,7 @@ export function ProjektDetailAnsicht({ projektId, jahr, modus }: { projektId: nu
   const { data: konten = [] } = useKonten(false);
   const guv = useMemo(() => guvKontoMenge(konten), [konten]);
   const [meldung, setMeldung] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const aktualisieren = () => Promise.all(['projektauswertung', 'projektdetail', 'projekt-buchungen', 'buchungen'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 
@@ -52,12 +57,22 @@ export function ProjektDetailAnsicht({ projektId, jahr, modus }: { projektId: nu
   if (!d) return <p>Lade …</p>;
 
   const afaUmhaengen = async () => {
-    const e = await projekteApi.afaUmhaengen(projektId, jahr);
-    setMeldung(`${e.umgehaengt} AfA-Buchung${e.umgehaengt === 1 ? '' : 'en'} umgehängt${e.ohneTreffer.length > 0 ? `; ohne eindeutigen Treffer: ${e.ohneTreffer.join(', ')}` : ''}`);
+    setFehler(null);
+    try {
+      const e = await projekteApi.afaUmhaengen(projektId, jahr);
+      setMeldung(`${e.umgehaengt} AfA-Buchung${e.umgehaengt === 1 ? '' : 'en'} umgehängt${e.ohneTreffer.length > 0 ? `; ohne eindeutigen Treffer: ${e.ohneTreffer.join(', ')}` : ''}`);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Umhängen fehlgeschlagen');
+    }
     await aktualisieren();
   };
   const umhaengen = async (buchungId: number, ziel: number | null) => {
-    await projekteApi.umhaengen(buchungId, ziel);
+    setFehler(null);
+    try {
+      await projekteApi.umhaengen(buchungId, ziel);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : 'Umhängen fehlgeschlagen');
+    }
     await aktualisieren();
   };
 
@@ -67,6 +82,7 @@ export function ProjektDetailAnsicht({ projektId, jahr, modus }: { projektId: nu
       <h1><span className={`projekt-punkt ton-${d.projekt.ton}`} aria-hidden="true" /> {d.projekt.name}</h1>
       {d.projekt.beschreibung && <p className="leise">{d.projekt.beschreibung}</p>}
       {d.vorlaeufig && <StatusText ton="neutral">{jahr} ist nicht abgeschlossen; die Zahlen sind vorläufig.</StatusText>}
+      {fehler && <StatusText ton="fehler">{fehler}</StatusText>}
       <Kacheln titel={String(jahr)} z={d.jahrZeile} />
       <Kacheln titel="kumuliert" z={d.kumuliertZeile} />
       <div className="karte">
@@ -79,7 +95,7 @@ export function ProjektDetailAnsicht({ projektId, jahr, modus }: { projektId: nu
       </div>
       <div className="karte">
         <h2>Kosten nach Kategorie</h2>
-        <Rangbalken reihe="aufwand" eintraege={d.kategorien.filter((k) => k.direktCent + k.umlageCent < 0).map((k) => ({ schluessel: k.kategorie, name: `${k.name} · ${prozentText(k.anteilUmsatz)} vom Umsatz`, cent: -(k.direktCent + k.umlageCent) }))} />
+        <Rangbalken reihe="aufwand" eintraege={d.kategorien.filter((k) => k.direktCent + k.umlageCent < 0).map((k) => ({ schluessel: k.kategorie, name: `${k.name} · ${prozentText(k.anteilUmsatz === null ? null : Math.abs(k.anteilUmsatz))} vom Umsatz`, cent: -(k.direktCent + k.umlageCent) }))} />
       </div>
       <div className="karte ohne-rand-innen tabelle-rahmen">
         <table aria-label={`Kategorien ${d.projekt.name} ${jahr}`}>

@@ -15,8 +15,8 @@ const DETAIL: ProjektDetail = {
   monate: [{ monat: '2026-01', einnahmenCent: 10_000, ausgabenCent: 1_000, umlageCent: -1_250, ergebnisCent: 7_750, kumuliertCent: 7_750 }],
   kategorien: [
     { kategorie: 'umsatz', name: 'Umsatz', direktCent: 10_000, umlageCent: 0, vorjahrCent: null, anteilUmsatz: 1 },
-    { kategorie: 'bank', name: 'Bank und Zahlungsverkehr', direktCent: -1_000, umlageCent: -250, vorjahrCent: null, anteilUmsatz: 0.125 },
-    { kategorie: 'beitraege', name: 'Beiträge und Versicherungen', direktCent: 0, umlageCent: -1_000, vorjahrCent: null, anteilUmsatz: 0.1 },
+    { kategorie: 'bank', name: 'Bank und Zahlungsverkehr', direktCent: -1_000, umlageCent: -250, vorjahrCent: null, anteilUmsatz: -0.125 },
+    { kategorie: 'beitraege', name: 'Beiträge und Versicherungen', direktCent: 0, umlageCent: -1_000, vorjahrCent: null, anteilUmsatz: -0.1 },
   ],
   anlagen: [{ anlageId: 5, bezeichnung: 'Notebook', anschaffungDatum: '2026-01-10', anschaffungCent: 120_000, afaJahrCent: 40_000, buchwertEndeCent: 80_000, abgangDatum: null }],
   hinweise: [{ art: 'afa_abweichung', jahr: 2026, projektId: 1, gebuchtCent: 0, sollCent: 40_000 }],
@@ -34,7 +34,36 @@ describe('wasserfallSchritte', () => {
   });
 });
 
+describe('wasserfallSchritte mit Überschreibungen', () => {
+  const ABWEICHEND: ProjektDetail = {
+    ...DETAIL,
+    jahrZeile: { ...ZEILE, umsatzCent: 10_000, deckungsbeitragCent: 8_000, umlageCent: -1_000, ergebnisCent: 7_000 },
+    kumuliertZeile: { ...ZEILE, umsatzCent: 20_000, deckungsbeitragCent: 15_000, umlageCent: -2_000, ergebnisCent: 13_000 },
+  };
+  it('gleicht Abweichungen mit einem Restschritt aus', () => {
+    const s = wasserfallSchritte(ABWEICHEND);
+    expect(s.map((x) => x.name)).toEqual(['Umsatz', 'Bank und Zahlungsverkehr', 'Sonstige Zuordnung', 'Deckungsbeitrag', 'Gemeinkosten', 'Ergebnis']);
+    expect(s[2]?.cent).toBe(-1_000);
+    expect(s[s.length - 1]?.cent).toBe(7_000);
+  });
+  it('rechnet im kumulierten Modus mit der kumulierten Zeile', () => {
+    const s = wasserfallSchritte({ ...ABWEICHEND, modus: 'kumuliert' });
+    expect(s[0]?.cent).toBe(20_000);
+    expect(s.find((x) => x.name === 'Sonstige Zuordnung')?.cent).toBe(-4_000);
+    expect(s[s.length - 1]?.cent).toBe(13_000);
+  });
+});
+
 describe('ProjektDetailAnsicht', () => {
+  it('zeigt Fehler beim Umhängen der AfA an', async () => {
+    const f = stubApi({ '/projekte/1/auswertung': DETAIL, '/projekte': [ALPHA], '/buchungen': [], '/konten': [] });
+    const normal = f.getMockImplementation()!;
+    f.mockImplementation(async (u, i) => (u === '/api/projekte/1/afa-umhaengen' ? new Response(JSON.stringify({ fehler: { code: 'X', nachricht: 'Jahr gesperrt' } }), { status: 409 }) : normal(u, i)));
+    render(huelle(<ProjektDetailAnsicht projektId={1} jahr={2026} modus="jahr" />, { pfad: '/projekte?projekt=1', jahr: 2026 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'AfA-Buchungen umhängen' }));
+    expect(await screen.findByText('Jahr gesperrt')).toBeTruthy();
+  });
+
   it('zeigt Kennzahlen, Kategorien, Anlagen und hängt AfA auf Knopfdruck um', async () => {
     const f = stubApi({ '/projekte/1/auswertung': DETAIL, '/projekte/1/afa-umhaengen': { umgehaengt: 1, ohneTreffer: [] }, '/projekte': [ALPHA], '/buchungen': [], '/konten': [] });
     render(huelle(<ProjektDetailAnsicht projektId={1} jahr={2026} modus="jahr" />, { pfad: '/projekte?projekt=1', jahr: 2026 }));
