@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PortFehler } from '../src/port';
+import { projektTools } from '../src/werkzeuge/projekte';
 import { rechnungsTools } from '../src/werkzeuge/rechnungen';
 import { schreibTools } from '../src/werkzeuge/schreiben';
 import { ALLOWED_TOOLS, erstelleWerkzeugServer } from '../src/werkzeuge/server';
@@ -27,7 +28,7 @@ const annot = (t: Tool) => t.annotations;
 describe('schreibende Tools', () => {
   it('definiert genau die SCHREIB_TOOLS, alle destructive, keine readOnly', () => {
     const port = new FakePort();
-    const tools = [...(schreibTools(port) as Tool[]), ...(rechnungsTools(port) as Tool[]).filter((t) => !t.annotations?.readOnlyHint)];
+    const tools = [...(schreibTools(port) as Tool[]), ...(rechnungsTools(port) as Tool[]).filter((t) => !t.annotations?.readOnlyHint), ...(projektTools(port) as Tool[]).filter((t) => !t.annotations?.readOnlyHint)];
     expect(tools.map((t) => t.name).sort()).toEqual([...SCHREIB_TOOLS].sort());
     for (const t of tools) {
       expect(annot(t)?.destructiveHint).toBe(true);
@@ -83,14 +84,14 @@ describe('schreibende Tools', () => {
 });
 
 describe('Werkzeugserver', () => {
-  it('heißt buchhaltung, markiert alle Schreib-Tools always_ask und kennt 51 Tools', () => {
+  it('heißt buchhaltung, markiert alle Schreib-Tools always_ask und kennt 54 Tools', () => {
     const server = erstelleWerkzeugServer(new FakePort());
     expect(server.type).toBe('sdk');
     expect(server.name).toBe('buchhaltung');
     expect(server.tools?.map((t) => t.name).sort()).toEqual([...SCHREIB_TOOLS].sort());
     for (const t of server.tools ?? []) expect(t.permission_policy).toBe('always_ask');
     expect(ALLOWED_TOOLS).toEqual(LESE_TOOLS.map((t) => `mcp__buchhaltung__${t}`));
-    expect(LESE_TOOLS.length + SCHREIB_TOOLS.length).toBe(51);
+    expect(LESE_TOOLS.length + SCHREIB_TOOLS.length).toBe(54);
   });
 
   it('allowedTools enthält nur lesende Tools: kein Schreib-Tool, kein Platzhalter, kein bloßes Read', () => {

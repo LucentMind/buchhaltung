@@ -58,6 +58,9 @@ export class FakePort implements BuchhaltungsPort {
   offenePosten(stichtag?: string) { return this.merke('offenePosten', [stichtag], []); }
   kunden() { return this.merke('kunden', [], []); }
   artikel() { return this.merke('artikel', [], []); }
+  projekte() { return this.merke('projekte', [], []); }
+  projektauswertung(jahr: number, modus: 'jahr' | 'kumuliert', projektId?: number) { return this.merke('projektauswertung', [jahr, modus, projektId], {}); }
+  projektZuordnen(buchungIds: number[], projektId: number | null) { return this.merke('projektZuordnen', [buchungIds, projektId], { zugeordnet: buchungIds.length, unveraendert: 0, ohneErfolgskonto: 0 }); }
   anhaenge() { return this.merke('anhaenge', [], [{ id: 4, dateiname: 'rechnung.pdf', mime: 'application/pdf' as const, groesseBytes: 1234, pfad: 'C:/daten/agent/arbeitsordner/1/4.pdf', belegSha256: null }]); }
   buchungErstellen(eingabe: unknown) { return this.merke('buchungErstellen', [eingabe], BUCHUNG); }
   buchungAendern(id: number, eingabe: unknown) { return this.merke('buchungAendern', [id, eingabe], BUCHUNG); }
