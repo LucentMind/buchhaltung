@@ -40,6 +40,7 @@ import { sicherungRouten } from './routen/sicherung';
 import { sonstigeRouten } from './routen/sonstiges';
 import { ustvaRouten } from './routen/ustva';
 import { vorlagenRouten } from './routen/vorlagen';
+import { projekteRouten } from './routen/projekte';
 import { datumBerlin } from './zeit';
 
 export interface Dienste {
@@ -201,6 +202,7 @@ export function buildApp(opt: AppOptionen): FastifyInstance {
   app.register(migrationRouten, { prefix: '/api', dienste, datenOrdner: opt.datenOrdner });
   app.register(anlagenRouten, { prefix: '/api', dienste });
   app.register(vorlagenRouten, { prefix: '/api', dienste });
+  app.register(projekteRouten, { prefix: '/api', dienste });
   app.register(bankimportRouten, { prefix: '/api', dienste });
   app.register(abschlussRouten, { prefix: '/api', dienste });
   app.register(stammdatenRouten, { prefix: '/api', dienste });

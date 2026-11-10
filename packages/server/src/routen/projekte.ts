@@ -1,0 +1,36 @@
+// packages/server/src/routen/projekte.ts
+import { KontoNummerSchema, ProjektZuordnungSchema } from '@buchhaltung/shared';
+import type { FastifyPluginCallback } from 'fastify';
+import { z } from 'zod';
+import type { Dienste } from '../app';
+import {
+  leseKontoKategorien, leseProjekte, leseProjektEinstellung, projektAendern, projektAnlegen, projektLoeschen, sammelZuordnen,
+  schreibeProjektEinstellung, setzeKontoKategorie,
+} from '../dienste/projekte';
+import { projektVon, setzeProjekt } from '../dienste/projektZuordnung';
+
+const IdParam = z.object({ id: z.coerce.number().int() });
+const KontoParam = z.object({ nummer: KontoNummerSchema });
+
+export const projekteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
+  const { db } = dienste;
+  app.get('/projekte', async () => leseProjekte(db));
+  app.post('/projekte', async (req, reply) => reply.status(201).send(projektAnlegen(db, req.body)));
+  app.put('/projekte/:id', async (req) => projektAendern(db, IdParam.parse(req.params).id, req.body));
+  app.delete('/projekte/:id', async (req, reply) => {
+    projektLoeschen(db, IdParam.parse(req.params).id);
+    return reply.status(204).send();
+  });
+  app.put('/buchungen/:id/projekt', async (req) => {
+    const id = IdParam.parse(req.params).id;
+    const { projektId } = ProjektZuordnungSchema.parse(req.body);
+    setzeProjekt(db, id, projektId, 'umhaengen', { jetzt: dienste.jetzt });
+    return { buchungId: id, projektId: projektVon(db, id) };
+  });
+  app.post('/projekte/zuordnen', async (req) => sammelZuordnen(db, req.body));
+  app.get('/konten/kategorien', async () => leseKontoKategorien(db));
+  app.put('/konten/:nummer/kategorie', async (req) => setzeKontoKategorie(db, KontoParam.parse(req.params).nummer, req.body));
+  app.get('/einstellungen/projekte', async () => leseProjektEinstellung(db));
+  app.put('/einstellungen/projekte', async (req) => schreibeProjektEinstellung(db, req.body));
+  done();
+};
