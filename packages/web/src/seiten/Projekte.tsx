@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { projekteApi, useProjekte, useProjektEinstellung, useProjektVergleich } from '../api/projekte';
 import { datumDe, zahl } from '../komponenten/anzeige';
 import { Anteilsbalken } from '../komponenten/diagramme/Anteilsbalken';
+import { ProjektDetailAnsicht } from '../komponenten/projekte/ProjektDetailAnsicht';
 import { ProjektChip } from '../komponenten/projekte/ProjektWahl';
 import { ProjektFormular } from '../komponenten/projekte/ProjektFormular';
 import { prozentText, STATUS_NAMEN } from '../komponenten/projekte/projektHelfer';
@@ -90,7 +91,7 @@ export function Projekte() {
   };
   const exportUrl = (format: 'pdf' | 'csv', teil?: string) => `/api/exporte/projekte/${format}?jahr=${jahr}&modus=${modus}${teil ? `&teil=${teil}` : ''}`;
 
-  if (projektParam !== null) return <p>Detailansicht folgt</p>;
+  if (projektParam !== null) return <ProjektDetailAnsicht projektId={Number(projektParam)} jahr={jahr} modus={modus} />;
 
   return (
     <section className="seite-stapel">
