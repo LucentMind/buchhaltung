@@ -87,7 +87,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
     setGewaehlteVorlage(id);
     const v = vorlagen.find((x) => String(x.id) === id);
     if (!v) return setze('vorlageId', null);
-    setF((alt) => ({ ...alt, text: v.textMuster || v.name, richtung: v.richtung, finanzkonto: v.finanzkonto, gegenkonto: v.gegenkonto, steuerschluessel: v.steuerschluessel, vorlageId: v.id, projektId: v.projektId ?? null }));
+    setF((alt) => ({ ...alt, text: v.textMuster || v.name, richtung: v.richtung, finanzkonto: v.finanzkonto, gegenkonto: v.gegenkonto, steuerschluessel: v.steuerschluessel, vorlageId: v.id, projektId: projekte.find((x) => x.id === v.projektId)?.status === 'aktiv' ? v.projektId : null }));
     setManuell(false);
   };
 
@@ -201,7 +201,7 @@ export function BuchungsMaske({ konten, jahr, vorlage, vorlagen = [], vorbelegun
         )}
         {projekte.length > 0 && (
           <label className="sp-3">Projekt
-            <select value={f.projektId ?? ''} disabled={!mitProjekt} title={mitProjekt ? undefined : 'Nur für Buchungen mit Ertrags- oder Aufwandskonto'} onChange={(e) => setze('projektId', projektWert(e.target.value))}>
+            <select value={mitProjekt ? (f.projektId ?? '') : ''} disabled={!mitProjekt} title={mitProjekt ? undefined : 'Nur für Buchungen mit Ertrags- oder Aufwandskonto'} onChange={(e) => setze('projektId', projektWert(e.target.value))}>
               <ProjektOptionen projekte={projekte} aktuell={vorlage?.projektId ?? null} />
             </select>
           </label>

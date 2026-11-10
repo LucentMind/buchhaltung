@@ -196,4 +196,29 @@ describe('BuchungsMaske', () => {
     await vi.waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
     expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ projektId: null });
   });
+
+  it('Projekt: Vorlage mit aktivem Projekt setzt es, mit beendetem Projekt fällt die Auswahl auf Allgemein', async () => {
+    const onSpeichern = vi.fn(async (_eingabe: BuchungEingabe) => {});
+    const vorlage = (id: number, projektId: number): Vorlage => ({ id, name: `V${id}`, textMuster: 'Gebühr', gegenkonto: '4970', gegenkontoName: '', finanzkonto: '1200', finanzkontoName: '', richtung: 'ausgabe', steuerschluessel: 'KEIN', importRegex: null, projektId });
+    render(<BuchungsMaske konten={konten} jahr={2025} vorlagen={[vorlage(7, 1), vorlage(8, 2)]} projekte={projekte} onSpeichern={onSpeichern} />);
+    const wahl = screen.getByLabelText('Projekt') as HTMLSelectElement;
+    fireEvent.change(screen.getByLabelText('Vorlage'), { target: { value: '7' } });
+    expect(wahl.value).toBe('1');
+    fireEvent.change(screen.getByLabelText('Vorlage'), { target: { value: '8' } });
+    expect(wahl.value).toBe('');
+    fireEvent.change(screen.getByLabelText('Betrag brutto'), { target: { value: '5,00' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Buchen' }).closest('form')!);
+    await vi.waitFor(() => expect(onSpeichern).toHaveBeenCalledTimes(1));
+    expect(onSpeichern.mock.calls[0]![0]).toMatchObject({ projektId: null });
+  });
+
+  it('Projekt: ohne Erfolgskonto zeigt die gesperrte Auswahl Allgemein', () => {
+    render(<BuchungsMaske konten={konten} jahr={2025} projekte={projekte} onSpeichern={async () => {}} />);
+    const wahl = screen.getByLabelText('Projekt') as HTMLSelectElement;
+    fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '4970' } });
+    fireEvent.change(wahl, { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Gegenkonto'), { target: { value: '1360' } });
+    expect(wahl.disabled).toBe(true);
+    expect(wahl.value).toBe('');
+  });
 });
