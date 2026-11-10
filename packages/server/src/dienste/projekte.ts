@@ -154,7 +154,8 @@ export function afaUmhaengen(db: Db, projektId: number, jahr: number, anlagen: A
       let treffer = verknuepft.map((r) => r.id);
       if (treffer.length === 0) {
         const soll = afaPlan(a, jahr).find((j) => j.jahr === jahr)?.afaCent ?? 0;
-        treffer = soll <= 0 ? [] : (db.prepare(
+        if (soll <= 0) continue; // in diesem Jahr ist keine AfA fällig
+        treffer = (db.prepare(
           `SELECT b.id FROM buchung b
            WHERE b.abschluss_schritt = 'afa' AND b.datum = ? AND b.id NOT IN (SELECT buchung_id FROM anlage_afa_buchung)
              AND EXISTS (SELECT 1 FROM buchungszeile z JOIN konto k ON k.id = z.konto_id WHERE z.buchung_id = b.id AND k.nummer = ? AND z.seite = 'soll' AND z.betrag_cent = ?)

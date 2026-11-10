@@ -175,7 +175,8 @@ export class Rechnungen {
     if (e.buchen) this.o.jahre.pruefeSchreibzugriff(jahrVon(e.rechnungsdatum));
     const id = this.db.transaction(() => {
       const kunde = leseKunde(this.db, e.kundeId);
-      const projektId = kunde.standardProjektId ?? null;
+      // Das Standardprojekt des Kunden gilt nur, solange es aktiv ist.
+      const projektId = kunde.standardProjektId != null && this.db.prepare(`SELECT 1 FROM projekt WHERE id = ? AND status = 'aktiv'`).get(kunde.standardProjektId) ? kunde.standardProjektId : null;
       const buchung = e.buchen
         ? this.o.buchungen.erstellen({
             art: 'manuell', datum: e.rechnungsdatum, belegnummer: e.nummer, text: `${kunde.name} · ${e.nummer} (Altposten)`.slice(0, 200),

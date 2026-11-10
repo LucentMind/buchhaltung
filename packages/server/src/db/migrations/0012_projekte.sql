@@ -40,6 +40,7 @@ CREATE TABLE anlage_afa_buchung (
   buchung_id INTEGER PRIMARY KEY REFERENCES buchung(id) ON DELETE CASCADE,
   anlage_id INTEGER NOT NULL REFERENCES anlage(id) ON DELETE CASCADE
 );
+CREATE INDEX idx_anlage_afa_buchung_anlage ON anlage_afa_buchung(anlage_id);
 
 ALTER TABLE kunde ADD COLUMN standard_projekt_id INTEGER REFERENCES projekt(id);
 ALTER TABLE rechnung ADD COLUMN projekt_id INTEGER REFERENCES projekt(id);

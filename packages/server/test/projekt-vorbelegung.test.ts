@@ -38,6 +38,15 @@ describe('Vorlage und Kunde speichern ihr Projekt', () => {
     expect((await json('GET', `/api/vorlagen/${v.id}`)).projektId).toBe(alpha);
   });
 
+  it('Vorlage: ein nicht mehr aktives Projekt wird nicht auf die Buchung übernommen', async () => {
+    const alpha = await projekt('Alpha', 'AL');
+    const v = await json('POST', '/api/vorlagen', { name: 'Gebühr', gegenkonto: '4970', richtung: 'ausgabe', projektId: alpha });
+    const buchen = () => json('POST', '/api/buchungen', { art: 'einfach', vorlageId: v.id, datum: '2026-01-10', text: 'Gebühr', richtung: 'ausgabe', bruttoCent: 990, finanzkonto: '1200', gegenkonto: '4970', steuerschluessel: 'KEIN' });
+    expect((await buchen()).projektId).toBe(alpha);
+    await json('PUT', `/api/projekte/${alpha}`, { name: 'Alpha', kuerzel: 'AL', startDatum: '2025-01-01', status: 'beendet' });
+    expect((await buchen()).projektId).toBeNull();
+  });
+
   it('Kunde: Standardprojekt, nur aktive Projekte neu wählbar', async () => {
     const alpha = await projekt('Alpha', 'AL');
     expect((await kundeMitStandard(alpha)).standardProjektId).toBe(alpha);
@@ -72,6 +81,17 @@ describe('Rechnung', () => {
     expect(k.projektId).toBe(alpha);
     const s = await json('POST', `/api/rechnungen/${fest.id}/storno`, {});
     expect(s).toMatchObject({ projektId: alpha, buchungProjektId: alpha });
+  });
+
+  it('Altposten übernimmt das Standardprojekt nur, solange es aktiv ist', async () => {
+    const alpha = await projekt('Alpha', 'AL');
+    await kundeMitStandard(alpha);
+    const altposten = (nummer: string) => json('POST', '/api/rechnungen/altposten', {
+      kundeId: 1, nummer, rechnungsdatum: '2026-01-05', leistungVon: '2026-01-05', faelligAm: '2026-02-05', buchen: true, saetze: [{ satz: 19, nettoCent: 10_000, steuerCent: 1_900, erloeskonto: '8400' }],
+    });
+    expect((await altposten('ALT-1')).projektId).toBe(alpha);
+    await json('PUT', `/api/projekte/${alpha}`, { name: 'Alpha', kuerzel: 'AL', startDatum: '2025-01-01', status: 'beendet' });
+    expect((await altposten('ALT-2')).projektId).toBeNull();
   });
 
   it('Ausbuchung als Forderungsverlust bekommt das Projekt der Rechnung', async () => {

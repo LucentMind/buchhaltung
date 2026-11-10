@@ -55,6 +55,12 @@ describe('Anlagen und AfA', () => {
     expect(await json('POST', `/api/projekte/${alpha}/afa-umhaengen`, { jahr: 2025 })).toEqual({ umgehaengt: 0, ohneTreffer: ['Notebook'] });
   });
 
+  it('überspringt Anlagen, für die im Jahr keine AfA fällig ist, ohne sie zu melden', async () => {
+    const { alpha, anlage } = await aufbau();
+    await json('PUT', `/api/anlagen/${anlage.id}/projekt`, { projektId: alpha });
+    expect(await json('POST', `/api/projekte/${alpha}/afa-umhaengen`, { jahr: 2024 })).toEqual({ umgehaengt: 0, ohneTreffer: [] });
+  });
+
   it('GWG: die Anschaffungsbuchung mit Aufwandszeile geht mit', async () => {
     const alpha = (await json('POST', '/api/projekte', { name: 'Alpha', kuerzel: 'AL', startDatum: '2025-01-01' })).id as number;
     await json('POST', '/api/konten', { nummer: '4855', name: 'Sofortabschreibung GWG', typ: 'aufwand' });

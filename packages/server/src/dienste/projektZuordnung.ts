@@ -16,9 +16,10 @@ export function hatGuvZeile(db: Db, buchungId: number): boolean {
     .get(buchungId) !== undefined;
 }
 
+/** Projekt der Vorlage, aber nur wenn es noch aktiv ist. */
 export function vorlageProjekt(db: Db, vorlageId: number | null): number | null {
   if (vorlageId === null) return null;
-  const r = db.prepare('SELECT projekt_id FROM vorlage WHERE id = ?').get(vorlageId) as { projekt_id: number | null } | undefined;
+  const r = db.prepare(`SELECT v.projekt_id FROM vorlage v JOIN projekt p ON p.id = v.projekt_id WHERE v.id = ? AND p.status = 'aktiv'`).get(vorlageId) as { projekt_id: number | null } | undefined;
   return r?.projekt_id ?? null;
 }
 
