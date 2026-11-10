@@ -7,6 +7,10 @@ import {
   afaUmhaengen, leseKontoKategorien, leseProjekte, leseProjektEinstellung, projektAendern, projektAnlegen, projektLoeschen, sammelZuordnen,
   schreibeProjektEinstellung, setzeAnlageProjekt, setzeKontoKategorie,
 } from '../dienste/projekte';
+import { csvAusAuswertung } from '../export/csv';
+import { pdfAusAuswertung } from '../export/pdf';
+import { projektBericht } from '../export/projekte';
+import { leseStammdaten } from '../dienste/stammdaten';
 import { Projektauswertung } from '../dienste/projektauswertung';
 import { projektVon, setzeProjekt } from '../dienste/projektZuordnung';
 import { JahrSchema } from './schemas';
@@ -14,6 +18,8 @@ import { JahrSchema } from './schemas';
 const IdParam = z.object({ id: z.coerce.number().int() });
 const KontoParam = z.object({ nummer: KontoNummerSchema });
 const AuswertungQuery = z.object({ jahr: JahrSchema, modus: AuswertungModusSchema.default('jahr') });
+const ExportParams = z.object({ format: z.enum(['csv', 'pdf']) });
+const ExportQuery = AuswertungQuery.extend({ projekt: z.coerce.number().int().optional(), teil: z.enum(['guv', 'kategorien', 'monate', 'anlagen']).optional() });
 
 export const projekteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app, { dienste }, done) => {
   const { db } = dienste;
@@ -48,6 +54,25 @@ export const projekteRouten: FastifyPluginCallback<{ dienste: Dienste }> = (app,
   app.get('/projekte/:id/auswertung', async (req) => {
     const q = AuswertungQuery.parse(req.query);
     return auswertung.detail(IdParam.parse(req.params).id, q.jahr, q.modus);
+  });
+  app.get('/exporte/projekte/:format', async (req, reply) => {
+    const { format } = ExportParams.parse(req.params);
+    const q = ExportQuery.parse(req.query);
+    const v = auswertung.vergleich(q.jahr, q.modus);
+    const ids = q.projekt !== undefined ? [q.projekt] : v.projekte.map((p) => p.projektId);
+    const details = ids.map((id) => auswertung.detail(id, q.jahr, q.modus));
+    if (format === 'csv') {
+      // Eine CSV hat eine Spaltenreihe: immer nur ein Teil.
+      const a = projektBericht(v, details, q.teil ?? 'guv');
+      reply.header('content-type', 'text/csv; charset=utf-8');
+      reply.header('content-disposition', `attachment; filename="${a.dateiname}.csv"`);
+      return reply.send(csvAusAuswertung(a));
+    }
+    const a = projektBericht(v, details, q.teil);
+    const pdf = await pdfAusAuswertung(a, leseStammdaten(db).firma, new Date(dienste.jetzt()));
+    reply.header('content-type', 'application/pdf');
+    reply.header('content-disposition', `attachment; filename="${a.dateiname}.pdf"`);
+    return reply.send(pdf);
   });
   done();
 };
