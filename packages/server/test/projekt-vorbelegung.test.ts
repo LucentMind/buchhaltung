@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Buchungen } from '../src/dienste/buchungen';
+import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
+import { projektVon } from '../src/dienste/projektZuordnung';
 import { entwurf, rechnungsApp, type RechnungsKontext } from './rechnungHelfer';
 
 let ctx: RechnungsKontext;
@@ -35,7 +38,9 @@ describe('Vorlage und Kunde speichern ihr Projekt', () => {
     expect((await kundeMitStandard(alpha)).standardProjektId).toBe(alpha);
     const beta = await projekt('Beta', 'BE');
     await json('PUT', `/api/projekte/${beta}`, { name: 'Beta', kuerzel: 'BE', startDatum: '2025-01-01', status: 'ruhend' });
-    expect((await send('PUT', '/api/kunden/1', { ...(await json('GET', '/api/kunden'))[0], standardProjektId: beta })).statusCode).toBe(400);
+    const abgelehnt = await send('PUT', '/api/kunden/1', { ...(await json('GET', '/api/kunden'))[0], standardProjektId: beta });
+    expect(abgelehnt.statusCode).toBe(400);
+    expect(abgelehnt.body).toContain('Projekt „Beta“ ist nicht aktiv');
   });
 });
 
@@ -70,5 +75,61 @@ describe('Rechnung', () => {
     const d = await json('GET', `/api/rechnungen/${fest.id}`);
     const ausbuchung = d.zuordnungen.find((z: { art: string }) => z.art === 'ausbuchung');
     expect((await json('GET', `/api/buchungen/${ausbuchung.buchungId}`)).projektId).toBe(alpha);
+  });
+
+  it('Entwurf mit projektId null bleibt beim erneuten Speichern ohne projektId allgemein', async () => {
+    const alpha = await projekt('Alpha', 'AL');
+    await kundeMitStandard(alpha);
+    const e = (await entwurf(ctx.app, { positionen: [POS], projektId: null })) as unknown as { id: number; rechnungsdatum: string; leistungVon: string };
+    const id = e.id as number;
+    const eingabe = { kundeId: 1, betreff: 'Neu', rechnungsdatum: e.rechnungsdatum, leistungVon: e.leistungVon, preisart: 'netto', positionen: [POS] };
+    const neu = await json('PUT', `/api/rechnungen/${id}`, eingabe);
+    expect(neu.projektId).toBeNull();
+  });
+
+  it('Korrektur behält das Projekt der Bezugsrechnung, auch allgemein, und nimmt nicht das Kundenprojekt', async () => {
+    const alpha = await projekt('Alpha', 'AL');
+    const allgemein = await json('POST', `/api/rechnungen/${(await entwurf(ctx.app, { positionen: [POS], projektId: null })).id}/festschreiben`, {});
+    await kundeMitStandard(alpha);
+    const k1 = (await json('POST', `/api/rechnungen/${allgemein.id}/korrektur`, {})) as Record<string, string> & { id: number; projektId: number | null };
+    expect(k1.projektId).toBeNull();
+    const gespeichert = await json('PUT', `/api/rechnungen/${k1.id}`, { kundeId: 1, betreff: k1.betreff, rechnungsdatum: k1.rechnungsdatum, leistungVon: k1.leistungVon, preisart: k1.preisart, positionen: [POS] });
+    expect(gespeichert.projektId).toBeNull();
+    const mitAlpha = await json('POST', `/api/rechnungen/${(await entwurf(ctx.app, { positionen: [POS] })).id}/festschreiben`, {});
+    expect((await json('POST', `/api/rechnungen/${mitAlpha.id}/korrektur`, {})).projektId).toBe(alpha);
+  });
+
+  async function bezahlt(art: 'verlust' | 'rest') {
+    const alpha = await projekt('Alpha', 'AL');
+    await kundeMitStandard(alpha);
+    const fest = await json('POST', `/api/rechnungen/${(await entwurf(ctx.app, { positionen: [POS] })).id}/festschreiben`, {});
+    const teil = art === 'rest' ? fest.bruttoCent - 400 : 50_000;
+    const z = await send('POST', `/api/rechnungen/${fest.id}/zahlungen`, { art: 'erfassen', finanzkonto: '1200', datum: '2026-11-10', betragCent: teil });
+    expect(z.statusCode, z.body).toBe(201);
+    return { alpha, fest };
+  }
+  const zuordnung = async (rechnungId: number, art: string) => (await json('GET', `/api/rechnungen/${rechnungId}`)).zuordnungen.find((x: { art: string }) => x.art === art);
+
+  it('Zahlungsbuchung hat kein Projekt', async () => {
+    const { fest } = await bezahlt('verlust');
+    const z = await zuordnung(fest.id, 'zahlung');
+    expect((await json('GET', `/api/buchungen/${z.buchungId}`)).projektId).toBeNull();
+  });
+
+  it('Ausbuchung als Rest bekommt das Projekt der Rechnung', async () => {
+    const { alpha, fest } = await bezahlt('rest');
+    expect((await send('POST', `/api/rechnungen/${fest.id}/ausbuchen`, { art: 'rest', datum: '2026-11-10' })).statusCode).toBeLessThan(300);
+    const z = await zuordnung(fest.id, 'ausbuchung');
+    expect((await json('GET', `/api/buchungen/${z.buchungId}`)).projektId).toBe(alpha);
+  });
+
+  it('Storno der Ausbuchung trägt dasselbe Projekt', async () => {
+    const { alpha, fest } = await bezahlt('verlust');
+    await send('POST', `/api/rechnungen/${fest.id}/ausbuchen`, { art: 'verlust', datum: '2026-11-10', begruendung: 'Insolvenz' });
+    const z = await zuordnung(fest.id, 'ausbuchung');
+    // Über die Oberfläche nicht erreichbar (Rechnungsbuchung); der Dienst stornt mit rechnungsdienst.
+    const storno = new Buchungen(ctx.db, new Geschaeftsjahre(ctx.db)).stornieren(z.buchungId, '2026-11-11', 'Test', { rechnungsdienst: true });
+    expect(storno.stornoFuerId).toBe(z.buchungId);
+    expect(projektVon(ctx.db, storno.id)).toBe(alpha);
   });
 });

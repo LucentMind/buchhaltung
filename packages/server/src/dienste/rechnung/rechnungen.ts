@@ -67,7 +67,7 @@ export class Rechnungen {
         .prepare(`INSERT INTO rechnung (art, status, kunde_id, rechnungsdatum, leistung_von, preisart, format) VALUES ('rechnung', 'entwurf', ?, ?, ?, ?, 'pdf')`)
         .run(e.kundeId, e.rechnungsdatum, e.leistungVon, e.preisart);
       const neu = Number(info.lastInsertRowid);
-      this.schreibeEntwurf(neu, e);
+      this.schreibeEntwurf(neu, e, true);
       return neu;
     })();
     return this.hole(id);
@@ -78,7 +78,7 @@ export class Rechnungen {
     const e = this.pruefeEntwurf(eingabe);
     const row = holeRow(this.db, id);
     if (row.art === 'korrektur' && e.kundeId !== row.kunde_id) throw new ValidierungsFehler('Eine Rechnungskorrektur gehört zum Kunden der Ursprungsrechnung');
-    this.db.transaction(() => this.schreibeEntwurf(id, e))();
+    this.db.transaction(() => this.schreibeEntwurf(id, e, false))();
     return this.hole(id);
   }
 
@@ -372,12 +372,12 @@ export class Rechnungen {
   }
 
   /** Schreibt Kopf und Positionen; Format und Käuferreferenz kommen ohne Angabe vom Kunden. */
-  protected schreibeEntwurf(id: number, e: RechnungEntwurf): void {
+  protected schreibeEntwurf(id: number, e: RechnungEntwurf, istNeu: boolean): void {
     const kunde = leseKunde(this.db, e.kundeId);
     const bisher = (this.db.prepare('SELECT projekt_id FROM rechnung WHERE id = ?').get(id) as { projekt_id: number | null }).projekt_id;
     if (e.projektId !== undefined) pruefeProjektWaehlbar(this.db, e.projektId, bisher);
-    // Weggelassen: bisheriges Projekt, beim neuen Entwurf das Standardprojekt des Kunden.
-    const projektId = e.projektId !== undefined ? e.projektId : (bisher ?? kunde.standardProjektId ?? null);
+    // Weggelassen: beim neuen Entwurf das Standardprojekt des Kunden, sonst bleibt das bisherige Projekt (auch allgemein).
+    const projektId = e.projektId !== undefined ? e.projektId : istNeu ? (kunde.standardProjektId ?? null) : bisher;
     const format = kunde.typ === 'privat' ? 'pdf' : (e.format ?? kunde.format);
     const kaeuferreferenz = e.kaeuferreferenz ?? (kunde.kaeuferreferenz === '' ? null : kunde.kaeuferreferenz);
     const s = berechneRechnung(e.positionen, e.preisart);
