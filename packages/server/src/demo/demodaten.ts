@@ -157,5 +157,18 @@ export async function erzeugeDemo(app: FastifyInstance, db: Db): Promise<{ buchu
       spalteSaldo: null, datumsformat: 'TT.MM.JJJJ', dezimaltrenner: ',',
     },
   }), 'Bank-Import-Profil');
+  // Projekte: zwei Beispielprojekte. Erlöse nach Text, das Cloud-Abo als direkte Kosten der Workshops; der Rest bleibt allgemein und wird umgelegt.
+  const projekt = async (payload: object) => ok(await app.inject({ method: 'POST', url: '/api/projekte', payload }), 'Projekt') as { id: number };
+  const beratung = await projekt({ name: 'Beratung', kuerzel: 'BER', ton: 1, startDatum: '2024-01-01', beschreibung: 'Beratungsaufträge' });
+  const workshops = await projekt({ name: 'Workshops', kuerzel: 'WS', ton: 2, startDatum: '2024-01-01', beschreibung: 'Schulungen und Workshops' });
+  const zuordnen = async (projektId: number, buchungIds: number[]) => {
+    if (buchungIds.length > 0) ok(await app.inject({ method: 'POST', url: '/api/projekte/zuordnen', payload: { buchungIds, projektId } }), 'Projektzuordnung');
+  };
+  for (const jahr of [2024, 2025, 2026]) {
+    const liste = ok(await app.inject({ method: 'GET', url: `/api/buchungen?jahr=${jahr}` }), `Buchungen ${jahr}`) as { id: number; text: string; zeilen: { konto: string }[] }[];
+    const erloes = (b: (typeof liste)[number]) => b.zeilen.some((z) => z.konto === '8400');
+    await zuordnen(beratung.id, liste.filter((b) => erloes(b) && b.text.includes('Beratung')).map((b) => b.id));
+    await zuordnen(workshops.id, liste.filter((b) => (erloes(b) && b.text.includes('Workshop')) || b.text === 'Cloud-Software Abo').map((b) => b.id));
+  }
   return { buchungen: anzahl };
 }

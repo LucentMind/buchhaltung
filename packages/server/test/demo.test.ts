@@ -2,10 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ProjektVergleich } from '@buchhaltung/shared';
 import { buildApp } from '../src/app';
 import type { Db } from '../src/db/connect';
 import { DEMO_JETZT, erzeugeDemo } from '../src/demo/demodaten';
-import { bilanz } from '../src/dienste/auswertungen';
+import { bilanz, guv } from '../src/dienste/auswertungen';
 import { Geschaeftsjahre } from '../src/dienste/geschaeftsjahre';
 import { leseKlaerung } from '../src/dienste/klaerung';
 import { offenJeSatz, RECHNUNG_SELECT, type RechnungRow } from '../src/dienste/rechnung/lesen';
@@ -17,7 +18,8 @@ import { testDb } from './helfer';
 let db: Db;
 let ordner: string;
 let anzahl: number;
-let pruefungen: { code: string; grad: string }[];
+let projekte: { j2025: ProjektVergleich; j2026: ProjektVergleich; kumuliert: ProjektVergleich };
+let pruefungen:{ code: string; grad: string }[];
 let rechnungen: { nummer: string; zahlstatus: string; mahnstufe: number; kundeName: string }[];
 let offenePosten: { nummer: string | null; offenCent: number; mahnstufe: number; ueberfaelligTage: number }[];
 
@@ -31,6 +33,11 @@ beforeAll(async () => {
   pruefungen = (await app.inject({ method: 'GET', url: '/api/pruefungen?jahr=2026' })).json();
   rechnungen = (await app.inject({ method: 'GET', url: '/api/rechnungen' })).json();
   offenePosten = (await app.inject({ method: 'GET', url: '/api/offene-posten' })).json();
+  projekte = {
+    j2025: (await app.inject({ method: 'GET', url: '/api/projekte/auswertung?jahr=2025' })).json(),
+    j2026: (await app.inject({ method: 'GET', url: '/api/projekte/auswertung?jahr=2026' })).json(),
+    kumuliert: (await app.inject({ method: 'GET', url: '/api/projekte/auswertung?jahr=2026&modus=kumuliert' })).json(),
+  };
   await app.close();
 }, 60_000);
 afterAll(() => rmSync(ordner, { recursive: true, force: true }));
@@ -66,6 +73,14 @@ describe('Demo-Datensatz', () => {
     expect(offeneSteuer(19)).toBeGreaterThan(0);
     expect(-saldoBis(db, '1766', stichtag)).toBe(offeneSteuer(19));
     expect(-saldoBis(db, '1761', stichtag)).toBe(offeneSteuer(7));
+  });
+  it('hat zwei Beispielprojekte; die Projektrechnung stimmt mit der GuV überein, auch im abgeschlossenen Jahr', () => {
+    expect(projekte.j2025.projekte.map((p) => p.name)).toEqual(['Beratung', 'Workshops']);
+    expect(projekte.j2025.projekte.every((p) => p.umsatzCent > 0 && p.umlageCent < 0)).toBe(true);
+    expect(projekte.j2025).toMatchObject({ vorlaeufig: false, nichtVerteiltCent: 0, jahresergebnisCent: guv(db, 2025).jahresergebnisCent });
+    expect(projekte.j2026.jahresergebnisCent).toBe(guv(db, 2026).jahresergebnisCent);
+    expect(projekte.j2026.hinweise.map((h) => h.art)).toEqual(expect.arrayContaining(['umsatz_ohne_projekt', 'vorlaeufig']));
+    expect(projekte.kumuliert.jahresergebnisCent).toBe(guv(db, 2025).jahresergebnisCent + guv(db, 2026).jahresergebnisCent);
   });
   it('meldet für das laufende Jahr keine Fehler, keine Entwürfe und keine Abweichung der offenen Posten', () => {
     expect(pruefungen.filter((p) => p.grad === 'fehler' && p.code !== 'SCHRITT_OFFEN')).toEqual([]);
