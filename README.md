@@ -210,6 +210,15 @@ Einschränkung: Steuerfreie Positionen (0 %) werden noch nicht unterstützt – 
 
 Ab 2027 (Vorjahresumsatz über 800.000 €) bzw. 2028 müssen Rechnungen an Unternehmen im Inland E-Rechnungen sein. `pnpm pruefe:erechnung` prüft Beispielrechnungen mit KoSIT-Validator und veraPDF, wenn beide unter `tools/` liegen.
 
+## Projekte
+
+Unter **Bücher → Projekte** steht das Ergebnis je Projekt (z. B. Kundenprojekt, Pindou Onlineshop, Atelier).
+
+- **Zuordnen:** Jede Buchung mit Ertrags- oder Aufwandskonto gehört zu genau einem Projekt oder ist „allgemein“. Das Projekt wird in der Buchungsmaske gewählt, kommt aus der Vorlage, dem Standardprojekt des Kunden (Rechnungen) oder wird im Journal umgehängt – einzeln in der Aufklappzeile oder für die ganze gefilterte Liste mit „Projekt zuordnen …“. Umhängen ändert keine Buchung und geht auch in abgeschlossenen Jahren; jede Änderung steht im Projektverlauf.
+- **Umlage:** Allgemeine Kosten und Erträge werden je Jahr nach Umsatzanteil auf die Projekte verteilt, ab dem eingestellten Startjahr (Standard 2025). Jahre davor und Jahre ohne Projektumsatz bleiben „Firma, nicht verteilt“. Ertragsteuern werden nie verteilt. Summe der Projektergebnisse + nicht verteilt + Ertragsteuer = Jahresergebnis der GuV.
+- **Auswertung:** Vergleich aller Projekte (Jahr oder kumuliert), Detail mit Monatsverlauf, Kostenkategorien (im Kontenplan je Konto änderbar), Anlagen und AfA. Export als PDF-Bericht oder CSV.
+- **Noch nicht enthalten:** Warenbestand und Inventur (Teil 2).
+
 ## Assistent
 
 Rechts in jeder Seite lässt sich mit „Assistent“ (oder Alt+A) eine Chat-Leiste öffnen. Der Assistent läuft auf dem
