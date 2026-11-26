@@ -17,11 +17,13 @@ export interface Treffer {
 
 /** Öffentliche Beispiel-IBANs, die in Tests und Doku stehen dürfen. */
 export const BEISPIEL_IBANS = new Set(['DE89370400440532013000', 'DE02120300000000202051']);
+/** Deren Kontoteil (ohne Land und Prüfziffer): dieselbe Beispiel-IBAN mit falscher Prüfziffer bleibt ein Beispiel. */
+const BEISPIEL_KONTEN = new Set([...BEISPIEL_IBANS].map((i) => i.slice(4)));
 
 const maskiere = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const ALLGEMEINE_MUSTER: Muster[] = [
-  { name: 'IBAN', regex: /(?<![A-Z0-9])DE\d{2}(?: ?\d{4}){4} ?\d{2}(?!\d)/g, ausnahme: (t) => BEISPIEL_IBANS.has(t.replace(/ /g, '')) },
+  { name: 'IBAN', regex: /(?<![A-Z0-9])DE\d{2}(?: ?\d{4}){4} ?\d{2}(?!\d)/g, ausnahme: (t) => BEISPIEL_KONTEN.has(t.replace(/ /g, '').slice(4)) },
   { name: 'Anthropic-API-Key', regex: /sk-ant-[A-Za-z0-9_-]{16,}/g },
   { name: 'privater Schlüssel', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
   { name: 'API-Key mit Wert', regex: /ANTHROPIC_API_KEY\s*=\s*['"]?[A-Za-z0-9_-]{8,}/g },

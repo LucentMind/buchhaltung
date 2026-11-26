@@ -42,6 +42,10 @@ describe('allgemeine Muster', () => {
     expect(finde(`${FREMDE_IBAN}_EUR.csv`, 'a', ALLGEMEINE_MUSTER)).toHaveLength(1);
     expect(finde('DE89370400440532013000 und DE02120300000000202051', 'a', ALLGEMEINE_MUSTER)).toEqual([]);
   });
+  it('lässt Beispiel-IBANs auch mit falscher Prüfziffer aus (Tests für die Prüfziffer), fremde Konten nicht', () => {
+    expect(finde("pruefeIban('DE88370400440532013000') und 'DE88 3704 0044 0532 0130 00'", 'a', ALLGEMEINE_MUSTER)).toEqual([]);
+    expect(finde(`DE89${FREMDE_IBAN.slice(4)}`, 'a', ALLGEMEINE_MUSTER)).toHaveLength(1);
+  });
   it('findet API-Keys und private Schlüssel', () => {
     expect(finde(`const k = '${KEY}'`, 'a', ALLGEMEINE_MUSTER).map((t) => t.muster)).toEqual(['Anthropic-API-Key']);
     expect(finde(SCHLUESSEL, 'a', ALLGEMEINE_MUSTER)).toHaveLength(1);
