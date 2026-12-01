@@ -93,8 +93,11 @@ describe('Kontokategorien und Startjahr', () => {
     expect((await send('PUT', '/api/konten/1200/kategorie', { kategorie: 'bank' })).statusCode).toBe(400);
   });
 
-  it('Umlage-Startjahr: Standard 2025, änderbar', async () => {
-    expect((await send('GET', '/api/einstellungen/projekte')).json()).toEqual({ umlageStartjahr: 2025 });
+  it('Umlage-Startjahr: Standard erstes Geschäftsjahr, änderbar', async () => {
+    db.prepare('DELETE FROM geschaeftsjahr WHERE id NOT IN (SELECT geschaeftsjahr_id FROM buchung)').run();
+    expect((await send('GET', '/api/einstellungen/projekte')).json()).toEqual({ umlageStartjahr: new Date().getFullYear() });
+    db.prepare("INSERT INTO geschaeftsjahr (jahr, status) VALUES (2024, 'offen'), (2023, 'offen')").run();
+    expect((await send('GET', '/api/einstellungen/projekte')).json()).toEqual({ umlageStartjahr: 2023 });
     expect((await send('PUT', '/api/einstellungen/projekte', { umlageStartjahr: 2026 })).json()).toEqual({ umlageStartjahr: 2026 });
     expect((await send('GET', '/api/einstellungen/projekte')).json()).toEqual({ umlageStartjahr: 2026 });
   });

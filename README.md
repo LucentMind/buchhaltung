@@ -201,10 +201,10 @@ ELSTER gesehen und in `packages/shared/src/elster/JJJJ.ts` bestätigt wurden.
 ## Rechnungen und offene Posten
 
 1. Stammdaten vollständig ausfüllen (Registergericht, HRB, Geschäftsführer, Steuernummer oder USt-IdNr.) und unter „Versteuerung“ Ist oder Soll wählen.
-2. Einstellungen → Rechnungen: Bankverbindung, Kontakt, Logo, Zahlungsziel. Beim Umstieg von Papierkram „Letzte vergebene Nummer“ auf 11 setzen; die nächste Rechnung heißt R-00012.
+2. Einstellungen → Rechnungen: Bankverbindung, Kontakt, Logo, Zahlungsziel. Beim Umstieg aus einem anderen Programm unter „Letzte vergebene Nummer“ dessen letzte Rechnungsnummer eintragen (z. B. 11, dann heißt die nächste Rechnung R-00012).
 3. Kunden & Artikel: Kunden anlegen (Bestandskunden mit ihrer bisherigen Nummer, z. B. K-00001), Format je Kunde: ZUGFeRD, XRechnung (mit Leitweg-ID) oder PDF.
 4. Rechnungen: Entwurf, Vorschau, Festschreiben. Festgeschriebene Rechnungen sind unveränderlich; Korrektur oder Storno erzeugen eine eigene Rechnung.
-5. Zahlungen kommen über den Bank-Import (Vorschlag „Zahlung zu R-…“) oder „Zahlung erfassen“. Offene, alte Rechnungen aus Papierkram als Altposten erfassen.
+5. Zahlungen kommen über den Bank-Import (Vorschlag „Zahlung zu R-…“) oder „Zahlung erfassen“. Offene Rechnungen aus dem bisherigen Programm als Altposten erfassen.
 
 Einschränkung: Steuerfreie Positionen (0 %) werden noch nicht unterstützt – Rechnungen, Artikel und Altposten mit 0 % lassen sich nicht festschreiben bzw. anlegen, weil steuerfreie Inlandsumsätze in der USt-Voranmeldung noch nicht abgebildet sind.
 
@@ -212,10 +212,10 @@ Ab 2027 (Vorjahresumsatz über 800.000 €) bzw. 2028 müssen Rechnungen an Unte
 
 ## Projekte
 
-Unter **Bücher → Projekte** steht das Ergebnis je Projekt (z. B. Kundenprojekt, Pindou Onlineshop, Atelier).
+Unter **Bücher → Projekte** steht das Ergebnis je Projekt (z. B. je Kunde, Produkt oder Geschäftsbereich).
 
 - **Zuordnen:** Jede Buchung mit Ertrags- oder Aufwandskonto gehört zu genau einem Projekt oder ist „allgemein“. Das Projekt wird in der Buchungsmaske gewählt, kommt aus der Vorlage, dem Standardprojekt des Kunden (Rechnungen) oder wird im Journal umgehängt – einzeln in der Aufklappzeile oder für die ganze gefilterte Liste mit „Projekt zuordnen …“. Umhängen ändert keine Buchung und geht auch in abgeschlossenen Jahren; jede Änderung steht im Projektverlauf.
-- **Umlage:** Allgemeine Kosten und Erträge werden je Jahr nach Umsatzanteil auf die Projekte verteilt, ab dem eingestellten Startjahr (Standard 2025). Jahre davor und Jahre ohne Projektumsatz bleiben „Firma, nicht verteilt“. Ertragsteuern werden nie verteilt. Summe der Projektergebnisse + nicht verteilt + Ertragsteuer = Jahresergebnis der GuV.
+- **Umlage:** Allgemeine Kosten und Erträge werden je Jahr nach Umsatzanteil auf die Projekte verteilt, ab dem eingestellten Startjahr (Standard: erstes Geschäftsjahr). Jahre davor und Jahre ohne Projektumsatz bleiben „Firma, nicht verteilt“. Ertragsteuern werden nie verteilt. Summe der Projektergebnisse + nicht verteilt + Ertragsteuer = Jahresergebnis der GuV.
 - **Auswertung:** Vergleich aller Projekte (Jahr oder kumuliert), Detail mit Monatsverlauf, Kostenkategorien (im Kontenplan je Konto änderbar), Anlagen und AfA. Export als PDF-Bericht oder CSV.
 - **Noch nicht enthalten:** Warenbestand und Inventur (Teil 2).
 
@@ -249,3 +249,7 @@ der sichtbare Verlauf bleibt.
 **Probelauf:** `pnpm agent:probe` startet eine echte Sitzung (mit der vorhandenen Anmeldung, verursacht geringe
 Kosten) gegen einen Fake-Port mit festen Beispielwerten und eine erzeugte Beispiel-PDF und endet mit `PROBE OK`
 (Exit-Code 0) oder `PROBE FEHLGESCHLAGEN`.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Die Software ersetzt keine steuerliche Beratung; Nutzung auf eigene Verantwortung.

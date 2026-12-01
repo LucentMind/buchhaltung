@@ -15,7 +15,7 @@ describe('Vergleich je Jahr', () => {
   it('legt die Gemeinkosten nach Umsatz um und stimmt mit der GuV überein', async () => {
     const { alpha, beta } = await szenario(app);
     const v = await vergleich(2026);
-    expect(v).toMatchObject({ jahr: 2026, modus: 'jahr', startjahr: 2025, vorlaeufig: true, nichtVerteiltCent: 0, ertragsteuerCent: -500, jahresergebnisCent: 33_500 });
+    expect(v).toMatchObject({ jahr: 2026, modus: 'jahr', startjahr: 2026, vorlaeufig: true, nichtVerteiltCent: 0, ertragsteuerCent: -500, jahresergebnisCent: 33_500 });
     expect(v.projekte.find((p) => p.projektId === alpha)).toMatchObject({
       umsatzCent: 10_000, direkteKostenCent: 1_000, deckungsbeitragCent: 9_000, schluessel: 0.25, umlageAnteil: 0.25, umlageCent: -1_250, ergebnisCent: 7_750, margeProzent: 77.5,
     });

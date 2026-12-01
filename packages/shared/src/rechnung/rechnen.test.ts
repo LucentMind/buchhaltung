@@ -23,7 +23,7 @@ describe('Rundung', () => {
 });
 
 describe('berechneRechnung', () => {
-  it('Papierkram R-00010: eine Position, 19 %', () => {
+  it('eine Position, 19 %', () => {
     const s = berechneRechnung([pos({})], 'netto');
     expect(s).toMatchObject({ nettoCent: 130_000, steuerCent: 24_700, bruttoCent: 154_700, rundungsdifferenzCent: 0 });
     expect(s.steuer).toEqual([{ satz: 19, nettoCent: 130_000, steuerCent: 24_700, befreiungsgrund: '' }]);

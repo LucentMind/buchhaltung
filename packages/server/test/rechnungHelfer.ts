@@ -20,7 +20,7 @@ export async function rechnungsApp(jetzt = Date.UTC(2026, 10, 2, 10)): Promise<R
   const app = buildApp({ db, datenOrdner: ordner, jetzt: () => jetzt });
   await app.ready();
   const e = (await app.inject({ method: 'GET', url: '/api/rechnung-einstellungen' })).json();
-  const res = await app.inject({ method: 'PUT', url: '/api/rechnung-einstellungen', payload: { ...e, iban: 'DE89370400440532013000', bic: 'COBADEFFXXX', bank: 'Commerzbank', kontaktName: 'Max Muster', telefon: '089 123456', email: 'rechnung@muster.de' } });
+  const res = await app.inject({ method: 'PUT', url: '/api/rechnung-einstellungen', payload: { ...e, iban: 'DE89370400440532013000', bic: 'COBADEFFXXX', bank: 'Muster Bank', kontaktName: 'Max Muster', telefon: '089 123456', email: 'rechnung@muster.de' } });
   expect(res.statusCode).toBe(200);
   expect((await app.inject({ method: 'PUT', url: '/api/rechnung-einstellungen/letzte-nummer', payload: { kreis: 'rechnung', letzte: 11 } })).statusCode).toBe(204);
   const k = await app.inject({ method: 'POST', url: '/api/kunden', payload: { typ: 'unternehmen', nummer: 'K-00001', name: 'Kundenfirma GmbH', strasse: 'Kundenweg', hausnummer: '7', plz: '10115', ort: 'Berlin', email: 'buchhaltung@kundenfirma.de', ustId: 'DE123456789' } });
@@ -32,8 +32,8 @@ export async function entwurf(app: FastifyInstance, x: Partial<RechnungEntwurf> 
   const res = await app.inject({
     method: 'POST', url: '/api/rechnungen',
     payload: {
-      kundeId: 1, betreff: 'Projekt Android Software Development', rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', leistungBis: '2026-10-31', preisart: 'netto',
-      positionen: [{ text: 'Android/AI Software Development Oktober', mengeMilli: 1000, einheit: 'C62', preisCent: 130_000, steuersatz: 19, erloeskonto: '8400' }],
+      kundeId: 1, betreff: 'Beratungsprojekt', rechnungsdatum: '2026-11-02', leistungVon: '2026-10-01', leistungBis: '2026-10-31', preisart: 'netto',
+      positionen: [{ text: 'Beratung Oktober', mengeMilli: 1000, einheit: 'C62', preisCent: 130_000, steuersatz: 19, erloeskonto: '8400' }],
       ...x,
     },
   });

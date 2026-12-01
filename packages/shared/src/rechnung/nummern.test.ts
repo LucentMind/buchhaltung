@@ -4,7 +4,7 @@ import { formatiereNummer, kreisJahr, normalisiereNummer, pruefeNummernformat } 
 import { ersetzePlatzhalter } from './platzhalter';
 
 describe('Nummernformat', () => {
-  it('Papierkram-Kreis ohne Jahr', () => {
+  it('Kreis ohne Jahr', () => {
     expect(pruefeNummernformat('R-{N:5}')).toBeNull();
     expect(formatiereNummer('R-{N:5}', 12, 2026)).toBe('R-00012');
     expect(kreisJahr('R-{N:5}', 2026)).toBe(0);

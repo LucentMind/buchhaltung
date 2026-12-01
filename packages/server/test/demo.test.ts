@@ -80,7 +80,7 @@ describe('Demo-Datensatz', () => {
     expect(projekte.j2025).toMatchObject({ vorlaeufig: false, nichtVerteiltCent: 0, jahresergebnisCent: guv(db, 2025).jahresergebnisCent });
     expect(projekte.j2026.jahresergebnisCent).toBe(guv(db, 2026).jahresergebnisCent);
     expect(projekte.j2026.hinweise.map((h) => h.art)).toEqual(expect.arrayContaining(['umsatz_ohne_projekt', 'vorlaeufig']));
-    expect(projekte.kumuliert.jahresergebnisCent).toBe(guv(db, 2025).jahresergebnisCent + guv(db, 2026).jahresergebnisCent);
+    expect(projekte.kumuliert.jahresergebnisCent).toBe([2024, 2025, 2026].reduce((s, j) => s + guv(db, j).jahresergebnisCent, 0));
   });
   it('meldet für das laufende Jahr keine Fehler, keine Entwürfe und keine Abweichung der offenen Posten', () => {
     expect(pruefungen.filter((p) => p.grad === 'fehler' && p.code !== 'SCHRITT_OFFEN')).toEqual([]);

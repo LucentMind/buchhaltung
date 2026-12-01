@@ -2,6 +2,7 @@
   "name": "@buchhaltung/server",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "cross-env BUCHHALTUNG_KEIN_BROWSER=1 tsx watch src/index.ts",

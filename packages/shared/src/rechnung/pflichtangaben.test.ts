@@ -8,7 +8,7 @@ const basis = (): PflichtangabenEingabe => ({
   format: 'zugferd',
   kaeuferreferenz: null,
   leistungVon: '2026-10-01',
-  positionen: [{ artikelId: null, text: 'Android Development Oktober', mengeMilli: 1000, einheit: 'C62', preisCent: 130_000, steuersatz: 19, befreiungsgrund: '', erloeskonto: '8400' }],
+  positionen: [{ artikelId: null, text: 'Beratung Oktober', mengeMilli: 1000, einheit: 'C62', preisCent: 130_000, steuersatz: 19, befreiungsgrund: '', erloeskonto: '8400' }],
   bruttoCent: 154_700,
 });
 

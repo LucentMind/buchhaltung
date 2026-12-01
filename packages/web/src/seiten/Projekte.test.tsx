@@ -49,8 +49,8 @@ describe('Seite Projekte', () => {
     const f = stubApi({ '/projekte/auswertung': VERGLEICH, '/projekte': [ALPHA], '/einstellungen/projekte': { umlageStartjahr: 2025 } });
     render(huelle(<Projekte />, { pfad: '/projekte', jahr: 2026 }));
     fireEvent.click(await screen.findByRole('button', { name: 'Projekt anlegen' }));
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Atelier' } });
-    fireEvent.change(screen.getByLabelText('Kürzel'), { target: { value: 'AT' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Werkstatt' } });
+    fireEvent.change(screen.getByLabelText('Kürzel'), { target: { value: 'WS' } });
     fireEvent.change(screen.getByLabelText('Start'), { target: { value: '2026-01-01' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Speichern' }).closest('form')!);
     await waitFor(() => expect(f.mock.calls.some(([u, i]) => u === '/api/projekte' && (i as RequestInit | undefined)?.method === 'POST')).toBe(true));

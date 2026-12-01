@@ -113,7 +113,10 @@ const STARTJAHR = 'projekt_umlage_startjahr';
 
 export function leseProjektEinstellung(db: Db): ProjektEinstellung {
   const r = db.prepare('SELECT wert FROM einstellung WHERE schluessel = ?').get(STARTJAHR) as { wert: string } | undefined;
-  return { umlageStartjahr: r ? Number(r.wert) : 2025 };
+  if (r) return { umlageStartjahr: Number(r.wert) };
+  // Ohne Einstellung ab dem ersten Geschäftsjahr der Firma verteilen; ohne Geschäftsjahr ab dem laufenden Kalenderjahr.
+  const erstes = (db.prepare('SELECT MIN(jahr) AS j FROM geschaeftsjahr').get() as { j: number | null }).j;
+  return { umlageStartjahr: erstes ?? new Date().getFullYear() };
 }
 
 export function schreibeProjektEinstellung(db: Db, eingabe: unknown): ProjektEinstellung {

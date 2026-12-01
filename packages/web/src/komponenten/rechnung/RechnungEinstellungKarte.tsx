@@ -52,7 +52,7 @@ export function RechnungEinstellungKarte() {
       </form>
       <section>
         <h3>Nummernkreis Rechnungen</h3>
-        <p>Für den Umstieg von Papierkram 11 eintragen; die nächste Rechnung ist dann R-00012. Der Wert lässt sich nur erhöhen.</p>
+        <p>Beim Umstieg aus einem anderen Programm dessen letzte Rechnungsnummer eintragen, z. B. 11 – die nächste Rechnung ist dann R-00012. Der Wert lässt sich nur erhöhen.</p>
         <div className="aktionen">
           <label>Letzte vergebene Nummer <input type="number" min={e.letzteRechnung} value={letzte} aria-invalid={nummerFehler ? true : undefined} aria-describedby={nummerFehler ? nummerHinweisId : undefined} onChange={(ev) => setLetzte(ev.target.value)} /></label>
           <button type="button" className="sekundaer" disabled={nummerFehler !== undefined} onClick={() => void fang(() => rechnungenApi.letzteNummer('rechnung', letzteNummer!), 'Nummernkreis gesetzt')}>Übernehmen</button>

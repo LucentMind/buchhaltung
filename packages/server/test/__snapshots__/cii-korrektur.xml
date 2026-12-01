@@ -12,7 +12,7 @@
       <udt:DateTimeString format="102">20261102</udt:DateTimeString>
     </ram:IssueDateTime>
     <ram:IncludedNote>
-      <ram:Content>Projekt Android Software Development</ram:Content>
+      <ram:Content>Beratungsprojekt</ram:Content>
     </ram:IncludedNote>
     <ram:IncludedNote>
       <ram:Content>Muster GmbH, Sitz München, Amtsgericht München HRB 123456, Geschäftsführer: Max Muster</ram:Content>
@@ -25,7 +25,7 @@
         <ram:LineID>1</ram:LineID>
       </ram:AssociatedDocumentLineDocument>
       <ram:SpecifiedTradeProduct>
-        <ram:Name>Android/AI Software Development Oktober</ram:Name>
+        <ram:Name>Beratung Oktober</ram:Name>
       </ram:SpecifiedTradeProduct>
       <ram:SpecifiedLineTradeAgreement>
         <ram:NetPriceProductTradePrice>

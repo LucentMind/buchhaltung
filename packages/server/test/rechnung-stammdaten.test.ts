@@ -58,7 +58,7 @@ describe('Rechnungseinstellungen', () => {
   it('liest Standardwerte, speichert, setzt die letzte Nummer nur aufwärts', async () => {
     const e = (await app.inject({ method: 'GET', url: '/api/rechnung-einstellungen' })).json();
     expect(e).toMatchObject({ formatRechnung: 'R-{N:5}', zahlungszielTage: 14, logo: false, letzteRechnung: 0 });
-    const neu = await put('/api/rechnung-einstellungen', { ...e, iban: 'DE89 3704 0044 0532 0130 00', bank: 'Commerzbank' });
+    const neu = await put('/api/rechnung-einstellungen', { ...e, iban: 'DE89 3704 0044 0532 0130 00', bank: 'Muster Bank' });
     expect(neu.statusCode).toBe(200);
     expect(neu.json().iban).toBe('DE89370400440532013000');
     expect((await put('/api/rechnung-einstellungen/letzte-nummer', { kreis: 'rechnung', letzte: 11 })).statusCode).toBe(204);
